@@ -331,11 +331,11 @@ describe('Default attack style index', () => {
     expect(category.styles[defaultIndex].combatStyle).toBe('Casting');
   });
 
-  it("does not expose autocast for Tumeken's shadow and defaults it to Longrange", () => {
+  it("does not expose autocast for Tumeken's shadow and defaults powered staves to Accurate", () => {
     const category = getWeaponCategory(TUMEKENS_SHADOW);
 
     expect(category.styles.map(({ combatStyle }) => combatStyle)).toEqual(['Accurate', 'Longrange']);
-    expect(category.styles[getDefaultAttackStyleIndex(TUMEKENS_SHADOW, 'ancient')].combatStyle).toBe('Longrange');
+    expect(category.styles[getDefaultAttackStyleIndex(TUMEKENS_SHADOW, 'ancient')].combatStyle).toBe('Accurate');
   });
 
   it('gives the whip Accurate Flick, Controlled Lash and Defensive Deflect, defaulting to Flick', () => {
@@ -363,7 +363,7 @@ describe('Default attack style index', () => {
       partisan: 1,
       pickaxe: 1,
       polearm: 1,
-      powered_staff: 1,
+      powered_staff: 0, // Accurate: explicit default (+3 Magic, base 7/8/6-tile range)
       scythe: 1,
       slash_sword: 1,
       spear: 0,
