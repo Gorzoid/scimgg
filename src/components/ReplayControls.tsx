@@ -5,6 +5,7 @@ import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
 import { TAKE_OVER_UNAVAILABLE_TEXT, type TakeOverUnavailableReason } from '../hooks/useReplay';
 import { replayCaptureNotice } from '../replay/capturePresentation';
 import type { ReplayCapture } from '../replay/format/capture';
+import type { ReplayExportMode } from '../replay/replayFile';
 import type { ReplayPracticeControls } from '../types/replayPractice';
 import { ReplayWaveMarks, ReplayWavePicker, useChapterRailMetrics } from './ReplayWaves';
 import {
@@ -42,6 +43,8 @@ export interface ReplayControlsProps {
   /** The encounter's named stretches of this replay (the Inferno); null or absent draws none. */
   chapters?: ReplayChapterSet | null;
   onExitReplay: () => void;
+  onExportReplay?: (options: { readonly mode: ReplayExportMode; readonly compress: boolean }) => void;
+  canExportInputs?: boolean;
   onStepBack: () => void;
   onStepForward: () => void;
   onJumpToStart: () => void;
@@ -275,6 +278,8 @@ export const ReplayControls: React.FC<ReplayControlsProps> = ({
   lateTicks = NO_LATE_TICKS,
   chapters = null,
   onExitReplay,
+  onExportReplay,
+  canExportInputs = true,
   onStepBack,
   onStepForward,
   onJumpToStart,
@@ -354,9 +359,13 @@ export const ReplayControls: React.FC<ReplayControlsProps> = ({
   const currentChapter = chapterList[currentChapterIndex] ?? null;
   const landmarks = useMemo(() => chapterList.filter((chapter) => chapter.landmark), [chapterList]);
   const [wavePickerOpen, setWavePickerOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportCompressed, setExportCompressed] = useState(true);
   const barRef = useRef<HTMLDivElement>(null);
   const wavePanelRef = useRef<HTMLFieldSetElement>(null);
   const waveToggleRef = useRef<HTMLButtonElement>(null);
+  const exportPanelRef = useRef<HTMLDivElement>(null);
+  const exportToggleRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!canPickWave) setWavePickerOpen(false);
   }, [canPickWave]);
@@ -394,13 +403,26 @@ export const ReplayControls: React.FC<ReplayControlsProps> = ({
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [wavePickerOpen]);
 
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (exportPanelRef.current?.contains(target) || exportToggleRef.current?.contains(target)) return;
+      setExportMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [exportMenuOpen]);
+
   // Escape, the one key a latched playback failure leaves working. It is the lowest layer on the
   // shared stack (useEscapeLayer), so anything open over the replay (Practice, the menu, a drawer,
   // the encounter search) closes first and one press does one thing. An open More closes before the
   // replay exits. The wave picker goes first: it is the topmost thing the bar itself opens.
   useEscapeLayer(ESC_PRIORITY.REPLAY, true, (e) => {
     if (isFormField(e.target)) return false;
-    if (wavePickerOpen) setWavePickerOpen(false);
+    if (exportMenuOpen) setExportMenuOpen(false);
+    else if (wavePickerOpen) setWavePickerOpen(false);
     else if (moreOpen) setMoreOpen(false);
     else onExitReplay();
   });
@@ -1016,6 +1038,24 @@ export const ReplayControls: React.FC<ReplayControlsProps> = ({
                 <span className="replay-cursor-toggle__label">Cursor</span>
                 {moreMenu && <span className="replay-cursor-state">{replayCursorVisible ? 'On' : 'Off'}</span>}
               </HoverHintButton>
+              {onExportReplay && (
+                <button
+                  ref={exportToggleRef}
+                  type="button"
+                  className={`replay-action replay-action--export${exportMenuOpen ? ' replay-action--export-open' : ''}`}
+                  aria-label="Export replay"
+                  aria-expanded={exportMenuOpen}
+                  aria-haspopup="menu"
+                  disabled={replayPractice?.busy}
+                  onClick={() => {
+                    setWavePickerOpen(false);
+                    setExportMenuOpen((open) => !open);
+                  }}
+                  onMouseDown={blockNonLeftClick}
+                >
+                  Export
+                </button>
+              )}
               <button
                 type="button"
                 className="replay-action replay-action--exit"
@@ -1094,6 +1134,47 @@ export const ReplayControls: React.FC<ReplayControlsProps> = ({
           </div>
         )}
       </div>
+      {exportMenuOpen && onExportReplay && (
+        <div ref={exportPanelRef} className="replay-export-menu" role="menu" aria-label="Export replay format">
+          <button
+            type="button"
+            role="menuitem"
+            className="replay-export-menu__option"
+            disabled={!canExportInputs}
+            onClick={() => {
+              setExportMenuOpen(false);
+              onExportReplay({ mode: 'inputs', compress: exportCompressed });
+            }}
+            onMouseDown={blockNonLeftClick}
+          >
+            <span className="replay-export-menu__title">Compact (Inputs)</span>
+            <span className="replay-export-menu__hint">
+              {canExportInputs ? 'Smallest file · replays inputs from seed' : 'Unavailable: missing run bootstrap'}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="replay-export-menu__option"
+            onClick={() => {
+              setExportMenuOpen(false);
+              onExportReplay({ mode: 'delta', compress: exportCompressed });
+            }}
+            onMouseDown={blockNonLeftClick}
+          >
+            <span className="replay-export-menu__title">Full (Delta Snapshots)</span>
+            <span className="replay-export-menu__hint">Version-proof · stores per-tick state diffs</span>
+          </button>
+          <label className="replay-export-menu__toggle" onMouseDown={blockNonLeftClick}>
+            <input
+              type="checkbox"
+              checked={exportCompressed}
+              onChange={(event) => setExportCompressed(event.target.checked)}
+            />
+            <span>Gzip compress (.scimreplay)</span>
+          </label>
+        </div>
+      )}
       {actionError && (
         <div className="replay-takeover-error" id={`${tickFieldId}-message`} role="status">
           {actionError}

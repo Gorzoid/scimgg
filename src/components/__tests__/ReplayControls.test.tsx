@@ -1437,3 +1437,31 @@ describe('ReplayControls pending scrub with real simulation wiring', () => {
     expect(live().replay.replayPractice.startTick).toBe(8);
   });
 });
+
+describe('ReplayControls export format menu', () => {
+  it('lets the user export compact input-only or full delta snapshots, compressed or plain JSON', () => {
+    const onExportReplay = vi.fn();
+    render(<ReplayControls {...makeProps({ onExportReplay, canExportInputs: true })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export replay' }));
+    expect(screen.getByRole('menu', { name: 'Export replay format' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: /Compact \(Inputs\)/ }));
+    expect(onExportReplay).toHaveBeenLastCalledWith({ mode: 'inputs', compress: true });
+    expect(screen.queryByRole('menu', { name: 'Export replay format' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export replay' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Gzip compress/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Full \(Delta Snapshots\)/ }));
+    expect(onExportReplay).toHaveBeenLastCalledWith({ mode: 'delta', compress: false });
+  });
+
+  it('disables Compact (Inputs) when the recording lacks a resumable bootstrap', () => {
+    const onExportReplay = vi.fn();
+    render(<ReplayControls {...makeProps({ onExportReplay, canExportInputs: false })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export replay' }));
+    expect(screen.getByRole('menuitem', { name: /Compact \(Inputs\)/ })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: /Full \(Delta Snapshots\)/ })).not.toBeDisabled();
+  });
+});

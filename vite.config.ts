@@ -1,8 +1,8 @@
 /// <reference types="vitest" />
 
-import { statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import glsl from 'vite-plugin-glsl';
@@ -52,6 +52,39 @@ function assetCachePlugin(): Plugin {
           res.setHeader('Cache-Control', isContentAddressed ? 'public, max-age=31536000, immutable' : 'no-cache');
         }
         next();
+      });
+    },
+  };
+}
+
+function replaysDevPlugin(): Plugin {
+  const replaysRoot = resolve(import.meta.dirname, 'replays');
+  return {
+    name: 'replays-dev-server',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const rawUrl = req.url ?? '';
+        const pathname = rawUrl.split('?', 1)[0];
+        if (
+          !pathname.startsWith('/replays/') ||
+          !(pathname.endsWith('.scimreplay') || pathname.endsWith('.scimreplay.gz') || pathname.endsWith('.json'))
+        ) {
+          next();
+          return;
+        }
+        const relPath = decodeURIComponent(pathname.slice('/replays/'.length));
+        const fullPath = resolve(replaysRoot, relPath);
+        if (!fullPath.startsWith(`${replaysRoot}${sep}`) || !existsSync(fullPath)) {
+          next();
+          return;
+        }
+        res.setHeader(
+          'Content-Type',
+          pathname.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream',
+        );
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(readFileSync(fullPath));
       });
     },
   };
@@ -107,6 +140,7 @@ export default defineConfig(({ command }) => {
       ...(process.env.VITEST ? [vitestJsonFromDiskPlugin()] : []),
       contentTypeFixPlugin(),
       assetCachePlugin(),
+      replaysDevPlugin(),
       react(),
       // Shaders are string literals to the bundler, so its minifier never touches
       // them: without this, every GLSL comment and indent ships verbatim. Kept off

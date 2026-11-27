@@ -1,5 +1,6 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { MechanicsConfig } from '../components/MechanicsSettings';
+import { resolveRunBootstrap } from '../core/engineRunConfig';
 import type { GameEvent } from '../core/events/types';
 import {
   DEFAULT_REPLAY_UI_STATE,
@@ -248,6 +249,8 @@ export interface UseReplayReturn {
     hasRecording: boolean;
     onEnterReplay: () => void;
     onExitReplay: () => void;
+    onExportReplay?: (options: { readonly mode: 'inputs' | 'delta'; readonly compress: boolean }) => void;
+    canExportInputs: boolean;
     onStepBack: () => void;
     onStepForward: () => void;
     onJumpToStart: () => void;
@@ -1404,6 +1407,10 @@ export function useReplay({
     () => (replayMode ? encounterReplayChapters(recordedEncounterKind, frameTimeline) : null),
     [replayMode, recordedEncounterKind, frameTimeline, totalFrames],
   );
+  const canExportInputs = useMemo(
+    () => Boolean(recordedRunConfig && resolveRunBootstrap(recordedRunConfig) !== null),
+    [recordedRunConfig],
+  );
   const controlProps = useMemo(
     () => ({
       capture,
@@ -1414,6 +1421,7 @@ export function useReplay({
       lateTicks,
       chapters,
       hasRecording,
+      canExportInputs,
       onEnterReplay: handleEnterReplay,
       onExitReplay: handleExitReplay,
       onStepBack: handleStepBack,
@@ -1440,6 +1448,7 @@ export function useReplay({
       lateTicks,
       chapters,
       hasRecording,
+      canExportInputs,
       handleEnterReplay,
       handleExitReplay,
       handleStepBack,
