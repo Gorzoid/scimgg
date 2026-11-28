@@ -7,6 +7,7 @@ import monsters from '../osrs/monsters.json';
 /** NPCs the simulator spawns that have no Wiki monster infobox, so no `monsters.json` entry. */
 const WITHOUT_WIKI_ENTRY: Readonly<Record<number, string>> = {
   0: 'no NPC: the placeholder sweep target in playerEffectDescriptors.ts',
+  7520: 'Olmlet (pet used for Great Olm encounter picker portrait)',
   7707: 'Ancestral Glyph',
   7709: 'Rocky support',
   7710: 'Rocky support',

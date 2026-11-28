@@ -54,7 +54,7 @@ const YAMA_VARIANT_KINDS = [
 ] as const;
 
 /** Every kind that owns a descriptor, i.e. is selectable in the picker in its own right. */
-const BASE_KINDS = ['yama_p3', 'lobby', 'sol_heredit', 'inferno'] as const;
+const BASE_KINDS = ['yama_p3', 'lobby', 'sol_heredit', 'inferno', 'great_olm'] as const;
 const BETA_ENCOUNTERS = [{ kind: 'sol_heredit', displayName: 'Sol Heredit', actorId: 'lobby-npc-2' }] as const;
 
 describe('encounter registration invariants', () => {
@@ -119,6 +119,31 @@ describe('encounter registration invariants', () => {
     const presentation = encounterPresentationModuleForKind('inferno')?.presentation;
     for (const copy of [
       encounterRegistry.getDescriptor('inferno')?.description,
+      presentation?.blurb,
+      presentation?.tagline,
+    ]) {
+      expect(copy, String(copy)).toBeTruthy();
+      expect(copy, String(copy)).not.toMatch(/evidence|incomplete|capture|packet|provisional|bug/i);
+    }
+  });
+
+  it('registers Great Olm as a beta encounter routed at /olm', () => {
+    expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === 'great_olm')).toMatchObject({
+      registered: true,
+      slug: 'olm',
+    });
+    expect(encounterRegistry.getDescriptor('great_olm')).toMatchObject({
+      displayName: 'Great Olm',
+      isWorkInProgress: true,
+      loadsMapLocs: true,
+      playerStart: [32, 38],
+      collision: { mode: 'custom' },
+      victory: { narrative: 'GREAT OLM DEFEATED' },
+    });
+    expect(SLUG_TO_KIND.get('olm')).toBe('great_olm');
+    const presentation = encounterPresentationModuleForKind('great_olm')?.presentation;
+    for (const copy of [
+      encounterRegistry.getDescriptor('great_olm')?.description,
       presentation?.blurb,
       presentation?.tagline,
     ]) {
@@ -333,6 +358,9 @@ describe('encounter registration invariants', () => {
     expect(encounterDefaultCamera('yama_p3')).toEqual({ yaw: 180, pitch: -62, zoom: 220 });
     // Sol's arena entry runs cam_forceangle(181, 0): north at 181 JAU, zoom left to the player.
     expect(encounterDefaultCamera('sol_heredit')).toEqual({ yaw: 0, pitch: (-181 * 360) / 2048 });
+    // Great Olm defaults to facing the East wall (yaw 270) and flips to West (yaw 90) when olmSide is 'west'.
+    expect(encounterDefaultCamera('great_olm')).toEqual({ yaw: 270, pitch: -52, zoom: 220 });
+    expect(encounterDefaultCamera('great_olm', { olmSide: 'west' })).toEqual({ yaw: 90, pitch: -52, zoom: 220 });
     expect(encounterDefaultCamera('unknown_encounter')).toEqual(FALLBACK_ENCOUNTER_CAMERA);
   });
 
@@ -371,7 +399,7 @@ describe('encounter registration invariants', () => {
   it('offers every playable encounter a wiki page, and every stated contract its terms', () => {
     // A missing wikiUrl is silent: the panel simply renders no link, so the invariant is
     // asserted here rather than discovered when a player looks for the page and finds nothing.
-    for (const kind of ['yama_p3', 'inferno']) {
+    for (const kind of ['yama_p3', 'inferno', 'great_olm']) {
       const url = encounterPresentationModuleForKind(kind)?.presentation?.wikiUrl;
       expect(url, `encounter '${kind}' has no wiki page`).toMatch(/^https:\/\/oldschool\.runescape\.wiki\/w\//);
     }
@@ -431,6 +459,7 @@ describe('encounter catalog invariants', () => {
         ['yama', 'yama_p3'],
         ['sol-heredit', 'sol_heredit'],
         ['inferno', 'inferno'],
+        ['olm', 'great_olm'],
       ]),
     );
   });
@@ -538,7 +567,7 @@ describe('encounter catalog invariants', () => {
       expect(pitch, module.kind).toBeLessThanOrEqual(0);
       expect(span, module.kind).toBeGreaterThan(0);
     }
-    expect(portrayed.sort()).toEqual(['inferno', 'sol_heredit', 'yama_p3']);
+    expect(portrayed.sort()).toEqual(['great_olm', 'inferno', 'sol_heredit', 'yama_p3']);
   });
 
   it('collects every npc clip a render config declares', () => {
