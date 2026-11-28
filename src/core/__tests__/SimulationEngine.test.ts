@@ -57,7 +57,7 @@ describe('SimulationEngine attack style defaults', () => {
 
     engine.setAttackStylePerCategory({ powered_staff: 2 });
 
-    expect(engine.getState().selectedAttackStyleIndex).toBe(1);
+    expect(engine.getState().selectedAttackStyleIndex).toBe(0);
   });
 });
 

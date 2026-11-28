@@ -403,6 +403,9 @@ function getDefaultAutocastSpell(weaponId: number | undefined, spellbook: Spellb
 /** Categories whose default stance is chosen outright rather than by the scoring below. */
 const CATEGORY_DEFAULT_COMBAT_STYLE: Readonly<Partial<Record<string, CombatStyle>>> = {
   whip: 'Accurate',
+  // Powered staves default to Accurate (+3 invisible Magic, standard 7/8/6-tile range for 3:0 drags)
+  // rather than Longrange (+2 tiles, +1 Magic).
+  powered_staff: 'Accurate',
 };
 
 /**
