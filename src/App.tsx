@@ -62,7 +62,7 @@ import type { EncounterModifierSelection } from './core/encounters/encounterFact
 import { zukWaveState } from './core/encounters/snapshot';
 import { resolveEncounterPresetsKey } from './core/encounters/variantTypes';
 import { GamePanelTabStore } from './core/gamePanelTabStore';
-import type { ReplayUiState, ReplayViewportState } from './core/ReplayRecorder';
+import type { ReplayRecorderData, ReplayUiState, ReplayViewportState } from './core/ReplayRecorder';
 import {
   playbackClientLayoutMode,
   type ReplayOverlays,
@@ -131,6 +131,14 @@ import type { RenderStatus } from './render/core/renderer';
 import { getLobbyEffectDefaults } from './render/scene/lobbyEffectConfig';
 import { capturePanelLayout } from './replay/capturePanelLayout';
 import { projectReplayOverlays, projectReplayPresentation } from './replay/replayCapture';
+import {
+  downloadReplayFile,
+  isReplayFileName,
+  parseReplayBytes,
+  type ReplayExportMode,
+  replayEncounterKind,
+  SCIM_REPLAY_ACCEPTED_EXTENSIONS,
+} from './replay/replayFile';
 import { preloadUiAssets } from './services/AssetPreloader';
 import { KEYBOARD_SHORTCUTS_REFERENCE_ID } from './settingsSearch/ids';
 import { TutorialOverlay } from './tutorial/components/TutorialOverlay';
@@ -2273,6 +2281,131 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   };
   const enterEncounterFresh = useCallback((kind: string) => enterEncounterFreshRef.current(kind), []);
 
+  const replayFileInputRef = useRef<HTMLInputElement>(null);
+  const [pendingReplayUrl, setPendingReplayUrl] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('replay') : null,
+  );
+  const [pendingExternalReplay, setPendingExternalReplay] = useState<{
+    readonly kind: string;
+    readonly data: ReplayRecorderData;
+  } | null>(null);
+  const loadingTargetKind = sceneState.kind === 'loading' ? sceneState.targetEncounter : null;
+  const loadExternalReplay = replay.loadExternalReplay;
+  const exportReplayData = replay.exportReplayData;
+
+  const openReplayData = useCallback(
+    (data: ReplayRecorderData) => {
+      const targetKind = replayEncounterKind(data);
+      if (targetKind && targetKind !== 'lobby' && encounterRegistry.hasKind(targetKind)) {
+        if (settledEncounterKind === targetKind) {
+          loadExternalReplay(data);
+          return;
+        }
+        setPendingExternalReplay({ kind: targetKind, data });
+        if (loadingTargetKind !== targetKind) {
+          enterEncounterFresh(targetKind);
+        }
+        return;
+      }
+      loadExternalReplay(data);
+    },
+    [enterEncounterFresh, loadExternalReplay, loadingTargetKind, settledEncounterKind],
+  );
+
+  const loadReplayFromBytes = useCallback(
+    async (bytes: Uint8Array | ArrayBuffer, sourceLabel: string) => {
+      try {
+        const parsed = await parseReplayBytes(bytes, { objTypeLoader });
+        if (parsed.checksumMismatch) {
+          log.warn('Replay', `Input-only replay ${sourceLabel} reconstructed with a state checksum mismatch`);
+        }
+        openReplayData(parsed.data);
+      } catch (error) {
+        log.warn('Replay', `Failed to load replay from ${sourceLabel}`, { error });
+      }
+    },
+    [objTypeLoader, openReplayData],
+  );
+  const loadReplayFromBytesRef = useRef(loadReplayFromBytes);
+  loadReplayFromBytesRef.current = loadReplayFromBytes;
+
+  const handleReplayFileInputChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    void file.arrayBuffer().then((buffer) => loadReplayFromBytesRef.current(buffer, file.name));
+  }, []);
+
+  const handleExportReplay = useCallback(
+    (options: { readonly mode: ReplayExportMode; readonly compress: boolean }) => {
+      const exported = exportReplayData();
+      if (exported.frames.length === 0) return;
+      void downloadReplayFile(exported, options);
+    },
+    [exportReplayData],
+  );
+
+  useEffect(() => {
+    if (!pendingExternalReplay || !isFullyLoaded) return;
+    if (settledEncounterKind !== pendingExternalReplay.kind) return;
+    const { data } = pendingExternalReplay;
+    setPendingExternalReplay(null);
+    loadExternalReplay(data);
+  }, [pendingExternalReplay, isFullyLoaded, settledEncounterKind, loadExternalReplay]);
+
+  useEffect(() => {
+    if (!isFullyLoaded || !pendingReplayUrl) return;
+    const url = pendingReplayUrl;
+    // Only fetch same-origin relative paths (e.g. `/replays/olm/mage-3-0-success.scimreplay`).
+    if (!url.startsWith('/') || url.startsWith('//')) {
+      log.warn('Replay', `Ignoring non-local replay URL: ${url}`);
+      setPendingReplayUrl(null);
+      return;
+    }
+    let cancelled = false;
+    void fetch(url)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((buffer) => {
+        if (cancelled) return;
+        setPendingReplayUrl(null);
+        void loadReplayFromBytesRef.current(buffer, url);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setPendingReplayUrl(null);
+        log.warn('Replay', `Failed to fetch replay URL ${url}`, { error });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isFullyLoaded, pendingReplayUrl]);
+
+  useEffect(() => {
+    if (!isFullyLoaded) return;
+    const handleDragOver = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes('Files')) {
+        event.preventDefault();
+      }
+    };
+    const handleDrop = (event: DragEvent) => {
+      const files = event.dataTransfer?.files;
+      if (!files || files.length === 0) return;
+      const replayFile = Array.from(files).find((file) => isReplayFileName(file.name));
+      if (!replayFile) return;
+      event.preventDefault();
+      void replayFile.arrayBuffer().then((buffer) => loadReplayFromBytesRef.current(buffer, replayFile.name));
+    };
+    window.addEventListener('dragover', handleDragOver);
+    window.addEventListener('drop', handleDrop);
+    return () => {
+      window.removeEventListener('dragover', handleDragOver);
+      window.removeEventListener('drop', handleDrop);
+    };
+  }, [isFullyLoaded]);
+
   // Whether the Training-button chrome (gold split button + Exit control)
   // should be shown. Combat tutorials drive this via `tutorialMode`; spotlight
   // (non-combat / Driver.js) tutorials drive it via the director's
@@ -2377,9 +2510,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       controlProps: {
         ...replay.controlProps,
         hasRecording: !tutorialMode && replay.controlProps.hasRecording,
+        onExportReplay: handleExportReplay,
       },
     }),
-    [tutorialMode, replay],
+    [tutorialMode, replay, handleExportReplay],
   );
   // The Modifiers launcher (desktop top chrome) and its picker, for an encounter whose descriptor
   // offers run modifiers. The picker opens on the running fight's own selection, read from its
@@ -2655,6 +2789,17 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               <span>Plugins</span>
             </button>
           )}
+          {!isMobileLayout && (
+            <button
+              type="button"
+              className="controls-toggle-open"
+              data-menu-item="import-replay"
+              onClick={() => replayFileInputRef.current?.click()}
+              title={navTitle('Import a .scimreplay or .scimreplay.json recording')}
+            >
+              Import Replay
+            </button>
+          )}
         </>
       )}
     </>
@@ -2664,6 +2809,15 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       <div
         className={`app-container${IS_POPOUT_WINDOW ? ' app-container--popout' : ''}${hasFixedLayout ? ' has-fixed-layout' : ''}`}
       >
+        <input
+          ref={replayFileInputRef}
+          type="file"
+          accept={SCIM_REPLAY_ACCEPTED_EXTENSIONS.join(',')}
+          style={{ display: 'none' }}
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={handleReplayFileInputChange}
+        />
         <TransitionOverlay visible={sceneState.kind === 'loading'} />
         <TickTimingOverlay monitor={tickTimingRef.current} visible={showTickTiming} />
         {/* The desktop readout is the top chrome's, placed beside Plugins (launcher/TopChrome.tsx). */}
