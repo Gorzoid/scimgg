@@ -90,6 +90,24 @@ function replaysDevPlugin(): Plugin {
   };
 }
 
+function spaFallbackHtmlPlugin(): Plugin {
+  return {
+    name: 'spa-fallback-html',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const indexAsset = bundle['index.html'];
+      if (indexAsset?.type === 'asset' && typeof indexAsset.source === 'string') {
+        this.emitFile({
+          type: 'asset',
+          fileName: '404.html',
+          source: indexAsset.source,
+        });
+      }
+    },
+  };
+}
+
 const VITEST_JSON_PREFIX = '\0vitest-json:';
 
 /**
@@ -150,6 +168,9 @@ export default defineConfig(({ command }) => {
       // @license banner, so this file is the only place the notices MIT and
       // BSD require in a binary distribution actually survive.
       licenseNoticesPlugin(),
+      // Emits dist/404.html matching dist/index.html so static hosts (e.g. GitHub Pages)
+      // serve the SPA entrypoint for client-side routes like /olm/ or /yama/forfeit-breath/.
+      spaFallbackHtmlPlugin(),
     ],
     worker: {
       format: 'es',
