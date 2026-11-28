@@ -20,6 +20,9 @@ import { z } from 'zod';
 import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
 import type { Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
 import type { MechanicsConfig } from '../types/simulation';
+import { OLM_MAP_SQUARE, OLM_PLAYER_START } from './greatOlm/constants';
+import { buildGreatOlmControls } from './greatOlm/controls';
+import { GreatOlmEncounter } from './greatOlm/GreatOlmEncounter';
 import { INFERNO_LANDING_TILE, INFERNO_MAP_SQUARE, INFERNO_MAP_SQUARE_OFFSETS, ZUK_WAVE } from './inferno/constants';
 import { buildInfernoControls, INFERNO_START_WAVE_KEY, resolveInfernoRunSetup } from './inferno/controls';
 import { InfernoEncounter } from './inferno/InfernoEncounter';
@@ -93,6 +96,14 @@ function createInfernoEncounter(options?: Record<string, unknown>): Encounter {
     throw new TypeError(`Encounter 'inferno' accepts no constructor options; got: ${unsupported.join(', ')}`);
   }
   return new InfernoEncounter();
+}
+
+function createGreatOlmEncounter(options?: Record<string, unknown>): Encounter {
+  const unsupported = Object.keys(options ?? {});
+  if (unsupported.length > 0) {
+    throw new TypeError(`Encounter 'great_olm' accepts no constructor options; got: ${unsupported.join(', ')}`);
+  }
+  return new GreatOlmEncounter();
 }
 
 function createSolHereditEncounter(options?: Record<string, unknown>): Encounter {
@@ -229,6 +240,27 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     // up (behind a pillar, say); wave 1 also gets it after its landing. Wave 69 opens on its fixed
     // start facing Zuk.
     countdownMovement: (mechanics) => resolveInfernoRunSetup(mechanics).startWave !== ZUK_WAVE,
+  },
+  {
+    kind: 'great_olm',
+    factory: createGreatOlmEncounter,
+    descriptor: {
+      kind: 'great_olm',
+      displayName: 'Great Olm',
+      description: 'Solo the Great Olm in the Chambers of Xeric across all phases.',
+      mapSquare: OLM_MAP_SQUARE,
+      playerStart: [...OLM_PLAYER_START],
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      collision: { mode: 'custom' },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'GREAT OLM DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: buildGreatOlmControls(),
   },
 ];
 
