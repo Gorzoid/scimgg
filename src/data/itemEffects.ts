@@ -294,10 +294,12 @@ export const ITEM_ACTIONS: Readonly<Record<number, ItemActionDef>> = {
     11,
   ),
 
-  // Overload (+): Chambers of Xeric potion (/w/Overload_(+)). Boosts Attack, Strength, Defence,
-  // Ranged and Magic by floor(base * 0.16) + 6 every 15s (25 ticks) for 5 minutes (500 ticks),
-  // deals 5×10 HP self-damage spaced 2 ticks apart (requires >= 51 HP), and heals 50 HP on expiry.
-  // Cache IDs descend from (4) to (1): 20996, 20995, 20994, 20993.
+  // Overload (+): Chambers of Xeric potion (cache IDs 20996..20993 for 4..1 doses).
+  // - Boost formula floor(base * 0.16) + 6, 5-minute duration (500 ticks), 15s (25 ticks) reboost,
+  //   5×10 HP self-damage, and 50 HP expiry heal: https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137
+  // - 51 HP minimum to drink: https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317
+  // - 2-tick hit spacing: corroborated by https://oldschool.runescape.wiki/w/Blighted_overload?oldid=15288134
+  //   ("every 2 ticks") and user-verified in-game for Overload (+).
   ...withMinHpToUse(
     doseChain([20996, 20995, 20994, 20993], 229, 'potion', 3, () => [
       {
@@ -431,7 +433,10 @@ const PREPOT_EFFECT_OPS: ReadonlySet<EffectOp['op']> = new Set([
 ]);
 
 export function getPrepotEffects(effects: readonly EffectOp[]): EffectOp[] {
-  return effects.filter((effect) => PREPOT_EFFECT_OPS.has(effect.op));
+  return effects.flatMap((effect) => {
+    if (!PREPOT_EFFECT_OPS.has(effect.op)) return [];
+    return [effect.op === 'overload' ? { ...effect, selfDamageHits: 0 } : effect];
+  });
 }
 
 export function isPrepottable(def: ItemActionDef): boolean {

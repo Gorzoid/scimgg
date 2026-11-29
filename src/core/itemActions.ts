@@ -18,7 +18,6 @@ import type {
   TimedEffectType,
 } from '../types/playerState';
 import {
-  COMBAT_SKILLS,
   clonePlayerStats,
   POISON_TICK_INTERVAL,
   RESTORABLE_STATS,
@@ -27,7 +26,7 @@ import {
   SURGE_POTION_COOLDOWN_TICKS,
 } from '../types/playerState';
 import type { PrayerState } from '../types/simulation';
-import { boostStat, drainStat, lockStatDecay, restoreStat, withStatCurrent } from './statLevels';
+import { applyOverloadBoost, boostStat, drainStat, lockStatDecay, restoreStat, withStatCurrent } from './statLevels';
 
 /**
  * Consumption ordering: food → potion → combo_food
@@ -123,9 +122,11 @@ export interface ItemActionState {
 }
 
 /**
- * Whether OSRS refuses the item outright, keeping the dose and starting no cooldown. Only the surge
- * potion refuses so far: "You are still full of adrenaline" inside its five-minute cooldown, and
- * "Drinking this would have no effect" at full special attack energy (/w/Surge_potion).
+ * Whether consuming the item is refused outright, keeping the dose and starting no cooldown.
+ * - Surge potion: "You are still full of adrenaline" inside its five-minute cooldown, and
+ *   "Drinking this would have no effect" at full special attack energy (/w/Surge_potion).
+ * - Overload (+): refusing a second dose while an overload is already active is simulator policy
+ *   (the OSRS Wiki Overload articles do not document overwriting an active timer).
  */
 export function isItemActionRefused(effects: readonly EffectOp[], state: ItemActionState): boolean {
   return effects.some(
@@ -142,8 +143,6 @@ export type ItemActionModifiers = {
   readonly blockOverheal?: boolean;
   readonly enhancedPrayerRestoration?: boolean;
   readonly ringOfEnduranceEquipped?: boolean;
-  /** True when applied via tick-0 auto-prepot (suppresses Overload self-damage pulses). */
-  readonly isPrepot?: boolean;
 };
 
 const VENOM_THRESHOLD = 1_000_000;
@@ -469,18 +468,10 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
     }
 
     case 'overload': {
-      let stats = state.stats;
-      for (const skill of COMBAT_SKILLS) {
-        const level = stats[skill];
-        stats = withStatCurrent(
-          stats,
-          skill,
-          boostStat(level.max, level.current, scaledStatAmount(level.max, op.percent, op.flat)),
-        );
-      }
-      const isPrepot = modifiers?.isPrepot === true;
-      const afterDamage = isPrepot ? { ...state, stats } : handleSelfDamage({ ...state, stats }, op.selfDamagePerHit);
-      const remainingHits = isPrepot ? 0 : Math.max(0, op.selfDamageHits - 1);
+      const stats = applyOverloadBoost(state.stats, op.percent, op.flat);
+      const dealsDamage = op.selfDamageHits > 0;
+      const afterDamage = dealsDamage ? handleSelfDamage({ ...state, stats }, op.selfDamagePerHit) : { ...state, stats };
+      const remainingHits = dealsDamage ? Math.max(0, op.selfDamageHits - 1) : 0;
       const overloadTimer: EffectTimer = {
         id: `overload_${state.currentTick}`,
         type: 'overload',
