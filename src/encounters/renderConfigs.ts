@@ -5,6 +5,7 @@
  */
 import type { NpcBaseSeqOverrides } from '../render/npc/npcBaseSeqIds';
 import type { AuthoredEncounterRenderConfig } from '../render/scene/encounterRenderConfig';
+import { GREAT_OLM_RENDER_CONFIG } from './greatOlm/renderConfig';
 import { INFERNO_RENDER_CONFIG } from './inferno/renderConfig';
 import { LOBBY_BOSS_NPCS } from './lobby/metadata';
 import { SOL_HEREDIT_RENDER_CONFIG } from './solHeredit/renderConfig';
@@ -20,6 +21,7 @@ export const ENCOUNTER_RENDER_CONFIGS: ReadonlyMap<string, AuthoredEncounterRend
   ['yama_p3', YAMA_ENCOUNTER_RENDER_CONFIG],
   ['sol_heredit', SOL_HEREDIT_RENDER_CONFIG],
   ['inferno', INFERNO_RENDER_CONFIG],
+  ['great_olm', GREAT_OLM_RENDER_CONFIG],
 ]);
 
 /**

@@ -14,20 +14,24 @@
  *
  */
 import type { SoundRules } from '../audio/EventAudioPlayer';
+import { olmAudioRules } from '../audio/olmAudioRules';
 import { solHereditAudioRules } from '../audio/solHereditAudioRules';
 import { yamaAudioRules } from '../audio/yamaAudioRules';
 import { zukAudioRules } from '../audio/zukAudioRules';
 import { SOL_NPC_ID } from '../npcs/colosseum/constants';
 import { ZUK_NPC_ID, ZUK_SEQS } from '../npcs/inferno/constants';
+import { OLMLET_NPC_ID } from '../npcs/olm/constants';
 import type { BossPortraitConfig } from '../render/preview/bossPortraitFraming';
 import { OSRS_DEFAULT_PITCH } from '../render/projections/Projection3D';
 import { createLobbySceneBuilder } from '../render/scene/lobbySceneBuilder';
+import { createOlmSceneBuilder } from '../render/scene/olmSceneBuilder';
 import type { SceneBuilderFactory } from '../render/scene/sceneBuilderFactory';
 import { createSolHereditSceneBuilder } from '../render/scene/solHereditSceneBuilder';
 import { createYamaSceneBuilder } from '../render/scene/yamaSceneBuilder';
 import { createZukSceneBuilder } from '../render/scene/zukSceneBuilder';
 import { YAMA_NPC_ID } from '../rs/model/NpcModelLoader';
 import type { Coordinate, MechanicsConfig } from '../types/simulation';
+import { OLM_SIDE_KEY } from './greatOlm/controls';
 import { FIRST_INFERNO_WAVE, INFERNO_PRACTICE_START_TILE, WAVE_67_JAD_TILE, ZUK_WAVE } from './inferno/constants';
 import { INFERNO_START_WAVE_KEY } from './inferno/controls';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
@@ -220,6 +224,23 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
         // Raise the bust out of the bottom fade, with headroom for the idle's upward movement.
         framing: { yaw: -30, pitch: -12, focusHeight: 0.79, span: 0.58 },
       },
+    },
+  },
+  {
+    kind: 'great_olm',
+    sceneBuilder: (opts) => createOlmSceneBuilder(opts),
+    audioRules: olmAudioRules,
+    // Default start is East wall: face east (yaw 270) across the arena from the southern entrance.
+    defaultCamera: { yaw: 270, pitch: -52, zoom: 220 },
+    setupCameras: [{ mechanics: { [OLM_SIDE_KEY]: 'west' }, camera: { yaw: 90, pitch: -52, zoom: 220 } }],
+    presentation: {
+      title: 'Great Olm',
+      tagline: 'Chambers of Xeric · Final Boss',
+      setupContext: 'Chambers of Xeric',
+      blurb: 'Face the Great Olm across all three phases and the head phase.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Great_Olm/Strategies',
+      // Olmlet (7520) stands in for the picker portrait because Great Olm's NPCs (7553-7555) are invisible clickboxes.
+      portrait: { npcTypeId: OLMLET_NPC_ID, framing: { yaw: -30, pitch: -12, focusHeight: 0.55, span: 0.65 } },
     },
   },
 ];
