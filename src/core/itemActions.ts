@@ -122,18 +122,14 @@ export interface ItemActionState {
 }
 
 /**
- * Whether consuming the item is refused outright, keeping the dose and starting no cooldown.
- * - Surge potion: "You are still full of adrenaline" inside its five-minute cooldown, and
- *   "Drinking this would have no effect" at full special attack energy (/w/Surge_potion).
- * - Overload (+): refusing a second dose while an overload is already active is simulator policy
- *   (the OSRS Wiki Overload articles do not document overwriting an active timer).
+ * Whether OSRS refuses the item outright, keeping the dose and starting no cooldown. Only the surge
+ * potion refuses so far: "You are still full of adrenaline" inside its five-minute cooldown, and
+ * "Drinking this would have no effect" at full special attack energy (/w/Surge_potion).
  */
 export function isItemActionRefused(effects: readonly EffectOp[], state: ItemActionState): boolean {
   return effects.some(
     (effect) =>
-      (effect.op === 'surge' &&
-        (state.combatTimers.surgePotionCooldownTicks > 0 || state.specialAttack.energy >= 100)) ||
-      (effect.op === 'overload' && state.activeEffects.some((active) => active.type === 'overload')),
+      effect.op === 'surge' && (state.combatTimers.surgePotionCooldownTicks > 0 || state.specialAttack.energy >= 100),
   );
 }
 
@@ -470,8 +466,14 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
     case 'overload': {
       const stats = applyOverloadBoost(state.stats, op.percent, op.flat);
       const dealsDamage = op.selfDamageHits > 0;
-      const afterDamage = dealsDamage ? handleSelfDamage({ ...state, stats }, op.selfDamagePerHit) : { ...state, stats };
+      const afterDamage = dealsDamage
+        ? handleSelfDamage({ ...state, stats }, op.selfDamagePerHit)
+        : { ...state, stats };
       const remainingHits = dealsDamage ? Math.max(0, op.selfDamageHits - 1) : 0;
+      // A dose drunk while an overload is active is allowed, under the same 51 HP and potion-delay
+      // limits: it deals its own hits and replaces the running timer, so the timer restarts and the
+      // 50 HP heal comes once, when the restarted timer expires (maintainer-verified game behaviour).
+      // Replacing the timer also drops the previous dose's hits not yet landed (simulator policy).
       const overloadTimer: EffectTimer = {
         id: `overload_${state.currentTick}`,
         type: 'overload',

@@ -1,13 +1,5 @@
 import type { CombatSkill, PlayerStats, TimedEffectType } from '../types/playerState';
-import {
-  DIVINE_POTION_DURATION_TICKS,
-  OVERLOAD_DURATION_TICKS,
-  OVERLOAD_EXPIRY_HEAL,
-  OVERLOAD_REBOOST_INTERVAL_TICKS,
-  OVERLOAD_SELF_DAMAGE_HITS,
-  OVERLOAD_SELF_DAMAGE_INTERVAL_TICKS,
-  OVERLOAD_SELF_DAMAGE_PER_HIT,
-} from '../types/playerState';
+import { DIVINE_POTION_DURATION_TICKS } from '../types/playerState';
 import type { PrayerRestoreFormula } from './prayerRestoration';
 
 export { EMPTY_VIAL_ID } from './itemIds';
@@ -199,6 +191,26 @@ function withPlayerGraphic(chain: Record<number, ItemActionDef>, playerGraphic: 
 function withMinHpToUse(chain: Record<number, ItemActionDef>, minHpToUse: number): Record<number, ItemActionDef> {
   return Object.fromEntries(Object.entries(chain).map(([id, def]) => [id, { ...def, minHpToUse }]));
 }
+
+// Overload (+) parameters, used by its dose chain in ITEM_ACTIONS below.
+/** 5-minute active duration (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137). */
+const OVERLOAD_DURATION_TICKS = 500;
+/**
+ * Re-applies boosts every 15s (25 ticks) (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137,
+ * corroborated by RuneLite BSD-2 `TimersAndBuffsPlugin.java` `OVERLOAD_TICK_LENGTH = 25`, commit `ba34df51`).
+ */
+const OVERLOAD_REBOOST_INTERVAL_TICKS = 25;
+/** Deals 50 Hitpoints total in 5 hits of 10 (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137). */
+const OVERLOAD_SELF_DAMAGE_HITS = 5;
+const OVERLOAD_SELF_DAMAGE_PER_HIT = 10;
+/**
+ * 2-tick interval between self-damage hits: corroborated by sibling variant
+ * https://oldschool.runescape.wiki/w/Blighted_overload?oldid=15288134 ("every 2 ticks") and
+ * user-verified in-game for Overload (+).
+ */
+const OVERLOAD_SELF_DAMAGE_INTERVAL_TICKS = 2;
+/** Restores 50 Hitpoints on natural expiry (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137). */
+const OVERLOAD_EXPIRY_HEAL = 50;
 
 export const ITEM_ACTIONS: Readonly<Record<number, ItemActionDef>> = {
   ...ZUK_CONSUMABLE_ACTIONS,

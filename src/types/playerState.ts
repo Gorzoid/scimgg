@@ -268,24 +268,6 @@ export const STAT_DECAY_PRESERVE_EXTENSION_TICKS = STAT_DECAY_CYCLE_PRESERVE_TIC
  */
 export const PRESERVE_QUALIFY_TICKS = 25;
 export const DIVINE_POTION_DURATION_TICKS = 500; // 5 minutes
-/** 5-minute active duration (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137). */
-export const OVERLOAD_DURATION_TICKS = 500;
-/**
- * Re-applies boosts every 15s (25 ticks) (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137,
- * corroborated by RuneLite BSD-2 `TimersAndBuffsPlugin.java` `OVERLOAD_TICK_LENGTH = 25`, commit `ba34df51`).
- */
-export const OVERLOAD_REBOOST_INTERVAL_TICKS = 25;
-/** Deals 50 Hitpoints total in 5 hits of 10 (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137). */
-export const OVERLOAD_SELF_DAMAGE_HITS = 5;
-export const OVERLOAD_SELF_DAMAGE_PER_HIT = 10;
-/**
- * 2-tick interval between self-damage hits: corroborated by sibling variant
- * https://oldschool.runescape.wiki/w/Blighted_overload?oldid=15288134 ("every 2 ticks") and
- * user-verified in-game for Overload (+).
- */
-export const OVERLOAD_SELF_DAMAGE_INTERVAL_TICKS = 2;
-/** Restores 50 Hitpoints on natural expiry (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137). */
-export const OVERLOAD_EXPIRY_HEAL = 50;
 export const PURGING_STAFF_ITEM_ID = 29594;
 export const LIGHTBEARER_ITEM_ID = 25975;
 // https://oldschool.runescape.wiki/w/Ring_of_endurance: charges aren't modeled;
