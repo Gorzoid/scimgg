@@ -8,7 +8,8 @@ const ATLATL_DART_ID = 28991;
 // /w/Venator_bow: "It can fire any type of arrow, including dragon arrows".
 const ARROW_WEAPON_IDS: ReadonlySet<number> = new Set([11235, 20997, 27610, 29591]);
 const STANDARD_BOLT_WEAPON_IDS: ReadonlySet<number> = new Set([9185]);
-const DRAGON_BOLT_WEAPON_IDS: ReadonlySet<number> = new Set([11785, 26374]);
+// /w/Dragon_hunter_crossbow: "It can fire up to and including dragon bolts".
+const DRAGON_BOLT_WEAPON_IDS: ReadonlySet<number> = new Set([11785, 21012, 26374]);
 
 const STANDARD_ARROW_NAME = /^(?:bronze|iron|steel|mithril|adamant|rune|broad|amethyst|dragon)(?: fire)? arrows?/i;
 const STANDARD_BOLT_NAME =

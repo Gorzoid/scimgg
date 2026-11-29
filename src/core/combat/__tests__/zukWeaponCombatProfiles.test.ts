@@ -254,8 +254,8 @@ describe('Zuk preset generated weapon visuals', () => {
     );
 
     expect(supportedBaseIds).toEqual([
-      9185, 11235, 11785, 11905, 11907, 12899, 12926, 20997, 22288, 22292, 22323, 23983, 24123, 25865, 25867, 26374,
-      27275, 27610, 27665, 29000, 29591, 31113,
+      9185, 11235, 11785, 11905, 11907, 12899, 12926, 20997, 21012, 22288, 22292, 22323, 23983, 24123, 25865, 25867,
+      26374, 27275, 27610, 27665, 29000, 29591, 31113,
     ]);
     for (const weaponId of supportedIds) {
       expect(getWeaponCombatVisuals(weaponId, 11212)?.projectileId, String(weaponId)).toBeGreaterThanOrEqual(0);

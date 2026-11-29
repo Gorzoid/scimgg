@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { getEquipmentCatalog } from '../../../../data/equipmentCatalog';
 import { EQUIPMENT_COMBAT_FAMILIES } from '../../../../data/equipmentCombatFamilies';
+import { createEmptyCombatSupplies } from '../../../../types/encounterLoadout';
 import { createEmptyStats } from '../../../../types/equipmentStats';
+import { createEmptyInventory } from '../../../../types/inventory';
+import { resolveAttackResources } from '../../attackResources';
 import { CALC_GAPS } from '../../combatGaps';
 import { hitChance, type NpcFormulaActor, type PlayerFormulaActor } from '../../formulas';
 import { type PlayerAttackProfile, planPlayerAttack } from '../../playerAttackPlanning';
+import type { FormulaRatio } from '../../playerAttackProfiles';
 import type { ReadyPlayerAttackPlan } from '../../playerAttackTypes';
 import { getFormulaStyle } from '../../weaponCombatData';
 import { selectPlayerAttackProfile } from '../playerAttackProfileSelection';
@@ -628,66 +632,93 @@ describe('selectPlayerAttackProfile', () => {
     );
   });
 
-  it('applies dragonbane bonuses for Dragon hunter lance and Dragon hunter crossbow, and fails closed only for unmodeled wand', () => {
-    expect(
-      selectPlayerAttackProfile({
-        weaponId: 22978,
-        targetSize: 5,
-        isSpecialAttack: false,
-        targetAttributes: ['dragon'],
-      }),
-    ).toEqual({
+  describe('dragonbane weapons against a dragon', () => {
+    const vsDragon = { targetSize: 5, isSpecialAttack: false, targetAttributes: ['dragon'] } as const;
+    const DRAGON_BOLTS = { kind: 'ammo', source: 'equipped', ammoId: 21905 } as const;
+    const staged = (accuracyStages: readonly FormulaRatio[], maxHitStages: readonly FormulaRatio[]) => ({
       kind: 'singleHit',
-      maxHit: { kind: 'staged', stages: [{ numerator: 120, denominator: 100 }] },
-      hit: {
-        accuracy: { kind: 'standard', attackRollStages: [{ numerator: 120, denominator: 100 }] },
-        damage: { kind: 'uniformToMaxHit' },
-      },
+      maxHit: { kind: 'staged', stages: maxHitStages },
+      hit: { accuracy: { kind: 'standard', attackRollStages: accuracyStages }, damage: { kind: 'uniformToMaxHit' } },
     });
-    expect(
-      selectPlayerAttackProfile({
-        weaponId: 21012,
-        targetSize: 5,
-        isSpecialAttack: false,
-        resources: { kind: 'ammo', source: 'equipped', ammoId: 9242 },
-        targetAttributes: ['dragon'],
-      }),
-    ).toEqual({
-      kind: 'singleHit',
-      maxHit: { kind: 'staged', stages: [{ numerator: 125, denominator: 100 }] },
-      hit: {
-        accuracy: { kind: 'standard', attackRollStages: [{ numerator: 130, denominator: 100 }] },
-        damage: { kind: 'uniformToMaxHit' },
-      },
+
+    it('multiplies the Dragon hunter lance bonus after a Slayer helmet', () => {
+      const lance = { ...vsDragon, weaponId: 22978, formulaStyle: 'melee_stab' } as const;
+      const dragonbane = { numerator: 120, denominator: 100 };
+      const slayer = { numerator: 7, denominator: 6 };
+
+      expect(selectPlayerAttackProfile(lance)).toEqual(staged([dragonbane], [dragonbane]));
+      expect(selectPlayerAttackProfile({ ...lance, headId: 11864 })).toEqual(
+        staged([slayer, dragonbane], [slayer, dragonbane]),
+      );
     });
-    expect(
-      selectPlayerAttackProfile({
+
+    it("adds the Dragon hunter crossbow bonus to an imbued Slayer helmet's", () => {
+      const crossbow = { ...vsDragon, weaponId: 21012, formulaStyle: 'ranged', resources: DRAGON_BOLTS } as const;
+
+      expect(selectPlayerAttackProfile(crossbow)).toEqual(
+        staged([{ numerator: 130, denominator: 100 }], [{ numerator: 125, denominator: 100 }]),
+      );
+      // 15% + 30% accuracy and 15% + 25% damage.
+      expect(selectPlayerAttackProfile({ ...crossbow, headId: 11865 })).toEqual(
+        staged([{ numerator: 29, denominator: 20 }], [{ numerator: 7, denominator: 5 }]),
+      );
+    });
+
+    it.each([21012, 25916, 25918])('fires Dragon hunter crossbow %i only with its bolts', (weaponId) => {
+      const formulaStyle = getFormulaStyle(weaponId);
+      const resolve = (equippedAmmo: { id: number } | null) =>
+        resolveAttackResources({
+          weaponId,
+          equipment: { weapon: weaponId },
+          inventory: createEmptyInventory(),
+          formulaStyle,
+          supplies: { ...createEmptyCombatSupplies(), equippedAmmo },
+        });
+
+      expect(formulaStyle).toBe('ranged');
+      expect(resolve(null)).toEqual({ kind: 'unavailable', source: 'none' });
+      const resources = resolve({ id: 21905 });
+      expect(resources).toEqual(DRAGON_BOLTS);
+      expect(selectPlayerAttackProfile({ ...vsDragon, weaponId, formulaStyle, resources })).toEqual(
+        staged([{ numerator: 130, denominator: 100 }], [{ numerator: 125, denominator: 100 }]),
+      );
+    });
+
+    it('fails the unmodeled Dragon hunter wand closed, cast or bashed', () => {
+      const cast = {
+        ...vsDragon,
         weaponId: 30070,
-        targetSize: 3,
-        isSpecialAttack: false,
-        targetAttributes: ['dragon'],
-      }),
-    ).toBeNull();
+        formulaStyle: 'magic',
+        resources: { kind: 'spell', source: 'none', spellId: 'Fire Surge' },
+      } as const;
+
+      expect(selectPlayerAttackProfile(cast)).toBeNull();
+      expect(selectPlayerAttackProfile({ ...vsDragon, weaponId: 30070 })).toBeNull();
+      expect(selectPlayerAttackProfile({ ...cast, targetAttributes: [] })).toEqual(ORDINARY_ATTACK_PROFILE);
+    });
   });
 
-  it('supports the Chambers of Xeric 350 Magic scaling cap for Twisted bow when specified', () => {
-    const cap350 = selectPlayerAttackProfile({
+  it('raises the Twisted bow Magic cap from 250 to 350 only against a xerician target', () => {
+    const shot = {
       weaponId: 20997,
       targetSize: 5,
       isSpecialAttack: false,
       resources: { kind: 'ammo', source: 'equipped', ammoId: 11212 },
-      targetMagicLevel: 350,
-      targetMagicAttackBonus: 60,
-      twistedBowMagicCap: 350,
-    });
-    // 350 Magic -> 3*350/10 = 105 -> accuracy 140% (capped), damage 250 - floor((105-140)^2/100) + floor(1036/100) = 250 + 10 - 12 = 248%.
-    expect(cap350).toEqual({
+      targetMagicLevel: 450,
+    } as const;
+
+    // Capped at 350: floor(3*350/10) = 105 -> accuracy 140% (capped), damage 250 + 10 - 12 = 248%.
+    expect(selectPlayerAttackProfile({ ...shot, targetAttributes: ['xerician'] })).toEqual({
       kind: 'singleHit',
       maxHit: { kind: 'staged', stages: [{ numerator: 248, denominator: 100 }] },
       hit: {
         accuracy: { kind: 'standard', attackRollStages: [{ numerator: 140, denominator: 100 }] },
         damage: { kind: 'uniformToMaxHit' },
       },
+    });
+    // Capped at 250: floor(3*250/10) = 75 -> damage 250 + 7 - 42 = 215%.
+    expect(selectPlayerAttackProfile(shot)).toMatchObject({
+      maxHit: { kind: 'staged', stages: [{ numerator: 215, denominator: 100 }] },
     });
   });
 

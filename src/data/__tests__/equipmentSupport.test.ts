@@ -33,7 +33,7 @@ describe('cosmetic equipment capability', () => {
     for (const id of variantIds) expect(passesWeaponCapabilityChecks(id), String(id)).toBe(capable);
   });
 
-  it.each([25916, 25918, 25870, 33434, 999999])('does not grant weapon capability to %i', (id) => {
+  it.each([25870, 33434, 999999])('does not grant weapon capability to %i', (id) => {
     expect(passesWeaponCapabilityChecks(id)).toBe(false);
   });
 });

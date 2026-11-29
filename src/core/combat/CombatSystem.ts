@@ -28,10 +28,15 @@ import {
   resolveDamage,
 } from './damageCalculation';
 import { applyElysianDamageMitigation, ELYSIAN_SPIRIT_SHIELD_ID } from './elysian';
+import { applyNpcHealing } from './npcHealing';
 import { advanceNpcPoison } from './npcPoison';
 import { type EquipmentHitEffectsSnapshot, resolveEquipmentHitEffects } from './player/equipmentHitEffects';
 import { endPowerOfDeathOnDamage, powerOfDeathMeleeMultiplier } from './player/specialAttacks/instantSpecial';
-import { appliesOnAccurateHit, applySpecialAttackEffects } from './player/specialAttacks/postHitEffects';
+import {
+  appliesOnAccurateHit,
+  applySpecialAttackEffects,
+  isStatDrainEffect,
+} from './player/specialAttacks/postHitEffects';
 import type { OnKillEffect, SpecialAttackEffect } from './player/specialAttacks/types';
 import { notifyNpcOfPlayerAttack } from './retaliation';
 
@@ -173,6 +178,19 @@ export interface DamageAppliedInfo {
   sourceNpcTypeId?: number;
 }
 
+/** A player hit landing on an NPC, as `EncounterEngineRules.resolveTargetHitDamage` sees it. */
+export interface TargetHitParams {
+  readonly target: Readonly<NpcActor>;
+  readonly style: DamageType;
+  readonly attackKind: AttackKind;
+  readonly damage: number;
+  readonly accurate: boolean;
+}
+
+export type TargetHitResolution =
+  | { readonly kind: 'damage'; readonly damage: number; readonly blockStatDrains?: boolean }
+  | { readonly kind: 'heal'; readonly amount: number };
+
 export interface CombatBridge {
   events: TickEvents;
   infiniteHealth?: boolean;
@@ -180,17 +198,8 @@ export interface CombatBridge {
   incomingDamageMultiplier?: number;
   outgoingDamageMultiplier?: number;
   specDamageMultiplier?: number;
-  resolveTargetHitDamage?(
-    target: Readonly<NpcActor>,
-    style: DamageType,
-    attackKind: AttackKind,
-    damage: number,
-    accurate: boolean,
-  ): {
-    readonly damage: number;
-    readonly invertToHeal?: boolean;
-    readonly blockStatDrains?: boolean;
-  };
+  /** The encounter's `EncounterEngineRules.resolveTargetHitDamage`, bound to its context. */
+  resolveTargetHitDamage?(hit: TargetHitParams): TargetHitResolution;
   getAttackSpeed?(attacker: ActorBase): number;
   resolveAttack?(world: WorldState, attacker: ActorBase, target: ActorBase): Partial<AttackResolution>;
   onDamageApplied?(info: DamageAppliedInfo): void;
@@ -1046,57 +1055,23 @@ export class CombatSystem {
     let blockStatDrains = false;
     if (
       damageMode === 'standard' &&
-      source.kind === 'player' &&
+      this.isPlayerActor(source) &&
       this.isNpcActor(target) &&
       bridge.resolveTargetHitDamage
     ) {
-      const targetHit = bridge.resolveTargetHitDamage(
+      const targetHit = bridge.resolveTargetHitDamage({
         target,
-        attack.style,
-        attack.attackKind,
-        baseDamage,
-        attack.accuracySucceeded,
-      );
-      blockStatDrains = targetHit.blockStatDrains === true;
-      if (targetHit.invertToHeal === true) {
-        const healAmount = Math.max(0, Math.floor(targetHit.damage));
-        const hpBefore = target.vitals.hp;
-        if (healAmount > 0) {
-          target.vitals.hp = Math.min(target.vitals.maxHp, hpBefore + healAmount);
-        }
-        bridge.events.setTick(world.tick);
-        bridge.events.emit({
-          type: 'hit_applied',
-          targetId: target.id,
-          targetPosition: [...target.position] as Coordinate,
-          damage: 0,
-          blocked: true,
-          attackKind: attack.attackKind,
-          prayedCorrectly: null,
-          accurate: attack.accuracySucceeded,
-        });
-        bridge.events.emit({
-          type: 'hitsplat_spawned',
-          targetId: target.id,
-          amount: healAmount,
-          hitsplatType: healAmount > 0 ? 'heal' : 'block',
-        });
-        bridge.onDamageApplied?.({
-          tick: world.tick,
-          sourceId: source.id,
-          targetId: target.id,
-          attackType: attack.style,
-          baseDamage: 0,
-          effectiveDamage: 0,
-          activePrayer: null,
-          prayedCorrectly: null,
-          hpBefore,
-          hpAfter: target.vitals.hp,
-          expectedHit: attack.expectedHit,
-        });
+        style: attack.style,
+        attackKind: attack.attackKind,
+        damage: baseDamage,
+        accurate: attack.accuracySucceeded,
+      });
+      if (targetHit.kind === 'heal') {
+        this.applyHealingImpact(world, source, target, attack, bridge, targetHit.amount);
         return;
       }
-      baseDamage = Math.max(0, Math.floor(targetHit.damage));
+      baseDamage = this.normalizeNonNegativeInt(targetHit.damage);
+      blockStatDrains = targetHit.blockStatDrains === true;
     }
     const damageApplied = this.applyDamage(
       source,
@@ -1149,22 +1124,13 @@ export class CombatSystem {
       // runs before `outgoingDamageMultiplier`, so a damping encounter can floor a landed hit to 0.
       // Shadow's drain and Ice's freeze key off the hit landing; everything else, Smoke's poison
       // included, still wants real damage. See {@link appliesOnAccurateHit}.
-      const rawEligible =
+      const landed =
         damageApplied.effectiveDamage > 0
           ? attack.postHitEffects
           : attack.accuracySucceeded
             ? attack.postHitEffects.filter(appliesOnAccurateHit)
             : [];
-      const eligible = blockStatDrains
-        ? rawEligible.filter(
-            (effect) =>
-              effect.effect !== 'drain_defence' &&
-              effect.effect !== 'drain_magic' &&
-              effect.effect !== 'drain_attack' &&
-              effect.effect !== 'weaken' &&
-              effect.effect !== 'condemn',
-          )
-        : rawEligible;
+      const eligible = blockStatDrains ? landed.filter((effect) => !isStatDrainEffect(effect)) : landed;
       if (eligible.length > 0) {
         applySpecialAttackEffects(source, target, damageApplied.effectiveDamage, eligible, world.tick);
       }
@@ -1257,6 +1223,54 @@ export class CombatSystem {
       hpAfter: target.vitals.hp,
       expectedHit: attack.expectedHit,
       ...(this.isNpcActor(source) ? { sourceNpcTypeId: source.npcTypeId } : {}),
+    });
+  }
+
+  /**
+   * A player hit the target absorbs as healing (`EncounterEngineRules.resolveTargetHitDamage`): it
+   * heals the target instead of damaging it, showing a block splat when that heals nothing, and is
+   * reported as a 0-damage hit. Like a zero impact it has no further effect.
+   */
+  private applyHealingImpact(
+    world: WorldState,
+    source: PlayerActor,
+    target: NpcActor,
+    attack: AttackResolution,
+    bridge: CombatBridge,
+    amount: number,
+  ): void {
+    const hpBefore = target.vitals.hp;
+    bridge.events.setTick(world.tick);
+    bridge.events.emit({
+      type: 'hit_applied',
+      targetId: target.id,
+      targetPosition: [...target.position] as Coordinate,
+      damage: 0,
+      blocked: true,
+      attackKind: attack.attackKind,
+      prayedCorrectly: null,
+      accurate: attack.accuracySucceeded,
+    } satisfies TickEventPayload<'hit_applied'>);
+    if (applyNpcHealing(target, this.normalizeNonNegativeInt(amount), bridge.events) === 0) {
+      bridge.events.emit({
+        type: 'hitsplat_spawned',
+        targetId: target.id,
+        amount: 0,
+        hitsplatType: 'block',
+      } satisfies TickEventPayload<'hitsplat_spawned'>);
+    }
+    bridge.onDamageApplied?.({
+      tick: world.tick,
+      sourceId: source.id,
+      targetId: target.id,
+      attackType: attack.style,
+      baseDamage: 0,
+      effectiveDamage: 0,
+      activePrayer: null,
+      prayedCorrectly: null,
+      hpBefore,
+      hpAfter: target.vitals.hp,
+      expectedHit: attack.expectedHit,
     });
   }
 

@@ -11,6 +11,8 @@ import type {
   PrayerCheckTiming,
   PrayerReduction,
   SourceDeathPolicy,
+  TargetHitParams,
+  TargetHitResolution,
 } from '../combat/CombatSystem';
 import type { DamageValue } from '../combat/damageCalculation';
 import type { EffectiveCombatParams } from '../combat/weaponCombatData';
@@ -31,11 +33,12 @@ export interface EncounterEngineContext {
 }
 
 /**
- * The context of the per-tick hooks that may lock the player's actions
+ * The context of the per-tick hooks that may lock the player's actions or bind their movement
  * ({@link EncounterEngineRules.onTickStart}, {@link EncounterEngineRules.onPlayerDamageTaken}).
  * Rule queries and damage calculations get the plain {@link EncounterEngineContext}.
  */
-export type EncounterPlayerLockContext = EncounterEngineContext & Pick<EncounterContext, 'lockPlayerActionsUntil'>;
+export type EncounterPlayerLockContext = EncounterEngineContext &
+  Pick<EncounterContext, 'lockPlayerActionsUntil' | 'bindPlayerMovementUntil'>;
 
 export interface EncounterPrayerDrainParams {
   totalDrainEffect: number;
@@ -128,33 +131,17 @@ export interface EncounterEngineRules {
   incomingDamageMultiplier?: EncounterDynamic<number>;
   outgoingDamageMultiplier?: EncounterDynamic<number>;
   /**
-   * Optional per-target resolution of an outgoing player hit at impact (e.g. off-style damage
-   * reduction, temporary immunity, healing absorption, or blocking stat-drain specials on a target).
+   * Resolve each player hit on an NPC as it lands, accurate or not: immediate, delayed and
+   * extra-target hits alike, but not burn or poison pulses, nor a hit on an NPC already at 0 HP.
+   * `damage` is the hit after the outgoing and special-attack multipliers (e.g. for off-style
+   * damage reduction, temporary immunity, or a target that absorbs hits as healing).
+   *
+   * - `damage`: the hit deals this instead (a negative or non-finite value deals 0), and
+   *   `blockStatDrains` drops its stat-drain effects (`isStatDrainEffect`).
+   * - `heal`: the hit is absorbed. The target heals `amount` (a block splat if that heals nothing)
+   *   and the hit does nothing else: no on-hit effects, equipment procs or bolt self-damage.
    */
-  resolveTargetHitDamage?(
-    params: {
-      readonly target: Readonly<NpcActor>;
-      readonly style: DamageType;
-      readonly attackKind: AttackKind;
-      readonly damage: number;
-      readonly accurate: boolean;
-    },
-    ctx: EncounterEngineContext,
-  ): {
-    readonly damage: number;
-    readonly invertToHeal?: boolean;
-    readonly blockStatDrains?: boolean;
-  };
-  /**
-   * Optional Twisted bow Magic scaling cap for this encounter. Defaults to 250 outside raids
-   * (e.g. 350 inside the Chambers of Xeric; /w/Twisted_bow § Passive effect).
-   */
-  twistedBowMagicCap?: number;
-  /**
-   * While true for a tick, the player cannot walk or run (a bind/freeze), while prayers, inventory
-   * actions and in-range attacks remain available.
-   */
-  playerMovementLocked?: EncounterDynamic<boolean>;
+  resolveTargetHitDamage?(hit: TargetHitParams, ctx: EncounterEngineContext): TargetHitResolution;
   /**
    * Restat NPCs for this encounter, keyed by npc type id. The synchronized monster dataset only
    * models a boss in its ordinary form, so anything that restats one for a single run supplies
@@ -302,6 +289,17 @@ export interface EncounterContext {
    * earlier continue; this also ends a walk in progress.
    */
   lockPlayerActionsUntil: (unlockTick: number) => void;
+  /**
+   * Bind the player's movement until `unbindTick`, the first tick the player may step again (a
+   * freeze; /w/Freeze). Validated and extended like {@link lockPlayerActionsUntil}. Each tick before
+   * it whose player step is still to come takes no step and discards its walk target
+   * (`didLastTickDiscardWalkTarget`), so a walk in progress ends and a tile clicked while bound is
+   * dropped rather than walked to once the bind ends. That drop is the simulator's policy: the
+   * Freeze article does not say whether the game keeps the click. Only movement is restricted: the
+   * attack intent stays, so a target in range is still attacked (one out of range is walked to once
+   * the bind ends), and inputs such as prayers and the inventory still apply.
+   */
+  bindPlayerMovementUntil: (unbindTick: number) => void;
 }
 
 /**
@@ -360,10 +358,13 @@ export interface EncounterPlayerAttackStartedInfo {
   readonly targetId: ActorId;
   readonly attackType: DamageType;
   readonly attackKind: AttackKind;
-  /** Whether the launched primary hit passed accuracy (false on magic splash / miss). */
-  readonly accurate?: boolean;
-  /** Rolled damage of the launched primary hit before impact-time mitigation. */
-  readonly rolledDamage?: number;
+  /**
+   * Launch-time facts about the primary hit: whether it passed accuracy (false on a miss or splash)
+   * and its rolled damage, before any damage multiplier. Neither reflects what happens at impact
+   * (`resolveTargetHitDamage`), nor launch heals or Blood fury.
+   */
+  readonly accurate: boolean;
+  readonly rolledDamage: number;
 }
 
 export interface NpcAttackRequest {

@@ -287,6 +287,7 @@ export const ITEM_WEAPON_CATEGORY: Record<number, string> = {
 
   9185: 'crossbow',
   11785: 'crossbow', // Armadyl crossbow
+  21012: 'crossbow', // Dragon hunter crossbow
   26374: 'crossbow', // Zaryte crossbow
 
   11905: 'powered_staff',

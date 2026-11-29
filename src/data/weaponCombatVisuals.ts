@@ -305,8 +305,8 @@ export const HANDWRITTEN_WEAPON_COMBAT_VISUALS: readonly Partial<WeaponCombatVis
   ...Object.values(SPECIAL_ATTACK_VISUALS),
 ];
 
-// Normal bolt-profile approximation for ordinary RCB/ACB shots; does not model ACB special metadata.
-const GENERIC_BOLT_PROFILE_WEAPON_IDS: ReadonlySet<number> = new Set([9185, 11785]);
+// Normal bolt-profile approximation for ordinary RCB/ACB/DHCB shots; does not model ACB special metadata.
+const GENERIC_BOLT_PROFILE_WEAPON_IDS: ReadonlySet<number> = new Set([9185, 11785, 21012]);
 
 export function getWeaponCombatVisuals(
   weaponId: number | undefined,

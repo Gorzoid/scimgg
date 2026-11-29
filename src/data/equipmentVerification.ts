@@ -429,4 +429,6 @@ export const WEAPON_VERIFICATION_GAPS: Readonly<Record<number, Gaps>> = {
   4587: ['Special attack unverified.'],
   // Dragon hunter wand spell dragonbane passive is not modeled yet.
   30070: [DRAGON_BONUS_NOT_IMPLEMENTED],
+  // Its dragonbane bonus is in `ordinaryAttackModifiers.ts`, but no capture carries its shot.
+  21012: [NORMAL_ATTACKS_UNVERIFIED],
 };

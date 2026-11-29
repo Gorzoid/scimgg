@@ -12,7 +12,7 @@ import { canReceiveKillTickSpell, canReceiveNewAttack } from '../../npcDeath';
 import { useSpecialAttack as spendSpecialAttackEnergy } from '../../timers';
 import type { WorldState } from '../../WorldState';
 import { NO_ATTACK_RESOURCES, resolveAttackResources } from '../attackResources';
-import type { CombatSystem, DamageAppliedInfo } from '../CombatSystem';
+import type { CombatBridge, CombatSystem, DamageAppliedInfo } from '../CombatSystem';
 import { chebyshevDistanceToRect, isInAttackRange, isUnderNpc } from '../distance';
 import type { CombatFormulaStyle } from '../formulas';
 import { calculateHitDelay, calculateProjectileEndTime, hitDelayFromEndTime, PROJ_ANIM_TIMINGS } from '../hitDelay';
@@ -59,6 +59,8 @@ export interface PlayerAutoAttackDeps {
   onDamageApplied: (info: DamageAppliedInfo) => void;
   combatParamOverrides?: EffectiveCombatParams;
   encounterRules?: EncounterEngineRules;
+  /** The engine's binding of `encounterRules.resolveTargetHitDamage`, for the hits a launch applies itself. */
+  resolveTargetHitDamage?: CombatBridge['resolveTargetHitDamage'];
   combatSupplies: CombatSupplies;
   onPlayerAttackStarted?: (info: EncounterPlayerAttackStartedInfo) => void;
   random?: () => number;

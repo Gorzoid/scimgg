@@ -18,6 +18,7 @@ import type { NonEmptyReadonlyArray } from '../playerAttackTypes';
 import { chinchompaFuseAccuracy } from './chinchompa';
 import {
   CRYSTAL_ARMOUR_BOW_IDS,
+  DRAGON_HUNTER_CROSSBOW_ID,
   type OrdinaryModifierInput,
   type OrdinaryModifierStages,
   ordinaryModifierStages,
@@ -316,8 +317,6 @@ export type PlayerAttackProfileSelectionInput = {
   readonly combatStyle?: CombatStyle | undefined;
   /** Chebyshev tiles to the target's nearest footprint tile; unknown leaves out distance modifiers. */
   readonly targetDistance?: number | undefined;
-  /** Optional Twisted bow Magic scaling cap (250 outside raids, 350 in Chambers of Xeric). */
-  readonly twistedBowMagicCap?: number | undefined;
 };
 
 export function selectPlayerAttackProfile(selection: PlayerAttackProfileSelectionInput): PlayerAttackProfile | null {
@@ -376,7 +375,13 @@ function withSlayerTaskBonus(
     SCORCHING_BOW_IDS.has(input.weaponId) &&
     input.targetAttributes?.includes('demon') === true
   ) {
-    return addScorchingBowSlayerBonus(profile, bonus);
+    return addSlayerBonusToWeaponStage(profile, bonus, { additiveAccuracy: false });
+  }
+  // "the DHCB looks like it's adding the percentages (e.g. 15 + 30)" (Mod Ash, 17 April 2023, cited
+  // on /w/Dragon_hunter_crossbow), so with the imbued helmet it is one x1.45 accuracy and one x1.40
+  // damage stage. The lance multiplies instead (/w/Dragon_hunter_lance) and is prepended below.
+  if (input.weaponId === DRAGON_HUNTER_CROSSBOW_ID && input.targetAttributes?.includes('dragon') === true) {
+    return addSlayerBonusToWeaponStage(profile, bonus, { additiveAccuracy: true });
   }
   // The crystal armour bonus is already in the profile, and the helmet multiplies it.
   return input.weaponId !== undefined && CRYSTAL_ARMOUR_BOW_IDS.has(getEquipmentCombatBaseId(input.weaponId))
@@ -412,8 +417,8 @@ function selectBasePlayerAttackProfile(input: PlayerAttackProfileSelectionInput)
     if (readyProfile !== undefined) return readyProfile;
     return hasSpecialAttack(input.weaponId) ? { kind: 'unsupported', gaps: [CALC_GAPS.ANIMATION_ONLY_SPECIAL] } : null;
   }
-  if (input.resources?.kind === 'spell') return ordinaryProfileWithModifiers(input);
   if (hasUnsupportedOrdinaryModifier(input)) return null;
+  if (input.resources?.kind === 'spell') return ordinaryProfileWithModifiers(input);
   if (input.weaponId === OSMUMTENS_FANG_ID) return fangOrdinaryProfile(input);
   if (input.weaponId === undefined) return ORDINARY_ATTACK_PROFILE;
   if (!SCYTHE_IDS.has(input.weaponId) && !DUAL_MACUAHUITL_IDS.has(input.weaponId)) {
@@ -562,7 +567,15 @@ function appendAccuracyStage(profile: FormulaAccuracyProfile, bonus: FormulaRati
   }
 }
 
-function addScorchingBowSlayerBonus(profile: PlayerAttackProfile, bonus: FormulaRatio): PlayerAttackProfile {
+/**
+ * Adds the Slayer bonus into the weapon's single percentage stage rather than multiplying it: always
+ * the max hit, and the attack roll too when `additiveAccuracy`.
+ */
+function addSlayerBonusToWeaponStage(
+  profile: PlayerAttackProfile,
+  bonus: FormulaRatio,
+  { additiveAccuracy }: { readonly additiveAccuracy: boolean },
+): PlayerAttackProfile {
   if (
     profile.kind !== 'singleHit' ||
     profile.maxHit.kind !== 'staged' ||
@@ -572,13 +585,15 @@ function addScorchingBowSlayerBonus(profile: PlayerAttackProfile, bonus: Formula
   ) {
     return prependGearBonus(profile, bonus);
   }
-  const maxHitStage = addPercentageBonuses(profile.maxHit.stages[0], bonus);
+  const accuracyStages = profile.hit.accuracy.attackRollStages;
   return {
     ...profile,
-    maxHit: { kind: 'staged', stages: [maxHitStage] },
+    maxHit: { kind: 'staged', stages: [addPercentageBonuses(profile.maxHit.stages[0], bonus)] },
     hit: {
       ...profile.hit,
-      accuracy: prependAccuracyStage(profile.hit.accuracy, bonus),
+      accuracy: additiveAccuracy
+        ? { ...profile.hit.accuracy, attackRollStages: [addPercentageBonuses(accuracyStages[0], bonus)] }
+        : prependAccuracyStage(profile.hit.accuracy, bonus),
     },
   };
 }
@@ -617,7 +632,6 @@ function toOrdinaryModifierInput(input: PlayerAttackProfileSelectionInput): Ordi
     targetMagicAttackBonus: input.targetMagicAttackBonus ?? 0,
     markOfDarknessActive: input.markOfDarknessActive ?? false,
     demonbaneVulnerability: input.demonbaneVulnerability ?? 1,
-    twistedBowMagicCap: input.twistedBowMagicCap,
   };
 }
 
