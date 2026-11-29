@@ -26,7 +26,7 @@ import {
   SURGE_POTION_COOLDOWN_TICKS,
 } from '../types/playerState';
 import type { PrayerState } from '../types/simulation';
-import { boostStat, drainStat, lockStatDecay, restoreStat, withStatCurrent } from './statLevels';
+import { applyOverloadBoost, boostStat, drainStat, lockStatDecay, restoreStat, withStatCurrent } from './statLevels';
 
 /**
  * Consumption ordering: food → potion → combo_food
@@ -122,14 +122,18 @@ export interface ItemActionState {
 }
 
 /**
- * Whether OSRS refuses the item outright, keeping the dose and starting no cooldown. Only the surge
- * potion refuses so far: "You are still full of adrenaline" inside its five-minute cooldown, and
- * "Drinking this would have no effect" at full special attack energy (/w/Surge_potion).
+ * Whether consuming the item is refused outright, keeping the dose and starting no cooldown.
+ * - Surge potion: "You are still full of adrenaline" inside its five-minute cooldown, and
+ *   "Drinking this would have no effect" at full special attack energy (/w/Surge_potion).
+ * - Overload (+): refusing a second dose while an overload is already active is simulator policy
+ *   (the OSRS Wiki Overload articles do not document overwriting an active timer).
  */
 export function isItemActionRefused(effects: readonly EffectOp[], state: ItemActionState): boolean {
   return effects.some(
     (effect) =>
-      effect.op === 'surge' && (state.combatTimers.surgePotionCooldownTicks > 0 || state.specialAttack.energy >= 100),
+      (effect.op === 'surge' &&
+        (state.combatTimers.surgePotionCooldownTicks > 0 || state.specialAttack.energy >= 100)) ||
+      (effect.op === 'overload' && state.activeEffects.some((active) => active.type === 'overload')),
   );
 }
 
@@ -209,7 +213,7 @@ function handleDelayedHeal(
   group?: string,
 ): ItemActionState {
   const filteredEffects = group
-    ? state.activeEffects.filter((effect) => effect.data?.group !== group)
+    ? state.activeEffects.filter((effect) => effect.type !== 'delayed_heal' || effect.data.group !== group)
     : state.activeEffects;
 
   const newEffect: EffectTimer = {
@@ -461,6 +465,34 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
     case 'apply_timed_effect': {
       const ringExtended = op.effectType === 'stamina' && modifiers?.ringOfEnduranceEquipped === true;
       return handleApplyTimedEffect(state, op.effectType, op.durationTicks * (ringExtended ? 2 : 1), ringExtended);
+    }
+
+    case 'overload': {
+      const stats = applyOverloadBoost(state.stats, op.percent, op.flat);
+      const dealsDamage = op.selfDamageHits > 0;
+      const afterDamage = dealsDamage ? handleSelfDamage({ ...state, stats }, op.selfDamagePerHit) : { ...state, stats };
+      const remainingHits = dealsDamage ? Math.max(0, op.selfDamageHits - 1) : 0;
+      const overloadTimer: EffectTimer = {
+        id: `overload_${state.currentTick}`,
+        type: 'overload',
+        ticksRemaining: op.durationTicks,
+        tickDuration: op.durationTicks,
+        startedTick: state.currentTick,
+        data: {
+          percent: op.percent,
+          flat: op.flat,
+          pulseIntervalTicks: op.pulseIntervalTicks,
+          selfDamageHitsRemaining: remainingHits,
+          selfDamagePerHit: op.selfDamagePerHit,
+          selfDamageIntervalTicks: op.selfDamageIntervalTicks,
+          nextSelfDamageTick: state.currentTick + op.selfDamageIntervalTicks,
+          expiryHeal: op.expiryHeal,
+        },
+      };
+      return {
+        ...afterDamage,
+        activeEffects: [...afterDamage.activeEffects.filter((effect) => effect.type !== 'overload'), overloadTimer],
+      };
     }
 
     case 'self_damage':

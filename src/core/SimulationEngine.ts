@@ -199,9 +199,11 @@ import {
 import type { ReplayTakeoverWork } from './replayTakeover';
 import { mulberry32 } from './rng';
 import {
+  applyOverloadBoost,
   drainStat,
   expireStatDecayLocks,
   hpRegenInterval,
+  resetBoostedCombatStats,
   tickNaturalHitpoints,
   tickNaturalStatChange,
   withStatCurrent,
@@ -3275,7 +3277,10 @@ export class SimulationEngine {
     // appear. applyEffects only mutates HP silently, so emit the visual event
     // here. Damage is clamped to the 1-HP floor handleSelfDamage enforces.
     const hasSelfDamage = filteredEffects.some(
-      (effect) => effect.op === 'self_damage' || effect.op === 'self_damage_formula',
+      (effect) =>
+        effect.op === 'self_damage' ||
+        effect.op === 'self_damage_formula' ||
+        (effect.op === 'overload' && effect.selfDamageHits > 0),
     );
     if (effectApplied && hasSelfDamage) {
       const selfDamageDealt = Math.max(0, state.playerHP - newState.playerHP);
@@ -3462,7 +3467,57 @@ export class SimulationEngine {
           const cappedHeal = Math.min(player.vitals.maxHp, player.vitals.hp + effect.data.amount);
           player.vitals.hp = Math.max(player.vitals.hp, cappedHeal);
           this.syncVitalsToStats();
+        } else if (effect.type === 'overload' && player.alive) {
+          // On expiry: heals 50 HP and combat boosts wear off
+          // (https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317);
+          // leaving drained skills below base untouched matches divine potion expiry.
+          const cappedHeal = Math.min(player.vitals.maxHp, player.vitals.hp + effect.data.expiryHeal);
+          player.vitals.hp = Math.max(player.vitals.hp, cappedHeal);
+          player.stats = resetBoostedCombatStats(player.stats);
+          this.syncVitalsToStats();
+          // Expiry game message corroborated by RuneLite BSD-2 NightmareZonePlugin.java (commit ba34df51).
+          this.tickEvents.emit({
+            type: 'game_message',
+            kind: 'game',
+            segments: [{ text: 'The effects of overload have worn off, and you feel normal again.' }],
+          });
         }
+        continue;
+      }
+
+      if (effect.type === 'overload') {
+        let nextData = effect.data;
+        if (player.alive && nextData.selfDamageHitsRemaining > 0 && currentTick >= nextData.nextSelfDamageTick) {
+          // Hits after the first can kill if HP dropped below 10 while the remaining hits are landing
+          // (https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317).
+          const dealt = Math.min(nextData.selfDamagePerHit, Math.max(0, player.vitals.hp));
+          if (dealt > 0) {
+            endPowerOfDeathOnDamage(player, dealt);
+            player.vitals.hp -= dealt;
+            this.syncVitalsToStats();
+          }
+          this.tickEvents.emit({
+            type: 'hitsplat_spawned',
+            targetId: PLAYER_ACTOR_ID,
+            amount: dealt,
+            hitsplatType: dealt > 0 ? 'damage' : 'block',
+          });
+          this.killPlayerIfDepleted(currentTick, 'Overload');
+          this.tryRedemption(currentTick);
+          nextData = {
+            ...nextData,
+            selfDamageHitsRemaining: nextData.selfDamageHitsRemaining - 1,
+            nextSelfDamageTick: nextData.nextSelfDamageTick + nextData.selfDamageIntervalTicks,
+          };
+        }
+        if (
+          player.alive &&
+          nextData.pulseIntervalTicks > 0 &&
+          (effect.tickDuration - nextTicksRemaining) % nextData.pulseIntervalTicks === 0
+        ) {
+          player.stats = applyOverloadBoost(player.stats, nextData.percent, nextData.flat);
+        }
+        nextEffects.push({ ...effect, ticksRemaining: nextTicksRemaining, data: nextData });
         continue;
       }
 
@@ -4213,19 +4268,7 @@ export class SimulationEngine {
       hitsplatType: hitsplatTypeOverride ?? (effectiveDamage > 0 ? 'damage' : 'block'),
     });
 
-    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0) {
-      player.alive = false;
-      this.failedCondition = 'Death';
-      this.logEvent({
-        tick,
-        type: EventType.DEATH,
-        cause: source,
-      });
-      this.tickEvents.emit({
-        type: 'actor_died',
-        actorId: PLAYER_ACTOR_ID,
-      });
-    }
+    this.killPlayerIfDepleted(tick, source);
 
     // Poison and venom pulses are held OUT of Redemption. The permitted sources establish "any hit,
     // including a 0-damage one" but never classify damage-over-time pulses, and those pulses only
@@ -4274,6 +4317,22 @@ export class SimulationEngine {
     this.failedCondition = condition;
     this.logEvent({ tick, type: EventType.DEATH, cause: condition });
     this.tickEvents.emit({ type: 'actor_died', actorId: PLAYER_ACTOR_ID });
+  }
+
+  private killPlayerIfDepleted(tick: TickNumber, cause: FailCondition): void {
+    const player = this.player();
+    if (!player.alive || this.mechanicsConfig.infiniteHealth || player.vitals.hp > 0) return;
+    player.alive = false;
+    this.failedCondition = 'Death';
+    this.logEvent({
+      tick,
+      type: EventType.DEATH,
+      cause,
+    });
+    this.tickEvents.emit({
+      type: 'actor_died',
+      actorId: PLAYER_ACTOR_ID,
+    });
   }
 
   private syncVitalsToStats(): void {

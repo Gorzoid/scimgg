@@ -1,5 +1,13 @@
 import type { CombatSkill, PlayerStats, TimedEffectType } from '../types/playerState';
-import { DIVINE_POTION_DURATION_TICKS } from '../types/playerState';
+import {
+  DIVINE_POTION_DURATION_TICKS,
+  OVERLOAD_DURATION_TICKS,
+  OVERLOAD_EXPIRY_HEAL,
+  OVERLOAD_REBOOST_INTERVAL_TICKS,
+  OVERLOAD_SELF_DAMAGE_HITS,
+  OVERLOAD_SELF_DAMAGE_INTERVAL_TICKS,
+  OVERLOAD_SELF_DAMAGE_PER_HIT,
+} from '../types/playerState';
 import { HALIBUT_ITEM_ID } from './itemIds';
 import type { PrayerRestoreFormula } from './prayerRestoration';
 
@@ -62,6 +70,17 @@ export type EffectOp =
   /** Suspends natural decay of these skills' boosts; see `expireStatDecayLocks`. */
   | { readonly op: 'divine_decay_lock'; readonly stats: readonly CombatSkill[]; readonly durationTicks: number }
   | { op: 'apply_timed_effect'; effectType: TimedEffectType; durationTicks: number }
+  | {
+      readonly op: 'overload';
+      readonly percent: number;
+      readonly flat: number;
+      readonly durationTicks: number;
+      readonly pulseIntervalTicks: number;
+      readonly selfDamageHits: number;
+      readonly selfDamagePerHit: number;
+      readonly selfDamageIntervalTicks: number;
+      readonly expiryHeal: number;
+    }
   | { op: 'self_damage'; amount: number }
   | { readonly op: 'self_damage_formula'; readonly percent: number; readonly flat: number };
 
@@ -284,6 +303,29 @@ export const ITEM_ACTIONS: Readonly<Record<number, ItemActionDef>> = {
     11,
   ),
 
+  // Overload (+): Chambers of Xeric potion (cache IDs 20996..20993 for 4..1 doses).
+  // - Boost formula floor(base * 0.16) + 6, 5-minute duration (500 ticks), 15s (25 ticks) reboost,
+  //   5×10 HP self-damage, and 50 HP expiry heal: https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137
+  // - 51 HP minimum to drink: https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317
+  // - 2-tick hit spacing: corroborated by https://oldschool.runescape.wiki/w/Blighted_overload?oldid=15288134
+  //   ("every 2 ticks") and user-verified in-game for Overload (+).
+  ...withMinHpToUse(
+    doseChain([20996, 20995, 20994, 20993], 229, 'potion', 3, () => [
+      {
+        op: 'overload',
+        percent: 0.16,
+        flat: 6,
+        durationTicks: OVERLOAD_DURATION_TICKS,
+        pulseIntervalTicks: OVERLOAD_REBOOST_INTERVAL_TICKS,
+        selfDamageHits: OVERLOAD_SELF_DAMAGE_HITS,
+        selfDamagePerHit: OVERLOAD_SELF_DAMAGE_PER_HIT,
+        selfDamageIntervalTicks: OVERLOAD_SELF_DAMAGE_INTERVAL_TICKS,
+        expiryHeal: OVERLOAD_EXPIRY_HEAL,
+      },
+    ]),
+    51,
+  ),
+
   // https://oldschool.runescape.wiki/w/Forgotten_brew?oldid=15191164: Magic and Prayer from BASE
   // levels; Attack, Strength and Defence drained from each one's CURRENT level.
   ...doseChainByStep(27629, 3, 229, 'potion', 3, () => [
@@ -395,11 +437,15 @@ const PREPOT_EFFECT_OPS: ReadonlySet<EffectOp['op']> = new Set([
   'divine_decay_lock',
   'saturated_heart',
   'apply_timed_effect',
+  'overload',
   'cure_poison',
 ]);
 
 export function getPrepotEffects(effects: readonly EffectOp[]): EffectOp[] {
-  return effects.filter((effect) => PREPOT_EFFECT_OPS.has(effect.op));
+  return effects.flatMap((effect) => {
+    if (!PREPOT_EFFECT_OPS.has(effect.op)) return [];
+    return [effect.op === 'overload' ? { ...effect, selfDamageHits: 0 } : effect];
+  });
 }
 
 export function isPrepottable(def: ItemActionDef): boolean {
