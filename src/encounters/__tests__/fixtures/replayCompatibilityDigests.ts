@@ -117,5 +117,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=20,great_olm=1': '7c135d48',
     'engine=20,great_olm=2': 'b6e1b311',
     'engine=20,great_olm=3': '1fe5e4c0',
+    'engine=20,great_olm=4': '5911a50f',
   },
 };

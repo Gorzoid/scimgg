@@ -64,6 +64,15 @@ export interface OlmLifeSiphonSnapshot {
   readonly ticksRemaining: number;
 }
 
+export interface OlmFlameWallSnapshot {
+  readonly corridorY: number;
+  readonly blockTicks: number;
+  readonly blocked: boolean;
+  readonly warningTicks: number;
+  readonly activeTicks: number;
+  readonly spawned: boolean;
+}
+
 /**
  * Plain, `structuredClone`-safe snapshot published by {@link GreatOlmEncounter} every tick.
  */
@@ -87,7 +96,9 @@ export interface GreatOlmPublicState {
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];
   readonly lifeSiphons: readonly OlmLifeSiphonSnapshot[];
+  readonly flameWalls: readonly OlmFlameWallSnapshot[];
   readonly playerFrozenTicks: number;
+  readonly burnTicksRemaining: number;
   readonly acidDripTicks: number;
 }
 

@@ -3,19 +3,21 @@
  *
  * Citations:
  * - OSRS Wiki: /w/Great_Olm, /w/Great_Olm/Strategies
- * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7520/7553-7555,
- *   LOCs 29880-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 1339-1346/1353-1359/1363/1447.
+ * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7520/7553-7555/7558,
+ *   LOCs 29880-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 85/1339-1351/1353-1359/1363/1447.
  */
 
 export const OLM_RIGHT_CLAW_NPC_ID = 7553;
 export const OLM_HEAD_NPC_ID = 7554;
 export const OLM_LEFT_CLAW_NPC_ID = 7555;
+export const OLM_FIRE_WALL_NPC_ID = 7558;
 /** Olmlet pet NPC (visible model 32697) used for the encounter picker portrait since 7554 is an invisible clickbox. */
 export const OLMLET_NPC_ID = 7520;
 
 export const OLM_HEAD_ACTOR_ID = 'olm-head';
 export const OLM_LEFT_CLAW_ACTOR_ID = 'olm-left-claw';
 export const OLM_RIGHT_CLAW_ACTOR_ID = 'olm-right-claw';
+export const OLM_FIRE_WALL_ACTOR_PREFIX = 'olm-fire-';
 
 export const OLM_SIZE = 5;
 
@@ -109,6 +111,8 @@ export const OLM_SEQS = {
 } as const;
 
 export const OLM_SPOTANIMS = {
+  /** Water spell splash shown when dousing a Flame Wall tile (NPC 7558). */
+  douseSplash: 85,
   magicAuto: 1339,
   rangeAuto: 1340,
   magicSphere: 1341,
@@ -117,6 +121,11 @@ export const OLM_SPOTANIMS = {
   rangeSphereHit: 1344,
   meleeSphere: 1345,
   meleeSphereHit: 1346,
+  fireWallTravel1: 1347,
+  fireWallTravel2: 1348,
+  burnProjectile: 1349,
+  burnSpread: 1350,
+  burnSpot: 1351,
   /** Shatter graphic on crystal burst impact tiles. */
   crystalBurstShatter: 1353,
   acidSpit: 1354,

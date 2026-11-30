@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { PlayerActor } from '../../core/actors/PlayerActor';
+import type { ActorId } from '../../core/actors/types';
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
 import type { TargetHitParams, TargetHitResolution } from '../../core/combat/CombatSystem';
 import { chebyshevDistanceToRect } from '../../core/combat/distance';
@@ -18,8 +19,11 @@ import type {
   EncounterCommandResult,
   EncounterCompletionOwnership,
   EncounterContext,
+  EncounterEngineContext,
   EncounterEngineRules,
+  EncounterInput,
   EncounterNpcDefeat,
+  EncounterNpcInteraction,
   EncounterPlayerAttackContext,
   EncounterPlayerAttackInfo,
   EncounterPlayerAttackResolvedContext,
@@ -36,18 +40,22 @@ import {
   type NpcVisualTarget,
 } from '../../core/events/encounterVisual';
 import type { TickEvents } from '../../core/events/TickEvents';
+import type { AttackKind } from '../../core/events/types';
 import { NpcDefinitionCollection } from '../../core/npcs';
 import { mulberry32 } from '../../core/rng';
 import { withStatCurrent } from '../../core/statLevels';
 import {
+  createOlmFireWallActor,
   createOlmHeadActor,
   createOlmLeftClawActor,
   createOlmRightClawActor,
+  olmFireWallDefinition,
   olmHeadDefinition,
   olmLeftClawDefinition,
   olmRightClawDefinition,
 } from '../../npcs/olm/actors';
 import {
+  OLM_FIRE_WALL_ACTOR_PREFIX,
   OLM_HEAD_ACTOR_ID,
   OLM_LEFT_CLAW_ACTOR_ID,
   OLM_RIGHT_CLAW_ACTOR_ID,
@@ -55,10 +63,12 @@ import {
   OLM_SPOTANIMS,
 } from '../../npcs/olm/constants';
 import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue';
+import { COMBAT_SKILLS } from '../../types/playerState';
 import { type Coordinate, type MechanicsConfig, PrayerType } from '../../types/simulation';
 import type { GreatOlmEncounterCommand } from './commands';
 import {
   buildOlmArenaConfig,
+  canSpawnOlmFlameWallAt,
   GREAT_OLM_KIND,
   isInOlmFov,
   isOlmMainFloorTile,
@@ -67,6 +77,7 @@ import {
   OLM_CLAW_SPECIAL,
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CYCLE_STEP,
+  OLM_FLAME_WALL_EXPIRED_EVENT,
   OLM_NPC_SPAWNS,
   OLM_PHASE_ANIM_EVENT,
   OLM_PLAYER_START,
@@ -101,7 +112,7 @@ const P3_SPECIALS: readonly OlmClawSpecial[] = [
   OLM_CLAW_SPECIAL.LEFT_HAND_HEAL,
 ];
 
-const ALL_ELEMENTS: readonly OlmElement[] = ['acid'];
+const ALL_ELEMENTS: readonly OlmElement[] = ['acid', 'flame'];
 const ALL_SPHERES: readonly PrayerSphereType[] = ['magic', 'range', 'melee'];
 
 /** Solo standard auto max hit (33 unprayed, 80% reduced on correct prayer; https://oldschool.runescape.wiki/w/Great_Olm#Standard_Attacks). */
@@ -124,6 +135,8 @@ const OLM_PRAYER_SPHERE_DELAY_TICKS = 6;
 /** Minimum cooldown between Prayer Sphere rolls (simulator policy: exact server CD is not documented on the Wiki). */
 const OLM_PRAYER_SPHERE_COOLDOWN_TICKS = 20;
 const CYCLES_PER_TICK = 30;
+/** Per-tile `fireWallTravel2` (1348) wave slopes from far wall toward Olm (RSProx `MAP_PROJANIM` captures). */
+const FLAME_WALL_WAVE_SLOPES = [50, 44, 38, 33, 27, 22, 16, 11, 5] as const;
 
 interface PendingPrayerSphere {
   readonly sphere: PrayerSphereType;
@@ -176,6 +189,18 @@ interface LifeSiphonGroupState {
   ticksRemaining: number;
 }
 
+interface FlameWallState {
+  readonly corridorY: number;
+  readonly farWallX: number;
+  blockTicks: number;
+  blocked: boolean;
+  warningTicks: number;
+  activeTicks: number;
+  spawned: boolean;
+  readonly fireActorIds: string[];
+  readonly fireTiles: Coordinate[];
+}
+
 interface VisualBatch {
   readonly animations: EncounterClipCue[];
   readonly projectiles: NpcProjectileCue[];
@@ -216,7 +241,7 @@ function parseSidePreference(value: unknown): OlmSidePreference {
 }
 
 function parseElementPreference(value: unknown): OlmElement | 'random' {
-  if (value === 'acid') return value;
+  if (value === 'acid' || value === 'flame') return value;
   return 'random';
 }
 
@@ -235,6 +260,7 @@ export class GreatOlmEncounter implements Encounter {
     olmHeadDefinition.register(undefined),
     olmLeftClawDefinition.register(undefined),
     olmRightClawDefinition.register(undefined),
+    olmFireWallDefinition.register(undefined),
   ]);
 
   // Run configuration (from mechanics)
@@ -280,10 +306,12 @@ export class GreatOlmEncounter implements Encounter {
   // Cooldowns & timed debuffs
   private prayerSphereCooldown = 0;
   private acidCooldown = 0;
+  private flameCooldown = 0;
   private lifeSiphonCooldown = 0;
 
   private acidDripTicks = 0;
   private lastAcidPlayerPos: Coordinate | null = null;
+  private burnTicksRemaining = 0;
   private headPhaseCrystalTimer = 0;
   private playerFrozenUntilTick = Number.NEGATIVE_INFINITY;
 
@@ -297,6 +325,8 @@ export class GreatOlmEncounter implements Encounter {
   private portals: PortalState[] = [];
   private fallingCrystals: FallingCrystalState[] = [];
   private lifeSiphons: LifeSiphonGroupState[] = [];
+  private flameWalls: FlameWallState[] = [];
+  private readonly blockedFireTiles = new Set<string>();
 
   constructor(encounterSeed = Math.floor(Math.random() * 0x100000000)) {
     this.encounterSeed = seedsSchema.parse({ encounterSeed }).encounterSeed;
@@ -321,7 +351,7 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   getArenaConfig(): ArenaConfig {
-    return buildOlmArenaConfig(this.transitionTicks > 0 ? null : this.side);
+    return buildOlmArenaConfig(this.transitionTicks > 0 ? null : this.side, this.blockedFireTiles);
   }
 
   refineArenaConfig(): ArenaConfig {
@@ -448,9 +478,11 @@ export class GreatOlmEncounter implements Encounter {
   private resetCooldowns(): void {
     this.prayerSphereCooldown = 0;
     this.acidCooldown = 0;
+    this.flameCooldown = 0;
     this.lifeSiphonCooldown = 0;
     this.acidDripTicks = 0;
     this.lastAcidPlayerPos = null;
+    this.burnTicksRemaining = 0;
     this.headPhaseCrystalTimer = 0;
     this.playerFrozenUntilTick = Number.NEGATIVE_INFINITY;
   }
@@ -464,6 +496,8 @@ export class GreatOlmEncounter implements Encounter {
     this.portals = [];
     this.fallingCrystals = [];
     this.lifeSiphons = [];
+    this.flameWalls = [];
+    this.blockedFireTiles.clear();
   }
 
   private isEmpowered(): boolean {
@@ -520,12 +554,48 @@ export class GreatOlmEncounter implements Encounter {
   getEngineRules(): EncounterEngineRules {
     return {
       multiCombat: true,
-      validateAttack: () => {
+      validateAttack: (_attackKind: AttackKind, targetId: ActorId) => {
+        // Fire Wall NPCs (7558) are doused via npcInteraction rather than attacked.
+        if (targetId.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX)) return false;
         if (this.transitionTicks > 0 || this.isComplete) return false;
         return null;
       },
       resolveTargetHitDamage: (params, _ctx) => this.resolvePlayerHitOnOlm(params),
     };
+  }
+
+  acceptsInput(input: EncounterInput, ctx: EncounterEngineContext): boolean {
+    return (
+      input.kind === 'npcInteraction' &&
+      input.targetId.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX) &&
+      ctx.world.getNpc(input.targetId)?.alive === true
+    );
+  }
+
+  onNpcInteraction({ targetId }: EncounterNpcInteraction, ctx: EncounterContext): void {
+    const player = ctx.world.getPlayer();
+    const fireNpc = ctx.world.getNpc(targetId);
+    if (!player?.alive || !fireNpc?.alive || !targetId.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX)) return;
+
+    // Simulator policy: clicking Douse extinguishes an adjacent Fire Wall tile (NPC 7558) without
+    // requiring water runes/Humidify in the player's inventory (see great-olm-open-questions.md).
+    const [fx, fy] = fireNpc.position;
+    ctx.despawnNpc(fireNpc.id);
+    this.blockedFireTiles.delete(tileKey(fx, fy));
+    this.reinstallArenaConfig();
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [],
+      projectiles: [],
+      graphics: [
+        {
+          spotAnimId: OLM_SPOTANIMS.douseSplash,
+          target: { kind: 'tile', position: [fx, fy] },
+          delayCycles: 0,
+          height: 48,
+        },
+      ],
+    });
+    emitGameMessage(ctx.tickEvents, 'You douse the flames!', '#38bdf8');
   }
 
   private resolvePlayerHitOnOlm(params: TargetHitParams): TargetHitResolution {
@@ -659,11 +729,13 @@ export class GreatOlmEncounter implements Encounter {
     // Decrement special replacement cooldowns.
     if (this.prayerSphereCooldown > 0) this.prayerSphereCooldown--;
     if (this.acidCooldown > 0) this.acidCooldown--;
+    if (this.flameCooldown > 0) this.flameCooldown--;
     if (this.lifeSiphonCooldown > 0) this.lifeSiphonCooldown--;
 
     // Snapshot hazards that existed entering Band 3 so any newly created by Olm this tick wait for next tick.
     const preActionBursts = new Set(this.crystalBursts);
     const preActionPortals = new Set(this.portals);
+    const preActionFlameWalls = new Set(this.flameWalls);
 
     // Step phase transitions, rising lock, or 4-tick action cycle.
     if (this.transitionTicks > 0) {
@@ -708,10 +780,11 @@ export class GreatOlmEncounter implements Encounter {
       }
     }
 
-    // Resolve Band 3 hazard teleports / shoves after Olm's 4-tick action (matching live OSRS
-    // coincidence order) and before Band 4 movement so stale walk targets are discarded.
+    // Resolve Band 3 hazard teleports / shoves / LOC blocking after Olm's 4-tick action (matching
+    // live OSRS coincidence order) and before Band 4 movement so stale walk targets are discarded.
     this.stepCrystalBursts(ctx, damages, visuals, preActionBursts);
     this.stepPortals(ctx, damages, preActionPortals);
+    this.stepFlameWalls(ctx, damages, preActionFlameWalls);
 
     emitEncounterVisual(ctx.tickEvents, visuals);
     return damages;
@@ -729,8 +802,9 @@ export class GreatOlmEncounter implements Encounter {
     this.stepPendingCallbacks(ctx, damages, visuals);
     this.stepPendingSpheres(ctx, mechanics, damages, visuals);
 
-    // Step timed player debuffs (Acid Drip).
+    // Step timed player debuffs (Acid Drip, Deep Burn).
     this.stepAcidDrip(ctx);
+    this.stepDeepBurn(player, damages, visuals);
 
     // Step persistent ground hazards resolved post-movement.
     this.stepAcidPools(ctx, damages);
@@ -788,6 +862,12 @@ export class GreatOlmEncounter implements Encounter {
         this.acidDripTicks = 13;
         this.lastAcidPlayerPos = [...ctx.playerPos];
         this.spawnAcidPoolIfClear(ctx.playerPos[0], ctx.playerPos[1]);
+        return { gameEvents: this.buildVisualEvents(visuals) };
+      }
+      case 'trigger-flame-wall': {
+        if (head) {
+          this.startFlameWall(head, ctx.playerPos, visuals);
+        }
         return { gameEvents: this.buildVisualEvents(visuals) };
       }
       case 'trigger-life-siphon': {
@@ -1093,6 +1173,7 @@ export class GreatOlmEncounter implements Encounter {
     }
 
     const hasAcid = this.element === 'acid' || this.element === 'empowered';
+    const hasFlame = this.element === 'flame' || this.element === 'empowered';
 
     if (hasAcid && this.acidCooldown <= 0) {
       candidates.push(() => {
@@ -1100,6 +1181,16 @@ export class GreatOlmEncounter implements Encounter {
           this.fireAcidDrip(ctx);
         } else {
           this.fireAcidSpray(head, ctx, visuals);
+        }
+      });
+    }
+
+    if (hasFlame && this.flameCooldown <= 0) {
+      candidates.push(() => {
+        if (this.random() < 0.5) {
+          this.fireFlameWall(head, ctx, visuals);
+        } else {
+          this.fireDeepBurn(head, player, ctx, visuals);
         }
       });
     }
@@ -1270,6 +1361,103 @@ export class GreatOlmEncounter implements Encounter {
         run: () => this.spawnAcidPoolIfClear(tile[0], tile[1]),
       });
     }
+  }
+
+  /**
+   * Flame Wall: traps the player on `corridorY ± 1` unless standing on the two outer N/S Flame Skip rows
+   * (https://oldschool.runescape.wiki/w/Great_Olm#Flame_phase + RSProx `sub-843`/`sub-3282`;
+   * 24-tick replacement cooldown is simulator policy).
+   */
+  private fireFlameWall(head: NpcActor, ctx: EncounterContext, visuals: VisualBatch): void {
+    this.flameCooldown = 24;
+    if (!canSpawnOlmFlameWallAt(ctx.playerPos)) {
+      // Flame Skip: insufficient N/S clearance -> attack fails with no walls, auto fallback, or catch-up.
+      return;
+    }
+    emitGameMessage(ctx.tickEvents, 'The Great Olm conjures walls of flame!', '#f97316');
+    this.startFlameWall(head, ctx.playerPos, visuals);
+  }
+
+  private startFlameWall(head: NpcActor, playerPos: Coordinate, visuals: VisualBatch): void {
+    if (!canSpawnOlmFlameWallAt(playerPos)) return;
+    const corridorY = Math.max(OLM_ARENA_RECT.minY, Math.min(OLM_ARENA_RECT.maxY, playerPos[1]));
+    const farWallX = this.side === 'east' ? OLM_ARENA_RECT.minX : OLM_ARENA_RECT.maxX;
+    const stepX = this.side === 'east' ? 1 : -1;
+    const rows: number[] = [];
+    if (corridorY - 1 >= OLM_ARENA_RECT.minY) rows.push(corridorY - 1);
+    if (corridorY + 1 <= OLM_ARENA_RECT.maxY) rows.push(corridorY + 1);
+
+    for (const rowY of rows) {
+      this.pushHeadProjectile(
+        visuals,
+        head,
+        OLM_SPOTANIMS.fireWallTravel1,
+        { kind: 'tile', position: [farWallX, rowY] },
+        60,
+      );
+      for (let i = 0; i < FLAME_WALL_WAVE_SLOPES.length; i++) {
+        const destX = farWallX + stepX * (i + 1);
+        if (!isOlmMainFloorTile(destX, rowY)) continue;
+        visuals.projectiles.push({
+          spotAnimId: OLM_SPOTANIMS.fireWallTravel2,
+          sourcePosition: [farWallX + 0.5, rowY + 0.5],
+          target: { kind: 'tile', position: [destX, rowY] },
+          startDelayCycles: 60,
+          endDelayCycles: 90,
+          slope: FLAME_WALL_WAVE_SLOPES[i],
+          startOffset: 0,
+          startHeight: 0,
+          endHeight: 0,
+        });
+      }
+    }
+
+    this.flameWalls.push({
+      corridorY,
+      farWallX,
+      blockTicks: 2,
+      blocked: false,
+      warningTicks: 4,
+      activeTicks: 7,
+      spawned: false,
+      fireActorIds: [],
+      fireTiles: [],
+    });
+  }
+
+  /**
+   * Deep Burn: distance-scaled `burnProjectile` (1349) applying a 32-tick burn pulsing every 8 ticks
+   * for 5 typeless damage and `-2` to combat stats (https://oldschool.runescape.wiki/w/Great_Olm#Flame_phase
+   * + RSProx captures; 24-tick replacement cooldown is simulator policy).
+   */
+  private fireDeepBurn(head: NpcActor, player: PlayerActor, ctx: EncounterContext, visuals: VisualBatch): void {
+    this.flameCooldown = 24;
+    emitGameMessage(ctx.tickEvents, 'The Great Olm launches a searing flame!', '#f97316');
+    const dist = chebyshevDistanceToRect(
+      ctx.playerPos[0],
+      ctx.playerPos[1],
+      head.position[0],
+      head.position[1],
+      head.size,
+    );
+    const endDelayCycles = Math.max(56, Math.min(126, this.computeAutoEndDelayCycles(dist)));
+    const impactDelayTicks = this.impactTicksFromEndDelayCycles(endDelayCycles);
+    this.pushHeadProjectile(
+      visuals,
+      head,
+      OLM_SPOTANIMS.burnProjectile,
+      actorVisualTarget(player),
+      endDelayCycles,
+      160,
+      0,
+    );
+    this.pendingCallbacks.push({
+      impactTick: ctx.tick + impactDelayTicks,
+      run: (impactCtx) => {
+        this.burnTicksRemaining = 32;
+        emitGameMessage(impactCtx.tickEvents, 'You feel a deep burning within you.', '#f97316');
+      },
+    });
   }
 
   private fireLifeSiphon(head: NpcActor, ctx: EncounterContext, visuals: VisualBatch): void {
@@ -1512,7 +1700,7 @@ export class GreatOlmEncounter implements Encounter {
       position: [...OLM_NPC_SPAWNS[this.side].head],
     });
 
-    this.clearTemporaryEffects();
+    this.clearTemporaryEffects(ctx);
     if (ctx.world.getNpc(OLM_HEAD_ACTOR_ID)) ctx.despawnNpc(OLM_HEAD_ACTOR_ID);
     if (ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
     if (ctx.world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_RIGHT_CLAW_ACTOR_ID);
@@ -1595,7 +1783,7 @@ export class GreatOlmEncounter implements Encounter {
       kind: 'fall',
       position: [...OLM_NPC_SPAWNS[this.side].head],
     });
-    this.clearTemporaryEffects();
+    this.clearTemporaryEffects(ctx);
     this.clearAllHazardState();
     this.reinstallArenaConfig();
     emitGameMessage(ctx.tickEvents, 'As the Great Olm collapses, the crystal blocking your exit shatters.', '#22c55e');
@@ -1610,12 +1798,20 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
-  private clearTemporaryEffects(): void {
+  private clearTemporaryEffects(ctx: EncounterContext): void {
     this.acidDripTicks = 0;
     this.lastAcidPlayerPos = null;
+    this.burnTicksRemaining = 0;
     this.pendingCallbacks = [];
     this.pendingSpheres = [];
     this.lifeSiphons = [];
+    for (const fw of this.flameWalls) {
+      for (const actorId of fw.fireActorIds) {
+        if (ctx.world.getNpc(actorId)) ctx.despawnNpc(actorId);
+      }
+    }
+    this.flameWalls = [];
+    this.blockedFireTiles.clear();
   }
 
   private stepPendingCallbacks(ctx: EncounterContext, damages: EnvironmentalDamage[], visuals: VisualBatch): void {
@@ -1711,6 +1907,25 @@ export class GreatOlmEncounter implements Encounter {
     }
     this.lastAcidPlayerPos = [...ctx.playerPos];
     this.acidDripTicks--;
+  }
+
+  private stepDeepBurn(player: PlayerActor, damages: EnvironmentalDamage[], visuals: VisualBatch): void {
+    if (this.burnTicksRemaining <= 0) return;
+    if (this.burnTicksRemaining % 8 === 0) {
+      damages.push({ baseDamage: 5, attackType: 'typeless', source: 'OlmDeepBurn' });
+      visuals.graphics.push({
+        spotAnimId: OLM_SPOTANIMS.burnSpot,
+        target: { kind: 'attached', actorId: player.id },
+        delayCycles: 0,
+        height: 32,
+      });
+      let nextStats = player.stats;
+      for (const skill of COMBAT_SKILLS) {
+        nextStats = withStatCurrent(nextStats, skill, Math.max(1, nextStats[skill].current - 2));
+      }
+      player.stats = nextStats;
+    }
+    this.burnTicksRemaining--;
   }
 
   private stepAcidPools(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
@@ -1874,6 +2089,107 @@ export class GreatOlmEncounter implements Encounter {
     this.lifeSiphons = remaining;
   }
 
+  /**
+   * Step Flame Walls: T+2 invisible LOC block + 7–10 typeless leap off wall rows, T+4 Fire NPC `7558` spawn,
+   * T+11 expiry dealing 50–65 typeless if trapped (RSProx `sub-843`/`sub-3282` + https://oldschool.runescape.wiki/w/Great_Olm#Flame_phase).
+   */
+  private stepFlameWalls(
+    ctx: EncounterContext,
+    damages: EnvironmentalDamage[],
+    eligible: ReadonlySet<FlameWallState>,
+  ): void {
+    const remaining: FlameWallState[] = [];
+    let collisionChanged = false;
+
+    for (const fw of this.flameWalls) {
+      if (!eligible.has(fw)) {
+        remaining.push(fw);
+        continue;
+      }
+      if (!fw.blocked) {
+        fw.blockTicks--;
+        if (fw.blockTicks <= 0) {
+          fw.blocked = true;
+          const rows: number[] = [];
+          if (fw.corridorY - 1 >= OLM_ARENA_RECT.minY) rows.push(fw.corridorY - 1);
+          if (fw.corridorY + 1 <= OLM_ARENA_RECT.maxY) rows.push(fw.corridorY + 1);
+
+          for (const rowY of rows) {
+            for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
+              if (!isOlmMainFloorTile(x, rowY)) continue;
+              fw.fireTiles.push([x, rowY]);
+              this.blockedFireTiles.add(tileKey(x, rowY));
+            }
+          }
+          collisionChanged = true;
+
+          const playerPos = this.livePlayerPos(ctx);
+          if (rows.includes(playerPos[1])) {
+            damages.push({
+              baseDamage: 7 + Math.floor(this.random() * 4),
+              attackType: 'typeless',
+              source: 'OlmFlameWall',
+            });
+            emitGameMessage(
+              ctx.tickEvents,
+              'You leap away from the flame, getting slightly scorched in the process.',
+              '#f97316',
+            );
+            const pushY = playerPos[1] < fw.corridorY ? playerPos[1] - 1 : playerPos[1] + 1;
+            const targetRow = isOlmMainFloorTile(playerPos[0], pushY) ? pushY : fw.corridorY;
+            ctx.teleportPlayer([playerPos[0], targetRow], ctx.world.getPlayer()?.facing ?? 0);
+          }
+        }
+      }
+
+      if (!fw.spawned) {
+        fw.warningTicks--;
+        if (fw.warningTicks <= 0) {
+          fw.spawned = true;
+          for (const [fx, fy] of fw.fireTiles) {
+            if (!this.blockedFireTiles.has(tileKey(fx, fy))) continue;
+            const id = `${OLM_FIRE_WALL_ACTOR_PREFIX}${this.nextHazardId++}`;
+            fw.fireActorIds.push(id);
+            ctx.spawnNpc(createOlmFireWallActor(id, [fx, fy], ctx.tick));
+          }
+        }
+        remaining.push(fw);
+        continue;
+      }
+
+      fw.activeTicks--;
+      if (fw.activeTicks <= 0) {
+        ctx.tickEvents.emit({
+          type: OLM_FLAME_WALL_EXPIRED_EVENT,
+          position: [...OLM_NPC_SPAWNS[this.side].head],
+        });
+        const playerPos = this.livePlayerPos(ctx);
+        if (playerPos[1] === fw.corridorY) {
+          damages.push({
+            baseDamage: 50 + Math.floor(this.random() * 16),
+            attackType: 'typeless',
+            source: 'OlmFlameWall',
+          });
+          emitGameMessage(ctx.tickEvents, 'You are scorched by the imbued flames.', '#ef4444');
+        }
+        for (const actorId of fw.fireActorIds) {
+          if (ctx.world.getNpc(actorId)) ctx.despawnNpc(actorId);
+        }
+        for (const [fx, fy] of fw.fireTiles) {
+          this.blockedFireTiles.delete(tileKey(fx, fy));
+        }
+        collisionChanged = true;
+      } else {
+        remaining.push(fw);
+      }
+    }
+
+    this.flameWalls = remaining;
+    if (collisionChanged) {
+      this.reinstallArenaConfig();
+    }
+  }
+
   private shovePlayerOffTile(ctx: EncounterContext): void {
     const playerPos = this.livePlayerPos(ctx);
     const walkable = this.getArenaConfig().walkableTiles;
@@ -1933,6 +2249,7 @@ export class GreatOlmEncounter implements Encounter {
     for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
       for (let y = OLM_ARENA_RECT.minY; y <= OLM_ARENA_RECT.maxY; y++) {
         if (!isOlmMainFloorTile(x, y)) continue;
+        if (this.blockedFireTiles.has(tileKey(x, y))) continue;
         const coord: Coordinate = [x, y];
         if (predicate && !predicate(coord)) continue;
         candidates.push(coord);
@@ -1986,7 +2303,16 @@ export class GreatOlmEncounter implements Encounter {
           ticksRemaining: group.ticksRemaining,
         })),
       ),
+      flameWalls: this.flameWalls.map(({ corridorY, blockTicks, blocked, warningTicks, activeTicks, spawned }) => ({
+        corridorY,
+        blockTicks,
+        blocked,
+        warningTicks,
+        activeTicks,
+        spawned,
+      })),
       playerFrozenTicks: Math.max(0, this.playerFrozenUntilTick - ctx.tick - 1),
+      burnTicksRemaining: this.burnTicksRemaining,
       acidDripTicks: this.acidDripTicks,
     };
 

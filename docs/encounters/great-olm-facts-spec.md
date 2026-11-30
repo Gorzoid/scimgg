@@ -62,10 +62,14 @@ normal-world captures (25 runs), and RSProx packet captures (`sub-843`, `sub-328
 - **Elemental & Head-Phase Specials**:
   - **Prayer Spheres**: Magic (`1341`/`1342`), Ranged (`1343`/`1344`), Melee (`1345`/`1346`), `endDelayCycles = 180` (**6 ticks** in solo); drops active overhead prayer on launch, halves prayer if matched or deals 50% current HP typeless if missed.
   - **Acid**: Acid Drip (13t trail of LOC `30032` pools) & Acid Spray (6 distance-scaled `1354` projectiles -> 16t pools, 3–6 typeless + poison `20` per tick).
+  - **Flame**:
+    - **Flame Wall**: Two horizontal rows (`corridorY ± 1`) launch `1347` (`endDelay = 60`) + 9-wave `1348` (`startDelay = 60, endDelay = 90`, slopes `50 -> 5`) from the far wall. At **T+2**, invisible blocking spawns (trapping N/S while leaving E/W open) and players standing on a wall row leap 1 tile outside (or inside if unwalkable, e.g., NE rock `(37, 52)`), discarding walk target and taking 7–10 typeless. At **T+4**, 20 `Fire` NPCs (`7558`) spawn for **7 active ticks** (dousable via `npcInteraction` / `Douse` when cardinally adjacent with `85` splash; simulator policy currently skips water-rune inventory checks). At **T+11**, walls expire (3750 sound) and deal 50–65 typeless if still in `corridorY`.
+    - **Flame Skip**: Standing on the southernmost 2 rows (`y <= 36`, including `[36, 36]`) or northernmost 2 rows (`y >= 51`, including `[29, 51]`) causes Flame Wall to fail with no walls, projectiles, messages, auto fallback, or catch-up.
+    - **Deep Burn**: `1349` projectile applies 32-tick burn pulsing every **8 ticks** (`1351` spotanim + 740 sfx + 5 typeless + `-2` all combat stats).
   - **Life Siphon (Head Phase)**: `1355` distance-scaled projectiles spawn 2 cyan `1363` pools for 5 ticks; standing off deals 20 typeless and heals Head 100 HP.
   - **Falling Ceiling Crystals**: Spawn during transitions and every **2 ticks** in Head Phase (`1357` `startHeight = 760`, `endDelayCycles = 120`, shatters `1358` + 1021 sound after 3t); 10–25 typeless direct / 5–12 adjacent.
 - **Verified Audio (`src/audio/olmAudioRules.ts`, RSProx + cache 2772)**:
-  - Magic auto `3749` (12c delay, range 13), Ranged/Prayer Sphere/Acid Spray/Life Siphon launch `1784` (range 13), Left Claw special `1551`, Crystal Burst shatter `3821`, Falling Crystal shatter `1021`, Rise `3405` + `1021`, Fall `3405`.
+  - Magic auto `3749` (12c delay, range 13), Ranged/Prayer Sphere/Acid Spray/Life Siphon launch `1784` (range 13), Deep Burn launch `585` / pulse `740`, Flame Wall launch/expiry `3750`, Left Claw special `1551`, Crystal Burst shatter `3821`, Falling Crystal shatter `1021`, Rise `3405` + `1021`, Fall `3405`.
 - **Phase Progression**:
   - `P1 -> P2 -> P3 -> Head -> Victory`.
   - In `P1`/`P2`, killing both hands triggers a **35-tick** fall-to-rise transition (`44t` invariant `headFall -> firstAction` across `16/16` RSProx transitions), after which Olm re-emerges on the opposite wall (`east` ↔ `west`).

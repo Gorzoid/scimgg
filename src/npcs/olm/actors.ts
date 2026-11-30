@@ -3,6 +3,7 @@ import { createNpcDefinition } from '../../core/npcs';
 import { getMonsterFormulaStats, getMonsterHp } from '../../data/monsterData';
 import type { Coordinate } from '../../types/simulation';
 import {
+  OLM_FIRE_WALL_NPC_ID,
   OLM_HEAD_ACTOR_ID,
   OLM_HEAD_NPC_ID,
   OLM_LEFT_CLAW_ACTOR_ID,
@@ -28,6 +29,7 @@ const makeOlmDef = (id: string) => createNpcDefinition<object, undefined>({ id, 
 export const olmHeadDefinition = makeOlmDef('olm_head');
 export const olmLeftClawDefinition = makeOlmDef('olm_left_claw');
 export const olmRightClawDefinition = makeOlmDef('olm_right_claw');
+export const olmFireWallDefinition = makeOlmDef('olm_fire_wall');
 
 export interface CreateOlmPartOptions {
   readonly position: Coordinate;
@@ -126,6 +128,23 @@ export function createOlmRightClawActor(options: CreateOlmPartOptions): NpcActor
       attackRange: 20,
       attackStyle: 'magic',
       options,
+    }),
+    {},
+  );
+}
+
+export function createOlmFireWallActor(id: string, position: Coordinate, addedTick: number): NpcActor {
+  return olmFireWallDefinition.createActor(
+    makeOlmActor({
+      id,
+      npcTypeId: OLM_FIRE_WALL_NPC_ID,
+      archetypeId: 'olm_fire_wall',
+      role: 'npc',
+      size: 1,
+      defaultHp: 1,
+      attackRange: 0,
+      attackStyle: 'typeless',
+      options: { position, facingAngle: 0, addedTick, hp: 1 },
     }),
     {},
   );
