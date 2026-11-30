@@ -1345,6 +1345,11 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
       },
     },
     {
+      command: { encounter: 'great_olm', type: 'trigger-flame-wall' },
+      outcome: 'flame wall fire NPCs spawned',
+      produced: archetypeAdded('olm_fire_wall'),
+    },
+    {
       command: { encounter: 'great_olm', type: 'trigger-life-siphon' },
       outcome: 'life siphon pools spawned',
       produced: (session) => {
