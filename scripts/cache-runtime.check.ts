@@ -1308,9 +1308,41 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
   ],
   great_olm: [
     {
+      command: { encounter: 'great_olm', type: 'trigger-crystal-burst' },
+      outcome: 'crystal burst spawned',
+      produced: (session) => {
+        const snap = session.engine.getEncounterSnapshot();
+        return isGreatOlmSnapshot(snap) && snap.state.crystalBursts.length > 0;
+      },
+    },
+    {
+      command: { encounter: 'great_olm', type: 'trigger-lightning' },
+      outcome: 'lightning bolts spawned',
+      produced: (session) => {
+        const snap = session.engine.getEncounterSnapshot();
+        return isGreatOlmSnapshot(snap) && snap.state.lightningBolts.length > 0;
+      },
+    },
+    {
+      command: { encounter: 'great_olm', type: 'trigger-portal' },
+      outcome: 'teleport portal spawned',
+      produced: (session) => {
+        const snap = session.engine.getEncounterSnapshot();
+        return isGreatOlmSnapshot(snap) && snap.state.portals.length > 0;
+      },
+    },
+    {
       command: { encounter: 'great_olm', type: 'trigger-prayer-sphere', sphere: 'magic' },
       outcome: 'prayer sphere emitted',
       produced: (session) => hasEvent(session, 'encounter_visual'),
+    },
+    {
+      command: { encounter: 'great_olm', type: 'trigger-life-siphon' },
+      outcome: 'life siphon pools spawned',
+      produced: (session) => {
+        const snap = session.engine.getEncounterSnapshot();
+        return isGreatOlmSnapshot(snap) && snap.state.lifeSiphons.length > 0;
+      },
     },
     {
       command: { encounter: 'great_olm', type: 'jump-phase', phase: 'head' },

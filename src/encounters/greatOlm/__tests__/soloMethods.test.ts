@@ -48,6 +48,16 @@ const HEAD_ATTACK_SEQS = new Set<number>([
   OLM_SEQS.headEmpowered.attackRight,
 ]);
 
+const CLAW_SPECIAL_SEQS = new Set<number>([
+  OLM_SEQS.leftClaw.crystalBurstSpec,
+  OLM_SEQS.leftClaw.lightningSpec,
+  OLM_SEQS.leftClaw.portalsSpec,
+  OLM_SEQS.leftClaw.crystalBurstSoloSpec,
+  OLM_SEQS.leftClaw.lightningSoloSpec,
+  OLM_SEQS.leftClaw.portalsSoloSpec,
+  OLM_SEQS.leftClaw.autoHealSpec,
+]);
+
 interface OlmStandardTiles {
   readonly mageFar: Coordinate;
   readonly mageMidTurn: Coordinate;
@@ -81,7 +91,7 @@ function setupSoloEngine(
   equipment: PlayerEquipment,
   seed = 777,
 ): SimulationEngine {
-  const engine = createOlmTestEngine(startPos, { olmAttacks: true, ...mechanics }, seed);
+  const engine = createOlmTestEngine(startPos, { olmAttacks: true, olmSpecials: true, ...mechanics }, seed);
   engine.setEquipment(equipment);
   if (equipment.weapon === 12899 || equipment.weapon === 22323) {
     // Accurate (range 7) for canonical 3:0 Pinky drag.
@@ -92,6 +102,7 @@ function setupSoloEngine(
 
 interface SoloRunMetrics {
   readonly headAttackTicks: number[];
+  readonly clawSpecialTicks: number[];
   readonly playerAttackTicks: number[];
   readonly headDirectionHistory: OlmHeadDirection[];
   readonly visitedPositions: Coordinate[];
@@ -106,6 +117,7 @@ interface SoloRunResult {
 interface RunSession {
   readonly engine: SimulationEngine;
   readonly headAttackTicks: number[];
+  readonly clawSpecialTicks: number[];
   readonly playerAttackTicks: number[];
   readonly headDirectionHistory: OlmHeadDirection[];
   readonly visitedPositions: Coordinate[];
@@ -132,6 +144,7 @@ function startSoloOlmSession(
 
   const initState = engine.getState();
   const headAttackTicks: number[] = [];
+  const clawSpecialTicks: number[] = [];
   const playerAttackTicks: number[] = [];
   const headDirectionHistory: OlmHeadDirection[] = [olmState(engine).headDirection];
   const visitedPositions: Coordinate[] = [[...initState.playerPosition] as Coordinate];
@@ -140,6 +153,7 @@ function startSoloOlmSession(
   const session: RunSession = {
     engine,
     headAttackTicks,
+    clawSpecialTicks,
     playerAttackTicks,
     headDirectionHistory,
     visitedPositions,
@@ -166,6 +180,9 @@ function startSoloOlmSession(
       if (snap.head.seqStartTick === state.currentTick && HEAD_ATTACK_SEQS.has(snap.head.seqId)) {
         headAttackTicks.push(state.currentTick);
       }
+      if (snap.leftClaw.seqStartTick === state.currentTick && CLAW_SPECIAL_SEQS.has(snap.leftClaw.seqId)) {
+        clawSpecialTicks.push(state.currentTick);
+      }
       if (events.some((event) => event.type === 'attack_started' && event.sourceId === 'player')) {
         playerAttackTicks.push(state.currentTick);
       }
@@ -183,6 +200,7 @@ function startSoloOlmSession(
         engine,
         metrics: {
           headAttackTicks,
+          clawSpecialTicks,
           playerAttackTicks,
           headDirectionHistory,
           visitedPositions,
@@ -235,7 +253,7 @@ function runMage30(
 
   const session = startSoloOlmSession(
     tiles.pinky,
-    { olmSide: side, olmStartPhase: '1', olmAttacks: true },
+    { olmSide: side, olmStartPhase: '1', olmAttacks: true, olmSpecials: true },
     options.equipment ?? SANG_GEAR,
     { seed: options.seed ?? 3001, prepotOverload: options.prepotOverload ?? true },
   );
@@ -355,6 +373,7 @@ function runEastMelee41(
       olmStartPhase: '1',
       olmMageHandDead: true,
       olmAttacks: true,
+      olmSpecials: true,
     },
     MELEE_GEAR,
     { seed: options.seed ?? 4101, prepotOverload: true },
@@ -455,6 +474,7 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
       expect(Math.max(...result.metrics.visitedPositions.map((p) => p[1]))).toBe(tiles.mageMidTurn[1]);
       expect(rightClaw?.hp ?? 600).toBeLessThan(600);
       expect(result.metrics.headAttackTicks).toHaveLength(0);
+      expect(result.metrics.clawSpecialTicks).toHaveLength(0);
       expect(result.engine.getState().damageHistory.filter((h) => h.source === 'GreatOlm')).toHaveLength(0);
       expect(new Set(result.metrics.headDirectionHistory)).toEqual(new Set(['LEFT', 'MIDDLE', 'RIGHT']));
     });
@@ -479,6 +499,7 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
         recovered.metrics.visitedPositions.some((p) => p[0] === tiles.mageFar[0] && p[1] === tiles.mageFar[1]),
       ).toBe(true);
       expect(recovered.metrics.headAttackTicks).toHaveLength(0);
+      expect(recovered.metrics.clawSpecialTicks).toHaveLength(0);
       expect(recovered.engine.getState().damageHistory.filter((h) => h.source === 'GreatOlm')).toHaveLength(0);
 
       // Without splash recovery: running back south to Mage Back stays in MIDDLE LOS -> Olm fires auto-attacks!
@@ -487,10 +508,11 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
       expect(failed.metrics.headAttackTicks.length).toBeGreaterThan(0);
     });
 
-    it('fails Mage 3:0 when leaving Mage Back -> Pinky 1 tick late (lands on [37, 39], takes Olm autos)', () => {
+    it('fails Mage 3:0 when leaving Mage Back -> Pinky 1 tick late (lands on [37, 39], takes Olm autos & specials)', () => {
       const result = runMage30(tiles, { side: 'east', loops: 3, seed: 3001, pinkyLeaveDelayTicks: 1 });
 
       expect(result.metrics.headAttackTicks.length).toBeGreaterThan(0);
+      expect(result.metrics.clawSpecialTicks.length).toBeGreaterThan(0);
     });
 
     it('fails Mage 3:0 when leaving drag tile -> Mage Mid / Turn 1 tick late (lands on center row [37, 44], still in RIGHT LOS)', () => {
@@ -503,9 +525,10 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
   describe('East Melee 4:1 (OLM_STANDARD_EAST marked tiles)', () => {
     const tiles = loadStandardTiles('great_olm_standard_east');
 
-    it('executes 16-tick 0-lost-tick Melee 4:1 using Mage Mid / Turn [37, 45] (12 melee hits : 3 Olm autos)', () => {
+    it('executes 16-tick 0-lost-tick Melee 4:1 using Mage Mid / Turn [37, 45] (12 melee hits : 3 Olm autos : 0 specials)', () => {
       const result = runEastMelee41(tiles, { loops: 3, seed: 4101 });
       const loopHeadAttacks = result.metrics.headAttackTicks.filter((tick) => tick > result.setupEndTick);
+      const loopSpecials = result.metrics.clawSpecialTicks.filter((tick) => tick > result.setupEndTick);
       const loopPlayerAttacks = result.metrics.playerAttackTicks.filter((tick) => tick > result.setupEndTick);
       const leftClaw = result.engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID);
 
@@ -514,33 +537,42 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
       expect(loopPlayerAttacks).toEqual([20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64]);
       expect(leftClaw?.hp ?? 600).toBeLessThan(600);
       expect(loopHeadAttacks).toEqual([23, 39, 55]); // Exactly 1 Olm auto per 16-tick loop (4:1!)
+      expect(loopSpecials).toHaveLength(0); // All SPECIAL slots skipped on Pinky!
     });
 
     it('fails Melee 4:1 when stepping only to [37, 43] instead of LHS [37, 45] (Olm facing RHS still sees [37, 43]!)', () => {
       const result = runEastMelee41(tiles, { loops: 3, seed: 4101, turnTileOverride: tiles.mageBack });
       const loopHeadAttacks = result.metrics.headAttackTicks.filter((tick) => tick > result.setupEndTick);
+      const loopSpecials = result.metrics.clawSpecialTicks.filter((tick) => tick > result.setupEndTick);
 
       expect(loopHeadAttacks.length).toBeGreaterThan(3);
+      expect(loopSpecials.length).toBeGreaterThan(0);
     });
 
-    it('fails Melee 4:1 when clicking Mage Mid / Turn [37, 45] 1 tick late (lands on [37, 43] on AUTO_2, takes extra autos)', () => {
+    it('fails Melee 4:1 when clicking Mage Mid / Turn [37, 45] 1 tick late (lands on [37, 43] on AUTO_2, takes extra autos & specials)', () => {
       const result = runEastMelee41(tiles, { loops: 3, seed: 4101, meleeTurnClickDelayTicks: 1 });
       const loopHeadAttacks = result.metrics.headAttackTicks.filter((tick) => tick > result.setupEndTick);
+      const loopSpecials = result.metrics.clawSpecialTicks.filter((tick) => tick > result.setupEndTick);
 
       expect(loopHeadAttacks.length).toBeGreaterThan(3);
+      expect(loopSpecials.length).toBeGreaterThan(0);
     });
 
-    it('fails Melee 4:1 when clicking Pinky 1 tick late (lands on [37, 39], takes extra autos)', () => {
+    it('fails Melee 4:1 when clicking Pinky 1 tick late (lands on [37, 39], triggers specials & extra autos)', () => {
       const result = runEastMelee41(tiles, { loops: 3, seed: 4101, pinkyClickDelayTicks: 1 });
       const loopHeadAttacks = result.metrics.headAttackTicks.filter((tick) => tick > result.setupEndTick);
+      const loopSpecials = result.metrics.clawSpecialTicks.filter((tick) => tick > result.setupEndTick);
 
+      expect(loopSpecials.length).toBeGreaterThan(0);
       expect(loopHeadAttacks.length).toBeGreaterThan(3);
     });
 
-    it('fails Melee 4:1 when staying on Thumb instead of running to Pinky (staying inside MIDDLE LOS on NULL_2 takes the shifted auto)', () => {
+    it('fails Melee 4:1 when staying on Thumb instead of running to Pinky (staying inside MIDDLE LOS on SPECIAL takes the shifted auto & claw special)', () => {
       const result = runEastMelee41(tiles, { loops: 3, seed: 4101, skipPinky: true });
       const loopHeadAttacks = result.metrics.headAttackTicks.filter((tick) => tick > result.setupEndTick);
+      const loopSpecials = result.metrics.clawSpecialTicks.filter((tick) => tick > result.setupEndTick);
 
+      expect(loopSpecials.length).toBeGreaterThan(0);
       expect(loopHeadAttacks.length).toBeGreaterThan(3);
     });
   });
@@ -558,6 +590,7 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
     expect(Math.min(...result.metrics.visitedPositions.map((p) => p[1]))).toBe(westTiles.mageMidTurn[1]);
     expect(rightClaw?.hp ?? 600).toBeLessThan(600);
     expect(result.metrics.headAttackTicks).toHaveLength(0);
+    expect(result.metrics.clawSpecialTicks).toHaveLength(0);
     expect(result.engine.getState().damageHistory.filter((h) => h.source === 'GreatOlm')).toHaveLength(0);
   });
 

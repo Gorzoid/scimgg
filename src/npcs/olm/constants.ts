@@ -4,7 +4,7 @@
  * Citations:
  * - OSRS Wiki: /w/Great_Olm, /w/Chambers_of_Xeric/Strategies#Great_Olm
  * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7520/7553-7555,
- *   LOCs 29880-29888, Sequences 7334-7383, SpotAnims 1339-1346.
+ *   LOCs 29880-29888 and 30033-30034, Sequences 7334-7383, SpotAnims 1339-1346/1353/1355-1359/1363/1447.
  */
 
 export const OLM_RIGHT_CLAW_NPC_ID = 7553;
@@ -31,6 +31,10 @@ export const OLM_LEFT_CLAW_EMPTY_LOC_ID = 29885;
 export const OLM_RIGHT_CLAW_HIDDEN_LOC_ID = 29886;
 export const OLM_RIGHT_CLAW_ACTIVE_LOC_ID = 29887;
 export const OLM_RIGHT_CLAW_EMPTY_LOC_ID = 29888;
+
+/** Floor hazard LOCs placed dynamically during the encounter. */
+export const OLM_SMALL_CRYSTALS_LOC_ID = 30033;
+export const OLM_LARGE_CRYSTALS_LOC_ID = 30034;
 
 /**
  * Verified OpenRS2 cache 2772 sequences for Great Olm's LOC meshes.
@@ -80,12 +84,19 @@ export const OLM_SEQS = {
     hidden: 7353,
     rise: 7354,
     idle: 7355,
+    crystalBurstSpec: 7356,
+    autoHealSpec: 7357,
+    lightningSpec: 7358,
+    portalsSpec: 7359,
     clench: 7360,
     clenchedIdle: 7361,
     unclench: 7362,
     crippleFromOpen: 7363,
     crippleFromClench: 7364,
     crippledIdle: 7365,
+    crystalBurstSoloSpec: 7366,
+    lightningSoloSpec: 7368,
+    portalsSoloSpec: 7369,
     fall: 7370,
   },
   rightClaw: {
@@ -105,6 +116,16 @@ export const OLM_SPOTANIMS = {
   rangeSphereHit: 1344,
   meleeSphere: 1345,
   meleeSphereHit: 1346,
+  /** Shatter graphic on crystal burst impact tiles. */
+  crystalBurstShatter: 1353,
+  healSpit: 1355,
+  lightning: 1356,
+  /** Projectile spotanim for ambient/transition ceiling crystals. */
+  fallingCrystal: 1357,
+  fallingCrystalShatter: 1358,
+  portalWhite: 1359,
+  lifeSiphonPool: 1363,
+  crystalShadow: 1447,
 } as const;
 
 export const OLM_SPOT_ANIM_IDS: readonly number[] = Object.values(OLM_SPOTANIMS);

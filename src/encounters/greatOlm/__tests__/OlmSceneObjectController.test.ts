@@ -3,10 +3,12 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
+  OLM_LARGE_CRYSTALS_LOC_ID,
   OLM_LEFT_CLAW_ACTIVE_LOC_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_ACTIVE_LOC_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
+  OLM_SMALL_CRYSTALS_LOC_ID,
 } from '../../../npcs/olm/constants';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
@@ -54,5 +56,35 @@ describe('OlmSceneObjectController', () => {
     });
     expect(byId.get('olm-wall-west-left')?.data?.locId).toBe(OLM_LEFT_CLAW_EMPTY_LOC_ID);
     expect(byId.get('olm-wall-west-right')?.data?.locId).toBe(OLM_RIGHT_CLAW_EMPTY_LOC_ID);
+  });
+
+  it('emits Crystal Burst (30033->30034) floor LOCs', () => {
+    const controller = new OlmSceneObjectController();
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+      combatSeed: 456,
+    });
+
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+
+    const beforeErupt = controller.update({
+      currentTick: engine.getState().currentTick,
+      interpolatedTick: engine.getState().currentTick,
+      state: engine.getState(),
+      terrainHeights: null,
+    });
+    expect(beforeErupt.some((s) => s.data?.locId === OLM_SMALL_CRYSTALS_LOC_ID)).toBe(true);
+
+    // Crystal Burst erupts from 30033 -> 30034 on tick 4.
+    for (let i = 0; i < 4; i++) engine.advanceTick([32, 44]);
+    const afterBurst = controller.update({
+      currentTick: engine.getState().currentTick,
+      interpolatedTick: engine.getState().currentTick,
+      state: engine.getState(),
+      terrainHeights: null,
+    });
+    expect(afterBurst.some((s) => s.data?.locId === OLM_LARGE_CRYSTALS_LOC_ID)).toBe(true);
   });
 });
