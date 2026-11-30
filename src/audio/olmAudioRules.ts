@@ -15,6 +15,12 @@ const OLM_SPHERE_PROJECTILES = new Set<number>([
   OLM_SPOTANIMS.healSpit,
 ]);
 
+const OLM_CRYSTAL_SHATTER_SPOTANIMS = new Set<number>([
+  OLM_SPOTANIMS.shatterCrystal,
+  OLM_SPOTANIMS.centralShatterCrystal,
+  OLM_SPOTANIMS.crystalBurstShatter,
+]);
+
 /**
  * Great Olm audio layer, mapped 1:1 from verified RSProx packet captures (`sub-843`,
  * `sub-3282`, `sub-3285`, `sub-3389`, `sub-820`) and OpenRS2 cache 2772 synth patches. Delays and
@@ -79,7 +85,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
 
       for (const graphic of event.graphics) {
         const position = graphic.target.kind === 'tile' ? graphic.target.position : undefined;
-        if (graphic.spotAnimId === OLM_SPOTANIMS.crystalBurstShatter) {
+        if (OLM_CRYSTAL_SHATTER_SPOTANIMS.has(graphic.spotAnimId)) {
           sounds.push({
             id: 3821,
             ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
@@ -135,12 +141,10 @@ export const olmAudioRules: Record<string, SoundRule> = {
     resolve: (event) => {
       if (event.type !== OLM_FLAME_WALL_EXPIRED_EVENT) return silent;
       const position = coordinateFrom(event.position);
-      return play([
-        {
-          id: 3750,
-          ...(position ? { position, range: 15, channel: 'area' as const } : { channel: 'sfx' as const }),
-        },
-      ]);
+      return play({
+        id: 3750,
+        ...(position ? { position, range: 15, channel: 'area' as const } : {}),
+      });
     },
     preloadIds: [3750],
   },

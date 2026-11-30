@@ -192,3 +192,6 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
     cleanly through `npcInteraction` (walking cardinally adjacent and extinguishing the tile with
     `douseSplash` `85`), but checking for water runes / Humidify / manual water-spell casts remains
     unimplemented (currently simulator policy allows dousing without inventory water runes).
+
+12. **Crystal Bomb Fuse Variance**: RSProx observed bomb fuses of `6–8t` (`10–11t` total
+    launch-to-detonation); `scimgg` uses a fixed `7`-tick post-impact fuse.

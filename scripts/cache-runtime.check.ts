@@ -1350,6 +1350,14 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
       produced: archetypeAdded('olm_fire_wall'),
     },
     {
+      command: { encounter: 'great_olm', type: 'trigger-crystal-bomb' },
+      outcome: 'crystal bomb spawned',
+      produced: (session) => {
+        const snap = session.engine.getEncounterSnapshot();
+        return isGreatOlmSnapshot(snap) && snap.state.crystalBombs.length > 0;
+      },
+    },
+    {
       command: { encounter: 'great_olm', type: 'trigger-life-siphon' },
       outcome: 'life siphon pools spawned',
       produced: (session) => {

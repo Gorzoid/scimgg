@@ -111,6 +111,7 @@ function overlayColor(hex: string, alpha: number) {
 const OVERLAY_COLORS = {
   acid: overlayColor('#4ADE80', 0.28),
   crystal: overlayColor('#38BDF8', 0.28),
+  bomb: overlayColor('#F97316', 0.34),
   lightning: overlayColor('#FACC15', 0.36),
   portal: overlayColor('#C084FC', 0.34),
   siphon: overlayColor('#2DD4BF', 0.34),
@@ -178,6 +179,14 @@ export class OlmSceneCompositor extends SceneCompositor {
     return cue.target.kind === 'tile' ? FLOOR_STYLE : undefined;
   }
 
+  /**
+   * Replaces Great Olm's invisible 5×5 clickbox dummy (`model 32709`, an 8-vertex 3.77×4.03-tile cube):
+   * - Head (`7554`) binds to its posed animated LOC body sub-model (`32523` of LOC `29881`) with
+   *   underground vertices excluded so its tall cube does not steal clicks from the hands.
+   * - Left and Right Claws (`7555` / `7553`) bind to full 5×5-tile boxes at their cache-scaled
+   *   heights (`155` / `96` OSRS units) with `useBoundingBox: true` so the entire 5×5 square above
+   *   each hand is clickable without diagonal-triangle spillover onto walkable tiles or Head.
+   */
   protected override getNpcHitTestEntries(): Array<{ actorId: string; hitTestData: NpcHitTestData }> {
     const entries = super.getNpcHitTestEntries();
     const state = this.currentOlmState;
@@ -385,7 +394,11 @@ export class OlmSceneCompositor extends SceneCompositor {
       }> = [
         { prefix: 'lightning', spotAnimId: OLM_SPOTANIMS.lightning, items: state.lightningBolts },
         { prefix: 'portal', spotAnimId: OLM_SPOTANIMS.portalWhite, items: state.portals },
-        { prefix: 'crystal', spotAnimId: OLM_SPOTANIMS.crystalShadow, items: state.fallingCrystals },
+        {
+          prefix: 'crystal',
+          spotAnimId: OLM_SPOTANIMS.crystalShadow,
+          items: state.fallingCrystals.filter((c) => !c.targeted),
+        },
         { prefix: 'siphon', spotAnimId: OLM_SPOTANIMS.lifeSiphonPool, items: state.lifeSiphons },
       ];
       for (const { prefix, spotAnimId, items } of layers) {
@@ -428,6 +441,7 @@ export class OlmSceneCompositor extends SceneCompositor {
       const hazardLayers = [
         [state.acidPools.map(toCoord), OVERLAY_COLORS.acid, 'olm-acid', 0.006],
         [state.crystalBursts.map(toCoord), OVERLAY_COLORS.crystal, 'olm-cburst', 0.008],
+        [state.crystalBombs.map(toCoord), OVERLAY_COLORS.bomb, 'olm-cbomb', 0.009],
         [state.lightningBolts.map(toCoord), OVERLAY_COLORS.lightning, 'olm-lightning', 0.01],
         [state.portals.map(toCoord), OVERLAY_COLORS.portal, 'olm-portal', 0.011],
         [state.fallingCrystals.map(toCoord), OVERLAY_COLORS.crystal, 'olm-fcrystal', 0.01],

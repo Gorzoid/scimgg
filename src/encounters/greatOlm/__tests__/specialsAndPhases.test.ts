@@ -719,6 +719,19 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       flameEngine.advanceTick([...adjacentFire.position]);
       expect(flameEngine.getState().playerPosition).toEqual(adjacentFire.position);
     }
+
+    // Crystal Bomb lands via distance-scaled projectile (1357) with a 7-tick fuse before exploding.
+    const bombEngine = makeEngine({}, [32, 44], 33);
+    bombEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    for (let i = 0; i < 5; i++) {
+      bombEngine.advanceTick([32, 44]);
+      if (olmState(bombEngine).crystalBombs.length > 0) break;
+    }
+    const bomb = olmState(bombEngine).crystalBombs[0];
+    expect(bomb).toBeDefined();
+    expect(bomb.ticksRemaining).toBe(7);
+    for (let i = 0; i < 7; i++) bombEngine.advanceTick([bomb.x, bomb.y]);
+    expect(bombEngine.getState().damageHistory.some((h) => h.source === 'OlmCrystalBomb')).toBe(true);
   });
 
   it('revives a P3 claw after 34 ticks at full HP, unattackable for 6 more, then advances to Head Phase and Victory', () => {
@@ -1019,6 +1032,30 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(verifiedImmutableBurnStats).toBe(true);
     expect(burnPulseTicks.length).toBeGreaterThanOrEqual(2);
     expect(burnPulseTicks[1] - burnPulseTicks[0]).toBe(8);
+  });
+
+  it('drops Targeted Falling Crystals with 1352 + 246 -> 1353 in Crystal phase', () => {
+    const crystalSearch = makeEngine({ olmAttacks: true, olmSpecials: true, olmElement: 'crystal' }, [35, 44], 85);
+    let saw1352And246 = false;
+    let saw1353 = false;
+    for (let t = 1; t <= 300; t++) {
+      crystalSearch.advanceTick([35, 44]);
+      for (const ev of crystalSearch.getLastTickEvents()) {
+        if (!isEncounterVisualEvent(ev)) continue;
+        if (
+          ev.projectiles?.some((p) => p.spotAnimId === OLM_SPOTANIMS.targetedCrystal && p.endDelayCycles === 60) &&
+          ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.targetedCrystalWarning)
+        ) {
+          saw1352And246 = true;
+        }
+        if (ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.crystalBurstShatter)) {
+          saw1353 = true;
+        }
+      }
+      if (saw1352And246 && saw1353) break;
+    }
+    expect(saw1352And246).toBe(true);
+    expect(saw1353).toBe(true);
   });
 
   it('falls 4 ticks after the last claw dies, rises 34 later, opens the parts at rise + 6 and acts at rise + 10', () => {

@@ -1,5 +1,6 @@
 import {
   OLM_ACID_POOL_LOC_ID,
+  OLM_CRYSTAL_BOMB_LOC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_HEAD_HIDDEN_LOC_ID,
@@ -79,7 +80,8 @@ function buildEmptyWallSpecs(side: OlmSide): SceneObjectSpec<SceneObjectLocData>
 
 /**
  * Drives Great Olm's 6 animated wall pockets (Head + Left/Right claws on the active wall, empty
- * caves on the opposite wall) directly from the encounter snapshot.
+ * caves on the opposite wall) and persistent floor LOC hazards (Acid Pools, Crystal Bursts,
+ * Crystal Bombs) directly from the encounter snapshot.
  */
 export class OlmSceneObjectController implements SceneObjectController<SimulationState, SceneObjectLocData> {
   private readonly emptyEast = buildEmptyWallSpecs('east');
@@ -150,6 +152,10 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
           0,
         ),
       );
+    }
+
+    for (const bomb of s.crystalBombs) {
+      specs.push(makeLocSpec(`olm-cbomb-${bomb.x}-${bomb.y}`, OLM_CRYSTAL_BOMB_LOC_ID, bomb.x, bomb.y, 0));
     }
 
     return specs;
