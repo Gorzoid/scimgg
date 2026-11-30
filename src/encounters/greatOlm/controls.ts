@@ -5,6 +5,7 @@ import { GREAT_OLM_DEBUG_ACTIONS } from './commands';
 
 export const OLM_START_PHASE_KEY = 'olmStartPhase';
 export const OLM_SIDE_KEY = 'olmSide';
+export const OLM_ELEMENT_KEY = 'olmElement';
 
 export function buildGreatOlmControls(): EncounterControls {
   const headHp = getMonsterHp(OLM_HEAD_NPC_ID) ?? 800;
@@ -22,6 +23,7 @@ export function buildGreatOlmControls(): EncounterControls {
       olmShowFov: false,
       [OLM_START_PHASE_KEY]: '1',
       [OLM_SIDE_KEY]: 'east',
+      [OLM_ELEMENT_KEY]: 'random',
     },
     mechanicsToggles: [
       {
@@ -45,8 +47,17 @@ export function buildGreatOlmControls(): EncounterControls {
           { value: 'random', label: 'Random' },
         ],
       },
+      {
+        key: OLM_ELEMENT_KEY,
+        label: 'Element',
+        setup: true,
+        choices: [
+          { value: 'random', label: 'Random' },
+          { value: 'acid', label: 'Acid' },
+        ],
+      },
       { key: 'olmAttacks', label: 'Olm Attacks' },
-      { key: 'olmSpecials', label: 'Specials', dependsOn: 'olmAttacks' },
+      { key: 'olmSpecials', label: 'Specials & Elements', dependsOn: 'olmAttacks' },
       {
         key: 'olmMageHandDead',
         label: 'Start 4:1 (Mage Dead)',

@@ -257,6 +257,16 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     for (let i = 0; i < 6; i++) siphonEngine.advanceTick(offTile);
     expect(siphonEngine.getState().damageHistory.some((h) => h.source === 'OlmLifeSiphon')).toBe(true);
     expect(siphonEngine.getState().npcs.find((n) => n.id === OLM_HEAD_ACTOR_ID)?.hp).toBe(600);
+
+    // 5) Acid Drip spawns acid pools as player walks and damages + poisons when stepped on.
+    const acidEngine = makeEngine({}, [32, 44], 31);
+    acidEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+    acidEngine.advanceTick([33, 44]);
+    acidEngine.advanceTick([34, 44]);
+    expect(olmState(acidEngine).acidPools.length).toBeGreaterThanOrEqual(2);
+    acidEngine.advanceTick([32, 44]);
+    acidEngine.advanceTick([32, 44]);
+    expect(acidEngine.getState().damageHistory.some((h) => h.source === 'OlmAcidPool')).toBe(true);
   });
 
   it('absorbs Left Claw hits as healing through real P3 Auto-Heal specials without overhealing past maxHp', () => {
@@ -543,8 +553,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     ]);
   });
 
-  it('fires only Magic, Ranged, and Prayer Sphere head projectiles in P1 before elemental phases', () => {
-    const engine = makeEngine({ olmAttacks: true }, [33, 44], 77);
+  it('fires Magic, Ranged, Prayer Sphere, and Acid Spray head projectiles in Acid P1', () => {
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'acid' }, [33, 44], 77);
     const seenSpotAnims = new Set<number>();
     const allowedSpotAnims = new Set<number>([
       OLM_SPOTANIMS.magicAuto,
@@ -552,6 +562,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       OLM_SPOTANIMS.magicSphere,
       OLM_SPOTANIMS.rangeSphere,
       OLM_SPOTANIMS.meleeSphere,
+      OLM_SPOTANIMS.acidSpit,
     ]);
     for (let t = 1; t <= 400; t++) {
       engine.advanceTick([33, 44]);
