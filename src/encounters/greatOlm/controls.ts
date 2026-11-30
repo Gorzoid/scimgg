@@ -17,6 +17,7 @@ export function buildGreatOlmControls(): EncounterControls {
     defaultMechanicsConfig: {
       infiniteHealth: false,
       olmAttacks: true,
+      olmSpecials: true,
       olmMageHandDead: false,
       olmShowFov: false,
       [OLM_START_PHASE_KEY]: '1',
@@ -45,6 +46,7 @@ export function buildGreatOlmControls(): EncounterControls {
         ],
       },
       { key: 'olmAttacks', label: 'Olm Attacks' },
+      { key: 'olmSpecials', label: 'Specials', dependsOn: 'olmAttacks' },
       {
         key: 'olmMageHandDead',
         label: 'Start 4:1 (Mage Dead)',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EncounterPlayerAttackContext } from '../../../core/encounters/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import { OLM_LEFT_CLAW_ACTOR_ID, OLM_RIGHT_CLAW_ACTOR_ID, OLM_SEQS } from '../../../npcs/olm/constants';
-import type { Coordinate } from '../../../types/simulation';
+import { type Coordinate, PrayerType } from '../../../types/simulation';
 import {
   isInOlmFov,
   lateralOffset,
@@ -78,7 +78,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
 
   it('keeps Olm facing MIDDLE when standing 1 tile left of Pinky, and turns RIGHT on Pinky or right of Pinky', () => {
     // 1 tile left of East Pinky is [37, 39] (s = +5): Olm must stay facing MIDDLE.
-    const leftOfPinky = createOlmTestEngine([37, 39], { olmSide: 'east' });
+    const leftOfPinky = createOlmTestEngine([37, 39], { olmSide: 'east', olmSpecials: false });
     for (let i = 0; i < 8; i++) leftOfPinky.advanceTick([37, 39]);
     expect(olmState(leftOfPinky).headDirection).toBe('MIDDLE');
 
@@ -93,7 +93,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
   });
 
   it('keeps Olm facing RIGHT on [37, 43] and turns RIGHT -> MIDDLE on LHS [37, 45] without a Mage Hand hit', () => {
-    const engine = createOlmTestEngine([37, 38], { olmSide: 'east' });
+    const engine = createOlmTestEngine([37, 38], { olmSide: 'east', olmSpecials: false });
 
     // Tick 7 (AUTO_1): on Pinky [37, 38] -> Olm turns MIDDLE -> RIGHT (shiftedAuto = true).
     for (let i = 0; i < 7; i++) engine.advanceTick([37, 38]);
@@ -115,7 +115,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
 
   it('snaps RIGHT -> LEFT (7343) on [37, 45] after a non-splash Mage Hand hit, but turns RIGHT -> MIDDLE (7342) on splash', () => {
     // Hit case: high magic accuracy gear (Ancestral + Occult + Sang + Overload) lands Hit #1 after dragging from Pinky.
-    const hitEngine = createOlmTestEngine([37, 38], { olmSide: 'east' }, 3001);
+    const hitEngine = createOlmTestEngine([37, 38], { olmSide: 'east', olmSpecials: false }, 3001);
     hitEngine.setEquipment({
       weapon: 22323,
       head: 21018,
@@ -142,7 +142,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(olmState(hitEngine).headDirection).toBe('RIGHT');
     expect(hitEngine.getState().playerPosition).toEqual([37, 40]);
 
-    // Ticks 8..11: run to Mage Mid / Turn [37, 45] (arrives tick 10) -> tick 11 (NULL_1) snaps RIGHT -> LEFT!
+    // Ticks 8..11: run to Mage Mid / Turn [37, 45] (arrives tick 10) -> tick 11 (NULL) snaps RIGHT -> LEFT!
     hitEngine.setAttackTarget(null);
     for (let i = 0; i < 4; i++) hitEngine.advanceTick([37, 45]);
     expect(hitEngine.getState().playerPosition).toEqual([37, 45]);
@@ -150,7 +150,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(olmState(hitEngine).head.seqId).toBe(OLM_SEQS.headNormal.turnRightToLeft);
 
     // Splash case: heavy negative magic accuracy gear causes Hit #1 to splash on [37, 40].
-    const splashEngine = createOlmTestEngine([37, 38], { olmSide: 'east' }, 3001);
+    const splashEngine = createOlmTestEngine([37, 38], { olmSide: 'east', olmSpecials: false }, 3001);
     splashEngine.setEquipment({
       weapon: 22323,
       body: 30779,
@@ -177,7 +177,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(splashEngine.getState().npcs.find((n) => n.id === OLM_RIGHT_CLAW_ACTOR_ID)?.hp).toBe(600);
   });
 
-  it('cycles AUTO_1 -> NULL_1 -> AUTO_2 -> NULL_2 every 4 ticks starting at tick 7 in P1 when the player stays in FOV', () => {
+  it('cycles AUTO_1 -> NULL -> AUTO_2 -> SPECIAL every 4 ticks starting at tick 7 in P1 when the player stays in FOV', () => {
     const engine = createOlmTestEngine([35, 44]); // Center tile, always in MIDDLE FOV
 
     const steps: number[] = [];
@@ -192,8 +192,8 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
         }
       }
     }
-    // After AUTO_1 (0) -> NULL_1 (1), after NULL_1 -> AUTO_2 (2), after AUTO_2 -> NULL_2 (3), after NULL_2 -> AUTO_1 (0).
-    expect(steps).toEqual([OLM_CYCLE_STEP.NULL_1, OLM_CYCLE_STEP.AUTO_2, OLM_CYCLE_STEP.NULL_2, OLM_CYCLE_STEP.AUTO_1]);
+    // After AUTO_1 (0) -> NULL (1), after NULL -> AUTO_2 (2), after AUTO_2 -> SPECIAL (3), after SPECIAL -> AUTO_1 (0).
+    expect(steps).toEqual([OLM_CYCLE_STEP.NULL, OLM_CYCLE_STEP.AUTO_2, OLM_CYCLE_STEP.SPECIAL, OLM_CYCLE_STEP.AUTO_1]);
     expect(attackTicks).toEqual([7, 15]);
   });
 
@@ -217,7 +217,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(olmState(engine).headDirection).toBe('RIGHT');
   });
 
-  it('triggers Double Auto (shiftedAuto) when turning on AUTO_1 and stepping into FOV before NULL_1', () => {
+  it('triggers Double Auto (shiftedAuto) when turning on AUTO_1 and stepping into FOV before NULL', () => {
     // Start outside MIDDLE FOV at y = 50 (s = -6).
     const engine = createOlmTestEngine([35, 50]);
 
@@ -227,7 +227,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(olmState(engine).shiftedAuto).toBe(true);
     expect(engine.getState().damageHistory).toHaveLength(0);
 
-    // Stay in LEFT FOV at [35, 50] through Tick 11 (NULL_1 with shiftedAuto = true) -> fires catchup auto attack!
+    // Stay in LEFT FOV at [35, 50] through Tick 11 (NULL with shiftedAuto = true) -> fires catchup auto attack!
     for (let i = 0; i < 4; i++) engine.advanceTick([35, 50]);
     expect(olmState(engine).shiftedAuto).toBe(false);
     expect(olmState(engine).head.seqStartTick).toBe(11);
@@ -240,7 +240,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     );
   });
 
-  it('handles in-LOS MIDDLE claw-damage turns, AUTO stays, s=0 snaps, shifted AUTO_2 -> NULL_2 catchup, and Head return', () => {
+  it('handles in-LOS MIDDLE claw-damage turns, AUTO stays, s=0 snaps, shifted AUTO_2 -> SPECIAL, unshifted SPECIAL turns, and Head return', () => {
     const MAGE_GEAR = {
       weapon: 22323,
       head: 21018,
@@ -254,7 +254,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
       ring: 28307,
     };
 
-    // 1) Inside MIDDLE [-5..+5]: AUTO ticks stay MIDDLE; NULL_1 turns toward Mage Hand when s <= 0 (East & West).
+    // 1) Inside MIDDLE [-5..+5]: AUTO ticks stay MIDDLE; NULL turns toward Mage Hand when s <= 0 (East & West).
     const mageInLosCases: ReadonlyArray<readonly [OlmSide, Coordinate]> = [
       ['east', [37, 45]], // s = -1
       ['east', [35, 44]], // s = 0 center line
@@ -262,7 +262,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
       ['west', [30, 44]], // s = 0 center line
     ];
     for (const [side, pos] of mageInLosCases) {
-      const mage = createOlmTestEngine(pos, { olmSide: side }, 3001);
+      const mage = createOlmTestEngine(pos, { olmSide: side, olmSpecials: false }, 3001);
       mage.setEquipment(MAGE_GEAR);
       mage.setInventory([{ id: 20996 }, ...Array(27).fill(null)]);
       mage.applyPrepotEffects();
@@ -272,18 +272,18 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
       for (let t = 1; t <= 7; t++) mage.advanceTick(pos);
       expect(olmState(mage).headDirection).toBe('MIDDLE');
 
-      // Tick 8..11 (NULL_1 on tick 11): Mage Hand hit with s <= 0 turns MIDDLE -> LEFT.
+      // Tick 8..11 (NULL on tick 11): Mage Hand hit with s <= 0 turns MIDDLE -> LEFT.
       for (let t = 8; t <= 11; t++) mage.advanceTick(pos);
       expect(olmState(mage).headDirection).toBe('LEFT');
     }
 
-    // 2) Mage Hand hit from strictly the Melee half (s > 0) keeps MIDDLE on NULL_1.
+    // 2) Mage Hand hit from strictly the Melee half (s > 0) keeps MIDDLE on NULL.
     const mageCrossHalfCases: ReadonlyArray<readonly [OlmSide, Coordinate]> = [
       ['east', [35, 42]], // s = +2
       ['west', [30, 46]], // s = +2
     ];
     for (const [side, pos] of mageCrossHalfCases) {
-      const crossHalf = createOlmTestEngine(pos, { olmSide: side }, 3001);
+      const crossHalf = createOlmTestEngine(pos, { olmSide: side, olmSpecials: false }, 3001);
       crossHalf.setEquipment(MAGE_GEAR);
       crossHalf.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
       for (let t = 1; t <= 11; t++) {
@@ -292,13 +292,13 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
       }
     }
 
-    // 3) Melee Hand hit from s >= 0 inside MIDDLE turns MIDDLE -> RIGHT on NULL_1 (East & West).
+    // 3) Melee Hand hit from s >= 0 inside MIDDLE turns MIDDLE -> RIGHT on NULL (East & West).
     const meleeInLosCases: ReadonlyArray<readonly [OlmSide, Coordinate]> = [
       ['east', [37, 41]], // s = +3
       ['west', [28, 47]], // s = +3
     ];
     for (const [side, pos] of meleeInLosCases) {
-      const melee = createOlmTestEngine(pos, { olmSide: side, olmMageHandDead: true }, 99);
+      const melee = createOlmTestEngine(pos, { olmSide: side, olmSpecials: false, olmMageHandDead: true }, 99);
       melee.setEquipment({ weapon: 22978, amulet: 29804, body: 30779, legs: 30781 });
       melee.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
       for (let t = 1; t <= 7; t++) melee.advanceTick(pos);
@@ -313,7 +313,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
       ['east', [37, 38], [35, 44]],
     ];
     for (const [side, pinky, center] of centerSnapCases) {
-      const centerSnap = createOlmTestEngine(pinky, { olmSide: side }, 3001);
+      const centerSnap = createOlmTestEngine(pinky, { olmSide: side, olmSpecials: false }, 3001);
       centerSnap.setEquipment(MAGE_GEAR);
       centerSnap.setInventory([{ id: 20996 }, ...Array(27).fill(null)]);
       centerSnap.applyPrepotEffects();
@@ -322,39 +322,69 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
       for (let t = 1; t <= 7; t++) centerSnap.advanceTick(pinky);
       expect(olmState(centerSnap).headDirection).toBe('RIGHT');
 
-      // Tick 8..15: walk onto center [x, 44] (s = 0) without attacking; tick 11 (NULL_1 shiftedAuto) & 15 (AUTO_2) stay RIGHT.
+      // Tick 8..15: walk onto center [x, 44] (s = 0) without attacking; tick 11 (NULL shiftedAuto) & 15 (AUTO_2) stay RIGHT.
       centerSnap.setAttackTarget(null);
       for (let t = 8; t <= 15; t++) centerSnap.advanceTick(center);
       expect(centerSnap.getState().playerPosition).toEqual(center);
       expect(olmState(centerSnap).headDirection).toBe('RIGHT');
 
-      // Tick 16..19: damage Mage Hand from center s = 0 -> tick 19 (NULL_2, non-auto) snaps RIGHT -> LEFT!
+      // Tick 16..19: damage Mage Hand from center s = 0 -> tick 19 (SPECIAL, non-auto) snaps RIGHT -> LEFT!
       centerSnap.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
       for (let t = 16; t <= 19; t++) centerSnap.advanceTick(center);
       expect(centerSnap.getState().playerPosition).toEqual(center);
       expect(olmState(centerSnap).headDirection).toBe('LEFT');
     }
 
-    // 5) AUTO_2 turn sets shiftedAuto and fires catchup Head auto on NULL_2 when visible.
-    const auto2Shift = createOlmTestEngine([37, 45], { olmSide: 'east' }, 505);
-    // Ticks 1..10: stay MIDDLE at [37, 45]. Tick 11 (NULL_1) still sees [37, 45], then runs [37, 45] -> [37, 38] arriving tick 14.
+    // 5) AUTO_2 turn sets shiftedAuto and co-fires Head auto + Left Claw special on SPECIAL when visible.
+    const auto2Shift = createOlmTestEngine([37, 45], { olmSide: 'east', olmSpecials: true }, 505);
+    // Ticks 1..10: stay MIDDLE at [37, 45]. Tick 11 (NULL) still sees [37, 45], then runs [37, 45] -> [37, 38] arriving tick 14.
     for (let t = 1; t <= 10; t++) auto2Shift.advanceTick([37, 45]);
     for (let t = 11; t <= 15; t++) auto2Shift.advanceTick([37, 38]);
     expect(olmState(auto2Shift).headDirection).toBe('RIGHT');
     expect(olmState(auto2Shift).shiftedAuto).toBe(true);
-    // Stay in RIGHT FOV on Tick 19 (NULL_2): fires catchup Head auto!
+    // Stay in RIGHT FOV on Tick 19 (SPECIAL): co-fires both Head auto AND Left Claw Crystal Burst!
     for (let t = 16; t <= 19; t++) auto2Shift.advanceTick([37, 41]);
     expect(olmState(auto2Shift).shiftedAuto).toBe(false);
     expect(olmState(auto2Shift).head.seqStartTick).toBe(19);
     expect(olmState(auto2Shift).head.seqId).toBe(OLM_SEQS.headNormal.attackRight);
+    expect(olmState(auto2Shift).leftClaw.seqStartTick).toBe(19);
+    expect(olmState(auto2Shift).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.crystalBurstSpec);
 
-    // 6) Head phase (starts at headActionTimer = 4): non-auto slot returns LEFT/RIGHT -> MIDDLE when |s| <= 2.
-    const headReturn = createOlmTestEngine([33, 50], { olmSide: 'east', olmStartPhase: 'head' }, 707);
+    // 6) Unshifted SPECIAL turn from MIDDLE -> RIGHT still fires Left Claw special on that same tick.
+    const specTurn = createOlmTestEngine([37, 41], { olmSide: 'east', olmSpecials: true, olmMageHandDead: true }, 609);
+    specTurn.setEquipment({
+      weapon: 22978,
+      shield: 12954,
+      amulet: 29804,
+      body: 30779,
+      legs: 30781,
+      hands: 22981,
+      ring: 28307,
+    });
+    specTurn.queueBoostPrayer(PrayerType.Piety);
+    specTurn.setInventory([{ id: 20996 }, ...Array(27).fill(null)]);
+    specTurn.applyPrepotEffects();
+    for (let t = 1; t <= 15; t++) specTurn.advanceTick([37, 41]);
+    expect(olmState(specTurn).headDirection).toBe('MIDDLE');
+    // Hit Left Claw during ticks 16..18 so tick 19 (SPECIAL, visible in MIDDLE) both turns RIGHT and fires solo burst (7366).
+    specTurn.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    for (let t = 16; t <= 19; t++) specTurn.advanceTick([37, 41]);
+    expect(olmState(specTurn).headDirection).toBe('RIGHT');
+    expect(olmState(specTurn).head.seqId).toBe(OLM_SEQS.headNormal.turnMiddleToRight);
+    expect(olmState(specTurn).leftClaw.seqStartTick).toBe(19);
+    expect(olmState(specTurn).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.crystalBurstSoloSpec);
+
+    // 7) Head phase (starts at headActionTimer = 4): non-auto slot returns LEFT/RIGHT -> MIDDLE when |s| <= 2.
+    const headReturn = createOlmTestEngine(
+      [33, 50],
+      { olmSide: 'east', olmStartPhase: 'head', olmSpecials: false },
+      707,
+    );
     for (let t = 1; t <= 4; t++) headReturn.advanceTick([33, 50]); // AUTO_1 turns MIDDLE -> LEFT, sets shiftedAuto = true
     expect(olmState(headReturn).headDirection).toBe('LEFT');
-    for (let t = 5; t <= 12; t++) headReturn.advanceTick([33, 46]); // t=8 shifted NULL_1 auto & t=12 AUTO_2 stay LEFT
+    for (let t = 5; t <= 12; t++) headReturn.advanceTick([33, 46]); // t=8 shifted NULL auto & t=12 AUTO_2 stay LEFT
     expect(olmState(headReturn).headDirection).toBe('LEFT');
-    for (let t = 13; t <= 16; t++) headReturn.advanceTick([33, 46]); // t=16 unshifted NULL_2 at s=-2 returns LEFT -> MIDDLE
+    for (let t = 13; t <= 16; t++) headReturn.advanceTick([33, 46]); // t=16 unshifted SPECIAL at s=-2 returns LEFT -> MIDDLE
     expect(olmState(headReturn).headDirection).toBe('MIDDLE');
   });
 
@@ -389,7 +419,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
 
   it('snaps directly LEFT -> RIGHT (7344) when the player runs exclusively into the opposite outer zone', () => {
     // Turn Olm MIDDLE -> LEFT on tick 7 at Mage Far [37, 50].
-    const engine = createOlmTestEngine([37, 50]);
+    const engine = createOlmTestEngine([37, 50], { olmSpecials: false });
     for (let i = 0; i < 7; i++) engine.advanceTick([37, 50]);
     expect(olmState(engine).headDirection).toBe('LEFT');
 
@@ -428,12 +458,13 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
           infiniteHealth: true,
           infiniteStamina: true,
           olmAttacks: true,
+          olmSpecials: false,
           olmSide: 'east',
           olmStartPhase: '1',
         },
         combatSeed: 101,
       });
-      // Advance through AUTO_1 (tick 7) and 3 idle ticks (8..10) so tick 11 is the free NULL_1 slot.
+      // Advance through AUTO_1 (tick 7) and 3 idle ticks (8..10) so tick 11 is the free NULL slot.
       for (let i = 0; i < 10; i++) engine.advanceTick(startPos);
       expect(olmState(engine).headDirection).toBe('MIDDLE');
       encounter.onPlayerAttackStarted(attack, noopAttackCtx);
@@ -508,7 +539,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
 
     // 1) East Pinky [37, 38] ticks 1..6 -> queue Mage Hand attack for tick 7:
     //    Band 3 turns MIDDLE -> RIGHT (7341) from [37, 38], while Band 4 drags to [37, 40] + attacks on tick 7!
-    const eastAttack = createOlmTestEngine([37, 38], { olmSide: 'east' }, 3001);
+    const eastAttack = createOlmTestEngine([37, 38], { olmSide: 'east', olmSpecials: false }, 3001);
     eastAttack.setEquipment(MAGE_GEAR);
     eastAttack.setSelectedAttackStyleIndex(0);
     for (let t = 1; t <= 6; t++) eastAttack.advanceTick([37, 38]);
@@ -525,7 +556,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
 
     // 2) West Pinky [28, 50] ticks 1..6 -> queue Mage Hand attack for tick 7:
     //    Band 3 turns MIDDLE -> RIGHT (7341) from [28, 50], while Band 4 drags to [28, 48] + attacks on tick 7!
-    const westAttack = createOlmTestEngine([28, 50], { olmSide: 'west' }, 3001);
+    const westAttack = createOlmTestEngine([28, 50], { olmSide: 'west', olmSpecials: false }, 3001);
     westAttack.setEquipment(MAGE_GEAR);
     westAttack.setSelectedAttackStyleIndex(0);
     for (let t = 1; t <= 6; t++) westAttack.advanceTick([28, 50]);
@@ -542,16 +573,16 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
 
     // 3) East Pinky [37, 38] ticks 1..6 -> queue plain move to [37, 45] on tick 7:
     //    Band 3 still evaluates Pinky [37, 38] and turns MIDDLE -> RIGHT before Band 4 steps to [37, 40]!
-    const queuedMove = createOlmTestEngine([37, 38], { olmSide: 'east' }, 3001);
+    const queuedMove = createOlmTestEngine([37, 38], { olmSide: 'east', olmSpecials: false }, 3001);
     for (let t = 1; t <= 6; t++) queuedMove.advanceTick([37, 38]);
     queuedMove.advanceTick([37, 45]);
     expect(olmState(queuedMove).headDirection).toBe('RIGHT');
     expect(olmState(queuedMove).head.seqId).toBe(OLM_SEQS.headNormal.turnMiddleToRight);
     expect(queuedMove.getState().playerPosition).toEqual([37, 40]);
 
-    // 4) A Mage Hand hit started in Band 4 of tick 11 (NULL_1 slot at [37, 45]) does NOT turn Olm on tick 11
-    //    because Band 3 already ran; it takes effect on the next non-auto slot (tick 19, NULL_2).
-    const sameTickHit = createOlmTestEngine([37, 45], { olmSide: 'east' }, 3001);
+    // 4) A Mage Hand hit started in Band 4 of tick 11 (NULL slot at [37, 45]) does NOT turn Olm on tick 11
+    //    because Band 3 already ran; it takes effect on the next non-auto slot (tick 19, SPECIAL).
+    const sameTickHit = createOlmTestEngine([37, 45], { olmSide: 'east', olmSpecials: false }, 3001);
     sameTickHit.setEquipment(MAGE_GEAR);
     sameTickHit.setInventory([{ id: 20996 }, ...Array(27).fill(null)]);
     sameTickHit.applyPrepotEffects();
@@ -559,7 +590,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(olmState(sameTickHit).headDirection).toBe('MIDDLE');
 
     sameTickHit.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
-    sameTickHit.advanceTick([37, 45]); // Tick 11 (NULL_1 Band 3 saw no hit yet, then Band 4 swings)
+    sameTickHit.advanceTick([37, 45]); // Tick 11 (NULL Band 3 saw no hit yet, then Band 4 swings)
     expect(sameTickHit.getLastTickEvents().some((e) => e.type === 'attack_started' && e.sourceId === 'player')).toBe(
       true,
     );
@@ -568,7 +599,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     sameTickHit.setAttackTarget(null);
     for (let t = 12; t <= 15; t++) sameTickHit.advanceTick([37, 45]); // Tick 15 (AUTO_2) preserves leftSideHit
     expect(olmState(sameTickHit).headDirection).toBe('MIDDLE');
-    for (let t = 16; t <= 19; t++) sameTickHit.advanceTick([37, 45]); // Tick 19 (NULL_2) consumes leftSideHit -> LEFT
+    for (let t = 16; t <= 19; t++) sameTickHit.advanceTick([37, 45]); // Tick 19 (SPECIAL) consumes leftSideHit -> LEFT
     expect(olmState(sameTickHit).headDirection).toBe('LEFT');
   });
 });

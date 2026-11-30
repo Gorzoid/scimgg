@@ -9,6 +9,7 @@ import type { Coordinate } from '../../types/simulation';
 
 export const GREAT_OLM_KIND = 'great_olm';
 
+export const OLM_CLAW_SPECIAL_EVENT = 'olm_claw_special';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
 
 /** Region 12889 = map square (50, 89). */
@@ -31,11 +32,19 @@ export type PrayerSphereType = 'magic' | 'range' | 'melee';
 
 export const OLM_CYCLE_STEP = {
   AUTO_1: 0,
-  NULL_1: 1,
+  NULL: 1,
   AUTO_2: 2,
-  NULL_2: 3,
+  SPECIAL: 3,
 } as const;
 export type OlmCycleStep = (typeof OLM_CYCLE_STEP)[keyof typeof OLM_CYCLE_STEP];
+
+export const OLM_CLAW_SPECIAL = {
+  CRYSTAL_BURST: 0,
+  LIGHTNING: 1,
+  TELEPORT_PORTALS: 2,
+  LEFT_HAND_HEAL: 3,
+} as const;
+export type OlmClawSpecial = (typeof OLM_CLAW_SPECIAL)[keyof typeof OLM_CLAW_SPECIAL];
 
 /**
  * Direct OSRS Region 12889 (50, 89) coordinates (`+X` east, `+Y` north).

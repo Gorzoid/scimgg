@@ -49,10 +49,10 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
        `floor(((250 + 9) * 64 + 320) / 640) = 26` slightly favour `26` vs Wiki's `27` for P1/P2;
        `27` is used per the Wiki infobox and gives the same `floor(27 / 4) = 6` protected max.)*
 
-3. **Style switch (implemented: `1/5` on every head attack — autos, Prayer Spheres, and future phase attacks; not turns)**:
+3. **Style switch (implemented: `1/5` on every head attack — autos, Prayer Spheres, Life Siphon, and phase attacks; not turns)**:
    - *Implemented*: `rollHeadAttackStyle()` runs at the start of every head attack (`AUTO_1`, `AUTO_2`,
-     and deferred `shiftedAuto` catch-ups), including Prayer Spheres, and never on turns or free `NULL`
-     steps.
+     and deferred `shiftedAuto` catch-ups), including Prayer Spheres and Life Siphon, and never on turns
+     or free `NULL`/`SPECIAL` steps.
    - *Evidence*: Mod Ash ([`1287733801398009857`](https://twitter.com/JagexAsh/status/1287733801398009857)):
      *"the head has a 1/5 chance of switching, each time it performs an attack from the head."*
      Model comparison across `N = 502` consecutive same-phase auto pairs in RSProx (`121/502 = 24.10%`
@@ -70,12 +70,11 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
        turns (`561.86`, `ΔAIC = +11.55`).
 
 4. **Head attack roll, Prayer Sphere frequency & cooldown (implemented: `1/3` / `1/2` special roll + `1/12` Sphere fallback on `20t` CD)**:
-   - *Implemented*: Every head attack first rolls `1/3` (P1/P2) or `1/2` (P3/Head) for the phase-specific
-     special pool (gated by a shared `20t` cooldown and a 3-attack phase-start lockout; in `olm-base`,
-     an eligible special roll consumes the shared `20t` cooldown and fires a standard auto until
-     elemental attacks and Life Siphon land in follow-up PRs). On a failed roll or while specials are
-     on cooldown, the standard-attack branch rolls **`1/12`** for a Prayer Sphere when its own `20t`
-     cooldown is off.
+   - *Implemented*: Every head attack first rolls `1/3` (P1/P2) or `1/2` (P3/Head) for the special
+     pool (elemental phase-specific attacks gated by a shared `20t` cooldown and a 3-attack phase-start
+     lockout, plus Head Phase `Life Siphon` on its independent `80t` cooldown / `76t` lockout). On a
+     failed roll or while no special is eligible, the standard-attack branch rolls **`1/12`** for a
+     Prayer Sphere when its own `20t` cooldown is off.
    - *Evidence*:
      - **Base special roll**: Mod Ash ([`1434921194860519431`](https://twitter.com/JagexAsh/status/1434921194860519431),
        [`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) confirmed `1/3`
@@ -99,7 +98,7 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
        saps in 228 RuneLogs fights**, inter-sphere gaps are `4t: 0`, `8t: 0`, `12t: 0`, `16t: 0`,
        **`20t: 8`** unique same-phase solo pairs (via `shiftedAuto`), **`24t: 24`**, `28t: 26`, `32t: 27`
        (RSProx min `24t`).
-     - **Follow-up notes for elemental & Life Siphon PRs**: RSProx (`N = 693`) + RuneLogs (`720+`
+     - **Follow-up notes for elemental & Life Siphon**: RSProx (`N = 693`) + RuneLogs (`720+`
        Fire Wall & solo Deep Burn pairs) show elemental repeats are independent of the Left Claw special
        cycle (`rsprox-3285 P1` repeats `Acid Spray` in `48t` with only `CrystalBurst` fired;
        `rsprox-820 P9` Penultimate repeats `Acid Spray` in `48t` before `AutoHeal`) and split cleanly
@@ -109,12 +108,12 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
          min `75t–80t`), & `Deep Burn` (RuneLogs `N = 327`, min `76t–80t`).
        - **`Life Siphon` (Head Phase)**: not blocked by the shared `16t` elemental cooldown (`3/4`
          observed casts in RSProx fired `8–16t` after an elemental attack when the elemental pool was
-         empty; separate `76t` CD matches `4.85–5.59` expected vs `4` observed with `~80–83%` firing
-         within `≤ 16t` of an elemental).
+         empty; separate `76t` CD / `80t` min spacing matches `4.85–5.59` expected vs `4` observed with
+         `~80–83%` firing within `≤ 16t` of an elemental).
 
-5. **Clench window & trigger step (implemented: fixed 8-tick buckets checked & reset on `NULL_1` / `NULL_2`)**:
+5. **Clench window & trigger step (implemented: fixed 8-tick buckets checked & reset on `NULL` / `SPECIAL`)**:
    - *Implemented*: Fixed 8-tick Melee damage accumulator (`leftClawWindowHits`) checked and reset on
-     every `NULL_1` (`m16 = 4`) and `NULL_2` (`m16 = 12`) step (`>= 30` solo threshold), carrying any
+     every `NULL` (`m16 = 4`) and `SPECIAL` (`m16 = 12`) step (`>= 30` solo threshold), carrying any
      hit on the check tick itself into the next bucket so a clench never fires on the hit tick itself.
    - *Evidence*:
      - Threshold is `floor(baseClawHp / 20)` (Mod Ash [`1298675860111798274`](https://twitter.com/JagexAsh/status/1298675860111798274):
@@ -179,6 +178,12 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
    example expansion in RuneLite's `macroExpand` documentation (provisional); no capture shows the
    expanded colour, nor a transparent-chatbox variant.
 
-9. **Group scaling**: only solo values are implemented: `800` head / `600` claw HP, `6t` sphere flight
+9. **Group scaling**: only solo values are implemented: `800` head / `600` claw HP, solo 1-portal
+   behavior (`8t` duration vs `9–10t` paired group portals in RSProx `sub-820`), `6t` sphere flight
    (group raids also show `4t` for a second sphere launched the same tick), solo clench threshold
    (`30` = `floor(600 / 20)`), and solo auto max hits (`27`/`28`/`29`).
+
+10. **Right Claw Death / Clench `+8t` Special-Slot Shift**: RSProx `sub-3282` and `sub-820` observed
+    remaining specials in that phase shifting by `+8` ticks (`SPECIAL -> NULL`) when Left Claw plays
+    `crippleFromOpen` (`7363`) or `crippleFromClench` (`7364`) on `SPECIAL` / near a special; exact
+    condition requires further packet verification.
