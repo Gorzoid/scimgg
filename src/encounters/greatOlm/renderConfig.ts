@@ -1,4 +1,5 @@
 import {
+  OLM_FIRE_WALL_NPC_ID,
   OLM_HEAD_ACTOR_ID,
   OLM_HEAD_NPC_ID,
   OLM_LEFT_CLAW_NPC_ID,
@@ -25,6 +26,7 @@ export const GREAT_OLM_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
     { npcTypeId: OLM_HEAD_NPC_ID },
     { npcTypeId: OLM_LEFT_CLAW_NPC_ID },
     { npcTypeId: OLM_RIGHT_CLAW_NPC_ID },
+    { npcTypeId: OLM_FIRE_WALL_NPC_ID },
     // Preloaded for the encounter picker BossPortrait (7554 is an invisible clickbox dummy).
     { npcTypeId: OLMLET_NPC_ID },
   ],

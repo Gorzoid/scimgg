@@ -1,5 +1,9 @@
 import { isEncounterVisualEvent } from '../core/events/encounterVisual';
-import { OLM_CLAW_SPECIAL_EVENT, OLM_PHASE_ANIM_EVENT } from '../encounters/greatOlm/constants';
+import {
+  OLM_CLAW_SPECIAL_EVENT,
+  OLM_FLAME_WALL_EXPIRED_EVENT,
+  OLM_PHASE_ANIM_EVENT,
+} from '../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../npcs/olm/constants';
 import { coordinateFrom, play, type SoundRule, silent, type TimedSound } from './EventAudioPlayer';
 
@@ -56,6 +60,20 @@ export const olmAudioRules: Record<string, SoundRule> = {
             range: 15,
             channel: 'area',
           });
+        } else if (proj.spotAnimId === OLM_SPOTANIMS.burnProjectile) {
+          pushLaunchOnce({
+            id: 585,
+            position: proj.sourcePosition,
+            range: 13,
+            channel: 'area',
+          });
+        } else if (proj.spotAnimId === OLM_SPOTANIMS.fireWallTravel1) {
+          pushLaunchOnce({
+            id: 3750,
+            position: proj.sourcePosition,
+            range: 15,
+            channel: 'area',
+          });
         }
       }
 
@@ -73,12 +91,18 @@ export const olmAudioRules: Record<string, SoundRule> = {
             ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
             ...(position ? { position, range: 13, channel: 'area' as const } : {}),
           });
+        } else if (graphic.spotAnimId === OLM_SPOTANIMS.burnSpot) {
+          sounds.push({
+            id: 740,
+            ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
+            channel: 'sfx',
+          });
         }
       }
 
       return sounds.length > 0 ? play(sounds) : silent;
     },
-    preloadIds: [1021, 1784, 3749, 3821],
+    preloadIds: [585, 740, 1021, 1784, 3749, 3750, 3821],
   },
   [OLM_CLAW_SPECIAL_EVENT]: {
     resolve: (event) => {
@@ -106,5 +130,18 @@ export const olmAudioRules: Record<string, SoundRule> = {
       return silent;
     },
     preloadIds: [3405],
+  },
+  [OLM_FLAME_WALL_EXPIRED_EVENT]: {
+    resolve: (event) => {
+      if (event.type !== OLM_FLAME_WALL_EXPIRED_EVENT) return silent;
+      const position = coordinateFrom(event.position);
+      return play([
+        {
+          id: 3750,
+          ...(position ? { position, range: 15, channel: 'area' as const } : { channel: 'sfx' as const }),
+        },
+      ]);
+    },
+    preloadIds: [3750],
   },
 };

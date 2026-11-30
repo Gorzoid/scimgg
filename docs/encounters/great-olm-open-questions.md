@@ -187,3 +187,8 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
     remaining specials in that phase shifting by `+8` ticks (`SPECIAL -> NULL`) when Left Claw plays
     `crippleFromOpen` (`7363`) or `crippleFromClench` (`7364`) on `SPECIAL` / near a special; exact
     condition requires further packet verification.
+
+11. **Flame Wall Douse Water-Spell Requirement**: Clicking `Douse` on a Fire Wall NPC (`7558`) routes
+    cleanly through `npcInteraction` (walking cardinally adjacent and extinguishing the tile with
+    `douseSplash` `85`), but checking for water runes / Humidify / manual water-spell casts remains
+    unimplemented (currently simulator policy allows dousing without inventory water runes).

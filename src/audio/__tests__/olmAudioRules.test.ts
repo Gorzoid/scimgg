@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EncounterVisualEvent } from '../../core/events/encounterVisual';
-import { OLM_CLAW_SPECIAL, OLM_CLAW_SPECIAL_EVENT, OLM_PHASE_ANIM_EVENT } from '../../encounters/greatOlm/constants';
+import {
+  OLM_CLAW_SPECIAL,
+  OLM_CLAW_SPECIAL_EVENT,
+  OLM_FLAME_WALL_EXPIRED_EVENT,
+  OLM_PHASE_ANIM_EVENT,
+} from '../../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../../npcs/olm/constants';
 import { AudioEngine } from '../AudioEngine';
 import { EventAudioPlayer } from '../EventAudioPlayer';
@@ -99,9 +104,61 @@ describe('olmAudioRules', () => {
     };
     player.onEvents([acidEvent], [35, 44]);
     expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[1784, 'area', 200]]);
+
+    // Flame Wall emits two lead fireWallTravel1 projectiles -> single deduplicated 3750 launch sound
+    playSpy.mockClear();
+    const flameEvent: EncounterVisualEvent = {
+      type: 'encounter_visual',
+      eventId: 5,
+      tick: 18,
+      animations: [],
+      graphics: [],
+      projectiles: [43, 45].map((y) => ({
+        spotAnimId: OLM_SPOTANIMS.fireWallTravel1,
+        sourcePosition: [40.5, 44.5],
+        target: { kind: 'tile', position: [28, y] },
+        startDelayCycles: 32,
+        endDelayCycles: 60,
+        slope: 5,
+        startOffset: 0,
+        startHeight: 340,
+        endHeight: 0,
+      })),
+    };
+    player.onEvents([flameEvent], [35, 44]);
+    expect(playSpy.mock.calls.map(([id]) => id)).toEqual([3750]);
+
+    // Deep Burn launch -> 585
+    playSpy.mockClear();
+    player.onEvents(
+      [
+        {
+          type: 'encounter_visual',
+          eventId: 6,
+          tick: 22,
+          animations: [],
+          graphics: [],
+          projectiles: [
+            {
+              spotAnimId: OLM_SPOTANIMS.burnProjectile,
+              sourcePosition: [40.5, 44.5],
+              target: { kind: 'tile', position: [35, 44] },
+              startDelayCycles: 32,
+              endDelayCycles: 66,
+              slope: 0,
+              startOffset: 0,
+              startHeight: 340,
+              endHeight: 160,
+            },
+          ],
+        } satisfies EncounterVisualEvent,
+      ],
+      [35, 44],
+    );
+    expect(playSpy.mock.calls.map(([id]) => id)).toEqual([585]);
   });
 
-  it('plays graphic shatter sounds for Crystal Burst and Falling Crystals', () => {
+  it('plays graphic shatter and Deep Burn pulse sounds', () => {
     const { player, playSpy } = createPlayer();
     const event: EncounterVisualEvent = {
       type: 'encounter_visual',
@@ -122,16 +179,23 @@ describe('olmAudioRules', () => {
           delayCycles: 0,
           height: 0,
         },
+        {
+          spotAnimId: OLM_SPOTANIMS.burnSpot,
+          target: { kind: 'attached', actorId: 'player' },
+          delayCycles: 0,
+          height: 32,
+        },
       ],
     };
     player.onEvents([event], [34, 44]);
     expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel])).toEqual([
       [3821, 'area'],
       [1021, 'area'],
+      [740, 'sfx'],
     ]);
   });
 
-  it('plays Left Claw special and phase rise/fall sounds, the rise delayed 15 cycles and without a 1021', () => {
+  it('plays Left Claw special, phase rise/fall (rise delayed 15 cycles, no 1021), and Flame Wall expiry sounds', () => {
     const { player, playSpy } = createPlayer();
 
     player.onEvents(
@@ -145,6 +209,7 @@ describe('olmAudioRules', () => {
         },
         { eventId: 21, tick: 41, type: OLM_PHASE_ANIM_EVENT, kind: 'fall', position: [38, 42] },
         { eventId: 22, tick: 76, type: OLM_PHASE_ANIM_EVENT, kind: 'rise', position: [23, 42] },
+        { eventId: 23, tick: 90, type: OLM_FLAME_WALL_EXPIRED_EVENT, position: [23, 42] },
       ],
       [33, 44],
     );
@@ -153,6 +218,7 @@ describe('olmAudioRules', () => {
       [1551, 'area', undefined],
       [3405, 'area', undefined],
       [3405, 'area', 300],
+      [3750, 'area', undefined],
     ]);
   });
 });
