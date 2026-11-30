@@ -55,6 +55,7 @@ export interface MechanicsConfig {
   /** Great Olm: opening wall ('east' | 'west' | 'random'). */
   olmSide?: string;
   olmAttacks?: boolean;
+  olmSpecials?: boolean;
   olmMageHandDead?: boolean;
   olmShowFov?: boolean;
   /**
@@ -109,6 +110,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'yamaStartGlyphs',
   DUKE_ALWAYS_BILE_KEY,
   'olmAttacks',
+  'olmSpecials',
   'olmMageHandDead',
   'olmShowFov',
 ] as const;

@@ -2,12 +2,14 @@ import {
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_HEAD_HIDDEN_LOC_ID,
+  OLM_LARGE_CRYSTALS_LOC_ID,
   OLM_LEFT_CLAW_ACTIVE_LOC_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
   OLM_LEFT_CLAW_HIDDEN_LOC_ID,
   OLM_RIGHT_CLAW_ACTIVE_LOC_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_HIDDEN_LOC_ID,
+  OLM_SMALL_CRYSTALS_LOC_ID,
 } from '../../npcs/olm/constants';
 import type { SceneObjectLocData } from '../../render/graphics/SceneObjectRenderer';
 import type {
@@ -120,6 +122,18 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
           seqId: s.rightClaw.seqId,
           animationStartTick: s.rightClaw.seqStartTick,
         }),
+      );
+    }
+
+    for (const burst of s.crystalBursts) {
+      specs.push(
+        makeLocSpec(
+          `olm-cburst-${burst.x}-${burst.y}`,
+          burst.erupted ? OLM_LARGE_CRYSTALS_LOC_ID : OLM_SMALL_CRYSTALS_LOC_ID,
+          burst.x,
+          burst.y,
+          0,
+        ),
       );
     }
 

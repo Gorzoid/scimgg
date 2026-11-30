@@ -171,6 +171,7 @@ export function createOlmTestEngine(
       infiniteHealth: true,
       infiniteStamina: true,
       olmAttacks: true,
+      olmSpecials: false,
       olmSide: 'east',
       olmStartPhase: '1',
       ...mechanics,

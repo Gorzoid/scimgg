@@ -10,6 +10,7 @@ function runSeededOlm(seed: number, ticks = 60) {
     mechanics: {
       infiniteHealth: true,
       olmAttacks: true,
+      olmSpecials: true,
       olmSide: 'random',
     },
     combatSeed: seed,

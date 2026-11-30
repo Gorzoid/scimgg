@@ -1,5 +1,5 @@
 import { isEncounterVisualEvent } from '../core/events/encounterVisual';
-import { OLM_PHASE_ANIM_EVENT } from '../encounters/greatOlm/constants';
+import { OLM_CLAW_SPECIAL_EVENT, OLM_PHASE_ANIM_EVENT } from '../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../npcs/olm/constants';
 import { coordinateFrom, play, type SoundRule, silent, type TimedSound } from './EventAudioPlayer';
 
@@ -8,6 +8,7 @@ const OLM_AREA_SOUNDS = new Set<number>([
   OLM_SPOTANIMS.magicSphere,
   OLM_SPOTANIMS.rangeSphere,
   OLM_SPOTANIMS.meleeSphere,
+  OLM_SPOTANIMS.healSpit,
 ]);
 
 /**
@@ -46,9 +47,37 @@ export const olmAudioRules: Record<string, SoundRule> = {
         }
       }
 
+      for (const graphic of event.graphics) {
+        const position = graphic.target.kind === 'tile' ? graphic.target.position : undefined;
+        if (graphic.spotAnimId === OLM_SPOTANIMS.crystalBurstShatter) {
+          sounds.push({
+            id: 3821,
+            ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
+            ...(position ? { position, range: 13, channel: 'area' as const } : {}),
+          });
+        } else if (graphic.spotAnimId === OLM_SPOTANIMS.fallingCrystalShatter) {
+          sounds.push({
+            id: 1021,
+            ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
+            ...(position ? { position, range: 13, channel: 'area' as const } : {}),
+          });
+        }
+      }
+
       return sounds.length > 0 ? play(sounds) : silent;
     },
-    preloadIds: [1784, 3749],
+    preloadIds: [1021, 1784, 3749, 3821],
+  },
+  [OLM_CLAW_SPECIAL_EVENT]: {
+    resolve: (event) => {
+      if (event.type !== OLM_CLAW_SPECIAL_EVENT) return silent;
+      const position = coordinateFrom(event.position);
+      return play({
+        id: 1551,
+        ...(position ? { position, range: 15, channel: 'area' as const } : {}),
+      });
+    },
+    preloadIds: [1551],
   },
   [OLM_PHASE_ANIM_EVENT]: {
     resolve: (event) => {
