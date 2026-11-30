@@ -59,12 +59,13 @@ normal-world captures (25 runs), and RSProx packet captures (`sub-843`, `sub-328
   2. **Lightning** (`1356`, 1 tile/tick N↔S, 15t lifespan): 15–33 typeless + 5-tick freeze + drops & disables protection prayers for 5t.
   3. **Teleport Portals** (solo 1 portal, `1359` floor + `1363` player glow, 8t countdown): distance-scaled `5 * chebyshevDist` typeless (capped 25) + warps player + discards queued walk target if not standing on portal.
   4. **Auto-Heal** (Phase 3 only, 12t): Left Claw absorbs incoming hits as HP.
-- **Prayer Spheres & Head-Phase Specials**:
+- **Elemental & Head-Phase Specials**:
   - **Prayer Spheres**: Magic (`1341`/`1342`), Ranged (`1343`/`1344`), Melee (`1345`/`1346`), `endDelayCycles = 180` (**6 ticks** in solo); drops active overhead prayer on launch, halves prayer if matched or deals 50% current HP typeless if missed.
+  - **Acid**: Acid Drip (13t trail of LOC `30032` pools) & Acid Spray (6 distance-scaled `1354` projectiles -> 16t pools, 3–6 typeless + poison `20` per tick).
   - **Life Siphon (Head Phase)**: `1355` distance-scaled projectiles spawn 2 cyan `1363` pools for 5 ticks; standing off deals 20 typeless and heals Head 100 HP.
   - **Falling Ceiling Crystals**: Spawn during transitions and every **2 ticks** in Head Phase (`1357` `startHeight = 760`, `endDelayCycles = 120`, shatters `1358` + 1021 sound after 3t); 10–25 typeless direct / 5–12 adjacent.
 - **Verified Audio (`src/audio/olmAudioRules.ts`, RSProx + cache 2772)**:
-  - Magic auto `3749` (12c delay, range 13), Ranged/Prayer Sphere/Life Siphon launch `1784` (range 13), Left Claw special `1551`, Crystal Burst shatter `3821`, Falling Crystal shatter `1021`, Rise `3405` + `1021`, Fall `3405`.
+  - Magic auto `3749` (12c delay, range 13), Ranged/Prayer Sphere/Acid Spray/Life Siphon launch `1784` (range 13), Left Claw special `1551`, Crystal Burst shatter `3821`, Falling Crystal shatter `1021`, Rise `3405` + `1021`, Fall `3405`.
 - **Phase Progression**:
   - `P1 -> P2 -> P3 -> Head -> Victory`.
   - In `P1`/`P2`, killing both hands triggers a **35-tick** fall-to-rise transition (`44t` invariant `headFall -> firstAction` across `16/16` RSProx transitions), after which Olm re-emerges on the opposite wall (`east` ↔ `west`).

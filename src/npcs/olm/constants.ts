@@ -4,7 +4,7 @@
  * Citations:
  * - OSRS Wiki: /w/Great_Olm, /w/Great_Olm/Strategies
  * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7520/7553-7555,
- *   LOCs 29880-29888 and 30033-30034, Sequences 7334-7383, SpotAnims 1339-1346/1353/1355-1359/1363/1447.
+ *   LOCs 29880-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 1339-1346/1353-1359/1363/1447.
  */
 
 export const OLM_RIGHT_CLAW_NPC_ID = 7553;
@@ -33,6 +33,7 @@ export const OLM_RIGHT_CLAW_ACTIVE_LOC_ID = 29887;
 export const OLM_RIGHT_CLAW_EMPTY_LOC_ID = 29888;
 
 /** Floor hazard LOCs placed dynamically during the encounter. */
+export const OLM_ACID_POOL_LOC_ID = 30032;
 export const OLM_SMALL_CRYSTALS_LOC_ID = 30033;
 export const OLM_LARGE_CRYSTALS_LOC_ID = 30034;
 
@@ -118,6 +119,7 @@ export const OLM_SPOTANIMS = {
   meleeSphereHit: 1346,
   /** Shatter graphic on crystal burst impact tiles. */
   crystalBurstShatter: 1353,
+  acidSpit: 1354,
   healSpit: 1355,
   lightning: 1356,
   /** Projectile spotanim for ambient/transition ceiling crystals. */

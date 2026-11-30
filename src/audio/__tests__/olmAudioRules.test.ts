@@ -48,9 +48,9 @@ describe('olmAudioRules', () => {
       'event:encounter_visual',
     );
 
-    // Life Siphon emits 2 healSpit projectiles on one tick -> single deduplicated 1784 sound
+    // Acid Spray emits 3 acidSpit projectiles on one tick -> single deduplicated 1784 sound
     playSpy.mockClear();
-    const siphonEvent: EncounterVisualEvent = {
+    const acidEvent: EncounterVisualEvent = {
       type: 'encounter_visual',
       eventId: 2,
       tick: 14,
@@ -59,8 +59,9 @@ describe('olmAudioRules', () => {
       projectiles: [
         [30, 40],
         [31, 41],
+        [32, 42],
       ].map((pos) => ({
-        spotAnimId: OLM_SPOTANIMS.healSpit,
+        spotAnimId: OLM_SPOTANIMS.acidSpit,
         sourcePosition: [40.5, 44.5],
         target: { kind: 'tile', position: pos as [number, number] },
         startDelayCycles: 32,
@@ -71,7 +72,7 @@ describe('olmAudioRules', () => {
         endHeight: 0,
       })),
     };
-    player.onEvents([siphonEvent], [35, 44]);
+    player.onEvents([acidEvent], [35, 44]);
     expect(playSpy.mock.calls.map(([id]) => id)).toEqual([1784]);
   });
 

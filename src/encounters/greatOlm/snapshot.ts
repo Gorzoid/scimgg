@@ -1,4 +1,4 @@
-import type { OlmCycleStep, OlmHeadDirection, OlmPhase, OlmSide } from './constants';
+import type { OlmCycleStep, OlmElementState, OlmHeadDirection, OlmPhase, OlmSide } from './constants';
 
 export interface OlmHeadPartSnapshot {
   readonly state: 'active' | 'hidden' | 'fallen';
@@ -21,6 +21,12 @@ export interface OlmRightClawSnapshot {
   readonly crippleTicks: number;
   readonly seqId: number;
   readonly seqStartTick: number;
+}
+
+export interface OlmAcidPoolSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly ticksRemaining: number;
 }
 
 export interface OlmCrystalBurstSnapshot {
@@ -64,6 +70,7 @@ export interface OlmLifeSiphonSnapshot {
 export interface GreatOlmPublicState {
   readonly phase: OlmPhase;
   readonly side: OlmSide;
+  readonly element: OlmElementState;
   readonly headDirection: OlmHeadDirection;
   readonly cycleStep: OlmCycleStep;
   readonly shiftedAuto: boolean;
@@ -74,12 +81,14 @@ export interface GreatOlmPublicState {
   readonly head: OlmHeadPartSnapshot;
   readonly leftClaw: OlmLeftClawSnapshot;
   readonly rightClaw: OlmRightClawSnapshot;
+  readonly acidPools: readonly OlmAcidPoolSnapshot[];
   readonly crystalBursts: readonly OlmCrystalBurstSnapshot[];
   readonly lightningBolts: readonly OlmLightningBoltSnapshot[];
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];
   readonly lifeSiphons: readonly OlmLifeSiphonSnapshot[];
   readonly playerFrozenTicks: number;
+  readonly acidDripTicks: number;
 }
 
 export interface GreatOlmVisuals {

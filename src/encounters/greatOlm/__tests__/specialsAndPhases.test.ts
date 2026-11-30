@@ -187,6 +187,16 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     for (let i = 0; i < 6; i++) siphonEngine.advanceTick(offTile);
     expect(siphonEngine.getState().damageHistory.some((h) => h.source === 'OlmLifeSiphon')).toBe(true);
     expect(siphonEngine.getState().npcs.find((n) => n.id === OLM_HEAD_ACTOR_ID)?.hp).toBe(600);
+
+    // 5) Acid Drip spawns acid pools as player walks and damages + poisons when stepped on.
+    const acidEngine = makeEngine({}, [32, 44], 31);
+    acidEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+    acidEngine.advanceTick([33, 44]);
+    acidEngine.advanceTick([34, 44]);
+    expect(olmState(acidEngine).acidPools.length).toBeGreaterThanOrEqual(2);
+    acidEngine.advanceTick([32, 44]);
+    acidEngine.advanceTick([32, 44]);
+    expect(acidEngine.getState().damageHistory.some((h) => h.source === 'OlmAcidPool')).toBe(true);
   });
 
   it('absorbs Left Claw hits as healing through real P3 Auto-Heal specials without overhealing past maxHp', () => {
