@@ -36,6 +36,12 @@ export interface OlmCrystalBurstSnapshot {
   readonly erupted: boolean;
 }
 
+export interface OlmCrystalBombSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly ticksRemaining: number;
+}
+
 export interface OlmLightningBoltSnapshot {
   readonly id: string;
   readonly x: number;
@@ -55,6 +61,7 @@ export interface OlmFallingCrystalSnapshot {
   readonly x: number;
   readonly y: number;
   readonly ticksRemaining: number;
+  readonly targeted?: boolean;
 }
 
 export interface OlmLifeSiphonSnapshot {
@@ -92,6 +99,7 @@ export interface GreatOlmPublicState {
   readonly rightClaw: OlmRightClawSnapshot;
   readonly acidPools: readonly OlmAcidPoolSnapshot[];
   readonly crystalBursts: readonly OlmCrystalBurstSnapshot[];
+  readonly crystalBombs: readonly OlmCrystalBombSnapshot[];
   readonly lightningBolts: readonly OlmLightningBoltSnapshot[];
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];

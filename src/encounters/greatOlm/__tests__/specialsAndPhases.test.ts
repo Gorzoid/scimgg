@@ -300,7 +300,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(sphereHit?.effectiveDamage).toBe(Math.floor(startHp / 2));
   });
 
-  it('resolves Acid Drip pools, Flame Wall + Fire 7558 Douse, and Life Siphon', () => {
+  it('resolves Acid Drip pools, Flame Wall + Fire 7558 Douse, Crystal Bomb, and Life Siphon', () => {
     // Acid Drip spawns acid pools as player walks and damages + poisons when stepped on.
     const acidEngine = makeEngine({}, [32, 44], 31);
     acidEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
@@ -347,6 +347,19 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       flameEngine.advanceTick([...adjacentFire.position]);
       expect(flameEngine.getState().playerPosition).toEqual(adjacentFire.position);
     }
+
+    // Crystal Bomb lands via distance-scaled projectile (1357) with a 7-tick fuse before exploding.
+    const bombEngine = makeEngine({}, [32, 44], 33);
+    bombEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    for (let i = 0; i < 5; i++) {
+      bombEngine.advanceTick([32, 44]);
+      if (olmState(bombEngine).crystalBombs.length > 0) break;
+    }
+    const bomb = olmState(bombEngine).crystalBombs[0];
+    expect(bomb).toBeDefined();
+    expect(bomb.ticksRemaining).toBe(7);
+    for (let i = 0; i < 7; i++) bombEngine.advanceTick([bomb.x, bomb.y]);
+    expect(bombEngine.getState().damageHistory.some((h) => h.source === 'OlmCrystalBomb')).toBe(true);
 
     // Life Siphon: distance-scaled projectiles (1355) land within 5 ticks, spawning 2 pools (5t duration);
     // standing off deals 20 dmg + heals Head 100.
@@ -538,7 +551,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     defeatBothClawsAndTransition(oppositeSide, 3, startSide);
   });
 
-  it('matches live OSRS 44t fall->firstAction cadence, 8t Deep Burn pulses, 2t Head crystals, solo claw specs, and 41+5*dist auto delays', () => {
+  it('matches live OSRS 44t fall->firstAction cadence, 8t Deep Burn pulses, 2t Head crystals, 1352/1357 crystals, solo claw specs, and 41+5*dist auto delays', () => {
     // 1) Continuous auto impact delay: endDelayCycles = 41 + 5 * dist, hitsplat arrival = max(1, floor((endDelayCycles - 1) / 30)).
     for (const [playerPos, expectedEndCycles, expectedImpactDelay] of [
       [[36, 44], 51, 1], // dist = 2 -> endDelay = 51 -> 1t
@@ -615,7 +628,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(crystalSpawnTicks).toEqual([2, 4, 6, 8, 10, 12]);
     expect(shatterTicks).toEqual([5, 7, 9, 11]);
 
-    // 4) Deep Burn pulses every 8 ticks (without mutating prior stats snapshots).
+    // 4) Deep Burn pulses every 8 ticks (without mutating prior stats snapshots) and Targeted Falling Crystals emit 1352 + 246 -> 1353.
     const flameSearch = makeEngine({ olmAttacks: true, olmSpecials: true, olmElement: 'flame' }, [35, 44], 84);
     const burnPulseTicks: number[] = [];
     let verifiedImmutableBurnStats = false;
@@ -634,6 +647,28 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(verifiedImmutableBurnStats).toBe(true);
     expect(burnPulseTicks.length).toBeGreaterThanOrEqual(2);
     expect(burnPulseTicks[1] - burnPulseTicks[0]).toBe(8);
+
+    const crystalSearch = makeEngine({ olmAttacks: true, olmSpecials: true, olmElement: 'crystal' }, [35, 44], 85);
+    let saw1352And246 = false;
+    let saw1353 = false;
+    for (let t = 1; t <= 240; t++) {
+      crystalSearch.advanceTick([35, 44]);
+      for (const ev of crystalSearch.getLastTickEvents()) {
+        if (!isEncounterVisualEvent(ev)) continue;
+        if (
+          ev.projectiles?.some((p) => p.spotAnimId === OLM_SPOTANIMS.targetedCrystal && p.endDelayCycles === 60) &&
+          ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.targetedCrystalWarning)
+        ) {
+          saw1352And246 = true;
+        }
+        if (ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.crystalBurstShatter)) {
+          saw1353 = true;
+        }
+      }
+      if (saw1352And246 && saw1353) break;
+    }
+    expect(saw1352And246).toBe(true);
+    expect(saw1353).toBe(true);
 
     // 5) P1 -> P2 headFall -> firstAction is exact 44 ticks when olmAttacks is enabled.
     const cadenceEngine = makeEngine({ olmAttacks: true, olmSpecials: false }, [37, 48], 86);
