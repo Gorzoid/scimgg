@@ -484,7 +484,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     for (let t = 1; t <= 15; t++) {
       engine.advanceTick([33, 44]);
       const events = engine.getLastTickEvents();
-      const crystals = projectilesOf(events, OLM_SPOTANIMS.fallingCrystal);
+      const crystals = projectilesOf(events, OLM_SPOTANIMS.fallingCrystal).filter((p) => p.startHeight === 1000);
       for (const crystal of crystals) {
         // Recordings: sd 0, ed 120, sh 1000, eh 0, slope 10, progress 64, from a tile next to the target.
         expect(crystal).toMatchObject({
@@ -1631,6 +1631,19 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       flameEngine.advanceTick([...adjacentFire.position]);
       expect(flameEngine.getState().playerPosition).toEqual(adjacentFire.position);
     }
+
+    // Crystal Bomb lands via distance-scaled projectile (1357) with a 7-tick fuse before exploding.
+    const bombEngine = makeEngine({}, [32, 44], 33);
+    bombEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    for (let i = 0; i < 5; i++) {
+      bombEngine.advanceTick([32, 44]);
+      if (olmState(bombEngine).crystalBombs.length > 0) break;
+    }
+    const bomb = olmState(bombEngine).crystalBombs[0];
+    expect(bomb).toBeDefined();
+    expect(bomb.ticksRemaining).toBe(7);
+    for (let i = 0; i < 7; i++) bombEngine.advanceTick([bomb.x, bomb.y]);
+    expect(bombEngine.getState().damageHistory.some((h) => h.source === 'OlmCrystalBomb')).toBe(true);
   });
   it('revives a P3 claw after 34 ticks at full HP, unattackable for 6 more, then advances to Head Phase and Victory', () => {
     // 1) P3 cripple and 34-tick revive when second claw is left alive:
@@ -2090,7 +2103,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     let first: number[] = [];
     for (let t = 0; t < 4 && first.length === 0; t++) {
       engine.advanceTick([33, 44]);
-      first = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).map(() => 1);
+      first = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal)
+        .filter((p) => p.startHeight === 1000)
+        .map(() => 1);
     }
     expect(first).toEqual([1]);
   });
@@ -2121,7 +2136,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const actions: number[] = [];
     for (let i = 0; i < 24; i++) {
       const tick = stepTick(engine, [33, 44]);
-      const crystals = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).length;
+      const crystals = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).filter(
+        (p) => p.startHeight === 1000,
+      ).length;
       if (crystals > 0) waves.push([tick, crystals]);
       const head = olmState(engine).head;
       if (head.seqStartTick === tick && actionSeqs.has(head.seqId)) actions.push(tick);
@@ -2495,8 +2512,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       advanceToTick(probe, 7, [33, 44]);
       (Reflect.get(probe, 'worldState') as WorldState).getPlayer()!.vitals.hp = 99;
       probe.advanceTick([33, 44]);
-      const crystal = probe.getState().damageHistory.find((h) => h.tick === 8 && h.source === 'OlmFallingCrystal');
-      world.getPlayer()!.vitals.hp = crystal!.effectiveDamage + 1;
+      const tick8 = probe.getState().damageHistory.filter((h) => h.tick === 8);
+      const siphonIdx = tick8.findIndex((h) => h.source === 'OlmLifeSiphon');
+      const priorDamage = tick8.slice(0, siphonIdx).reduce((sum, h) => sum + h.effectiveDamage, 0);
+      world.getPlayer()!.vitals.hp = priorDamage + 1;
     } else {
       world.getPlayer()!.vitals.hp = playerHp;
     }
@@ -2694,6 +2713,30 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(burnPulseTicks[1] - burnPulseTicks[0]).toBe(8);
   });
 
+  it('drops Targeted Falling Crystals with 1352 + 246 -> 1353 in Crystal phase', () => {
+    const crystalSearch = makeEngine({ olmAttacks: true, olmSpecials: true, olmElement: 'crystal' }, [35, 44], 85);
+    let saw1352And246 = false;
+    let saw1353 = false;
+    for (let t = 1; t <= 300; t++) {
+      crystalSearch.advanceTick([35, 44]);
+      for (const ev of crystalSearch.getLastTickEvents()) {
+        if (!isEncounterVisualEvent(ev)) continue;
+        if (
+          ev.projectiles?.some((p) => p.spotAnimId === OLM_SPOTANIMS.targetedCrystal && p.endDelayCycles === 60) &&
+          ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.targetedCrystalWarning)
+        ) {
+          saw1352And246 = true;
+        }
+        if (ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.targetedCrystalShatter)) {
+          saw1353 = true;
+        }
+      }
+      if (saw1352And246 && saw1353) break;
+    }
+    expect(saw1352And246).toBe(true);
+    expect(saw1353).toBe(true);
+  });
+
   it('falls on the next 2-tick heartbeat 3–4 ticks after the last claw falls, rises 34 later, opens parts at rise + 6 and acts at rise + 10, with heartbeat-aligned crystal waves', () => {
     const mechanics = { olmAttacks: true, olmSpecials: false, olmMageHandDead: true };
     const engine = makeEngine(mechanics, [37, 40], 86);
@@ -2835,7 +2878,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       if (firstFallTick < 0 && events.some((ev) => ev.type === OLM_PHASE_ANIM_EVENT && ev.kind === 'fall')) {
         firstFallTick = tick;
       }
-      const crystals = projectilesOf(events, OLM_SPOTANIMS.fallingCrystal);
+      const crystals = projectilesOf(events, OLM_SPOTANIMS.fallingCrystal).filter((p) => p.startHeight === 1000);
       if (!firstWave && crystals.length > 0) firstWave = [tick, crystals.length];
       if (snap.phase === 2 && riseTick < 0) riseTick = tick;
       if (

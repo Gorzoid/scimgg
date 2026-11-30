@@ -64,6 +64,7 @@ export function buildGreatOlmControls(): EncounterControls {
           { value: 'random', label: 'Random' },
           { value: 'acid', label: 'Acid' },
           { value: 'flame', label: 'Flame' },
+          { value: 'crystal', label: 'Crystal' },
         ],
       },
       { key: 'olmAttacks', label: 'Olm Attacks' },

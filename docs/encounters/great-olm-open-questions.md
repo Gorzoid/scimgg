@@ -525,10 +525,10 @@ small recurring gains, separate from the pre-final head damage restoration in it
     graphic, sequence, projectile, LOC change and chat line in the 33 Olm recording views (22 full
     group views, one partial solo P1 view; counts are per view, not per raid) against full simulated
     runs left these gaps:
-    - **Elemental phase attacks (follow-up PRs)**: Acid (`1354`, Acid Drip/Spray) and Flame
-      (Flame Wall `1347`/`1348`, Deep Burn `1349`/`1351`) are implemented; Crystal Bomb (`1357`)
-      and Targeted Falling Crystals (`1352` → `1353` with launch sound `324`) remain for a
-      follow-up PR.
+    - **Elemental phase attacks**: Acid (`1354`, Acid Drip/Spray), Flame (Flame Wall `1347`/`1348`,
+      Deep Burn `1349`/`1351`), and Crystal (Crystal Bomb `1357` -> LOC `29766`, Targeted Falling
+      Crystals `1352` + `246` -> `1353`) are all implemented; Targeted Falling Crystals launch
+      sound `324` remains unmapped pending capture range/delay verification.
     - **Armour-dependent block sounds (shared, pending a decision)**: 298 of 355 isolated
       zero-damage head autos played an equipment-specific block sound, not `511`
       (`LkQFdwRQ@3433`: `2843`; `NnQw7JNV@3937`: `2767`). With no shield, an Oathplate chest gave
@@ -549,3 +549,6 @@ small recurring gains, separate from the pre-final head damage restoration in it
     cleanly through `npcInteraction` (walking cardinally adjacent and extinguishing the tile with
     `douseSplash` `85`), but checking for water runes / Humidify / manual water-spell casts remains
     unimplemented (currently simulator policy allows dousing without inventory water runes).
+
+31. **Crystal Bomb Fuse Variance**: RSProx observed bomb fuses of `6–8t` (`10–11t` total
+    launch-to-detonation); `scimgg` uses a fixed `7`-tick post-impact fuse.

@@ -4,7 +4,7 @@
  * Citations:
  * - OSRS Wiki: /w/Great_Olm, /w/Chambers_of_Xeric/Strategies#Great_Olm
  * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7520/7553-7558,
- *   LOCs 29880-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 85/1338-1351/1354-1359/1363/1447.
+ *   LOCs 29766, 29880-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 40/85/246/1337-1359/1363/1447.
  */
 
 export const OLM_RIGHT_CLAW_NPC_ID = 7553;
@@ -44,6 +44,7 @@ export const OLM_RIGHT_CLAW_ACTIVE_LOC_ID = 29887;
 export const OLM_RIGHT_CLAW_EMPTY_LOC_ID = 29888;
 
 /** Floor hazard LOCs placed dynamically during the encounter. */
+export const OLM_CRYSTAL_BOMB_LOC_ID = 29766;
 export const OLM_ACID_POOL_LOC_ID = 30032;
 export const OLM_SMALL_CRYSTALS_LOC_ID = 30033;
 /** The crystal blocking the exit north of the room, which shatters at the Great Olm's death. */
@@ -137,6 +138,7 @@ export const OLM_SEQS = {
 export const OLM_CRYSTAL_BURST_SHOVE_SEQ = 1114;
 
 export const OLM_SPOTANIMS = {
+  crystalBombExplode: 40,
   /**
    * `raids_olm_central_shattercrystal`: a Crystal Burst tile's shatter as its large crystal goes
    * (cache 2772: model 27229, seq 7502).
@@ -144,6 +146,8 @@ export const OLM_SPOTANIMS = {
   crystalBurstShatter: 1338,
   /** Water spell splash shown when dousing a Flame Wall tile (NPC 7558). */
   douseSplash: 85,
+  /** Tile warning indicator spawned on targeted falling crystal impact tiles. */
+  targetedCrystalWarning: 246,
   magicAuto: 1339,
   rangeAuto: 1340,
   magicSphere: 1341,
@@ -157,10 +161,15 @@ export const OLM_SPOTANIMS = {
   burnProjectile: 1349,
   burnSpread: 1350,
   burnSpot: 1351,
+  /** Fast 2-tick falling crystal launched at targeted player tiles. */
+  targetedCrystal: 1352,
+  /** Shatter graphic on targeted falling crystal impact tiles. */
+  targetedCrystalShatter: 1353,
   acidSpit: 1354,
   healSpit: 1355,
   lightning: 1356,
-  /** Projectile spotanim for ambient/transition ceiling crystals. */
+  /** Shared projectile spotanim for ambient/transition ceiling crystals and lobbed crystal bombs. */
+  crystalBombProjectile: 1357,
   fallingCrystal: 1357,
   fallingCrystalShatter: 1358,
   portalWhite: 1359,

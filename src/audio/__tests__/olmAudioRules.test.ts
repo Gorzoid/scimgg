@@ -206,6 +206,12 @@ describe('olmAudioRules', () => {
           height: 0,
         },
         {
+          spotAnimId: OLM_SPOTANIMS.targetedCrystalShatter,
+          target: { kind: 'tile', position: [35, 44] },
+          delayCycles: 0,
+          height: 0,
+        },
+        {
           spotAnimId: OLM_SPOTANIMS.burnSpot,
           target: { kind: 'attached', actorId: 'player' },
           delayCycles: 0,
@@ -216,6 +222,7 @@ describe('olmAudioRules', () => {
     player.onEvents([event, { eventId: 11, tick: 30, type: OLM_CRYSTAL_BURST_EVENT, position: [34, 44] }], [34, 44]);
     expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([
       [1021, 'area', undefined],
+      [3821, 'area', undefined],
       [740, 'sfx', undefined],
       [3821, 'area', 600],
     ]);

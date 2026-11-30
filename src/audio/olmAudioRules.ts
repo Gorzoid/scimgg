@@ -105,7 +105,13 @@ export const olmAudioRules: Record<string, SoundRule> = {
 
       for (const graphic of event.graphics) {
         const position = graphic.target.kind === 'tile' ? graphic.target.position : undefined;
-        if (graphic.spotAnimId === OLM_SPOTANIMS.fallingCrystalShatter) {
+        if (graphic.spotAnimId === OLM_SPOTANIMS.targetedCrystalShatter) {
+          sounds.push({
+            id: 3821,
+            ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
+            ...(position ? { position, range: 13, channel: 'area' as const } : {}),
+          });
+        } else if (graphic.spotAnimId === OLM_SPOTANIMS.fallingCrystalShatter) {
           sounds.push({
             id: 1021,
             ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
@@ -125,7 +131,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
 
       return sounds.length > 0 ? play(sounds) : silent;
     },
-    preloadIds: [585, 740, 1021, 1784, 3749, 3750, 3887],
+    preloadIds: [585, 740, 1021, 1784, 3749, 3750, 3821, 3887],
   },
   [OLM_CRYSTAL_BURST_EVENT]: {
     resolve: (event) => {
@@ -190,12 +196,10 @@ export const olmAudioRules: Record<string, SoundRule> = {
     resolve: (event) => {
       if (event.type !== OLM_FLAME_WALL_EXPIRED_EVENT) return silent;
       const position = coordinateFrom(event.position);
-      return play([
-        {
-          id: 3750,
-          ...(position ? { position, range: 15, channel: 'area' as const } : { channel: 'sfx' as const }),
-        },
-      ]);
+      return play({
+        id: 3750,
+        ...(position ? { position, range: 15, channel: 'area' as const } : {}),
+      });
     },
     preloadIds: [3750],
   },

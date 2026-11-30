@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
   OLM_ACID_POOL_LOC_ID,
+  OLM_CRYSTAL_BOMB_LOC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_LARGE_CRYSTALS_LOC_ID,
@@ -59,7 +60,7 @@ describe('OlmSceneObjectController', () => {
     expect(byId.get('olm-wall-west-right')?.data?.locId).toBe(OLM_RIGHT_CLAW_EMPTY_LOC_ID);
   });
 
-  it('emits Acid Pool (30032) and Crystal Burst (30033->30034) floor LOCs', () => {
+  it('emits Acid Pool (30032), Crystal Burst (30033->30034), and Crystal Bomb (29766) floor LOCs', () => {
     const controller = new OlmSceneObjectController();
     const engine = new SimulationEngine({
       encounter: new GreatOlmEncounter(456),
@@ -70,6 +71,7 @@ describe('OlmSceneObjectController', () => {
 
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
 
     const beforeErupt = controller.update({
       currentTick: engine.getState().currentTick,
@@ -89,5 +91,18 @@ describe('OlmSceneObjectController', () => {
       terrainHeights: null,
     });
     expect(afterBurst.some((s) => s.data?.locId === OLM_LARGE_CRYSTALS_LOC_ID)).toBe(true);
+
+    // Crystal Bomb lands via distance-scaled projectile (at tick 4 or 5) as 29766.
+    const encounterBefore = engine.getState().encounter;
+    if (encounterBefore.kind === 'great_olm' && encounterBefore.state.crystalBombs.length === 0) {
+      engine.advanceTick([32, 44]);
+    }
+    const afterBomb = controller.update({
+      currentTick: engine.getState().currentTick,
+      interpolatedTick: engine.getState().currentTick,
+      state: engine.getState(),
+      terrainHeights: null,
+    });
+    expect(afterBomb.some((s) => s.data?.locId === OLM_CRYSTAL_BOMB_LOC_ID)).toBe(true);
   });
 });
