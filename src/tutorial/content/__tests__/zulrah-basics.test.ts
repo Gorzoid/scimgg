@@ -11,6 +11,9 @@ import {
   isZulrahAttackPrayedWrong,
   isZulrahTailDodged,
   isZulrahTailHit,
+  ZULRAH_JAD_ATTACK_TICKS,
+  ZULRAH_JAD_DRILL_MECHANICS,
+  ZULRAH_JAD_PRACTICE_START_TICK,
   ZULRAH_PRAYER_DRILL_MECHANICS,
   ZULRAH_PRAYER_PRACTICE_START_TICK,
   ZULRAH_TAIL_DEMO_DODGE_TILE,
@@ -189,6 +192,7 @@ describe('zulrahBasicsTutorial — prayer drill', () => {
       encounterKind: 'zulrah',
       mechanics: ZULRAH_PRAYER_DRILL_MECHANICS,
       encounterCommandIds: ['zulrah-tanzanite-magic-then-range'],
+      fastForwardToTick: ZULRAH_PRAYER_PRACTICE_START_TICK,
     });
   });
 
@@ -206,9 +210,9 @@ describe('zulrahBasicsTutorial — prayer drill', () => {
   });
 
   it("skips green and blue's empty snakeling turns: the practice seeks to 38, five ticks before blue's first attack", () => {
-    const practice = stepAfter('Your turn') as WaitForEventStep;
-    expect(practice.setup).toEqual([{ type: 'fast-forward-ticks', toTick: ZULRAH_PRAYER_PRACTICE_START_TICK }]);
-    expect(practice.setup?.some((a) => a.type === 'reset')).toBe(false);
+    const ready = stepByTitle('Your turn') as CheckpointStep;
+    expect(ready.seed.fastForwardToTick).toBe(ZULRAH_PRAYER_PRACTICE_START_TICK);
+    expect((stepAfter('Your turn') as WaitForEventStep).setup).toBeUndefined();
     const timeline = practiceTimeline(demo, 'zulrah_attack');
     expect(timeline).toEqual({ greenDives: 25, surfaces: 28, first: 43 });
     // Blue is already up, and the player has five ticks to pray before its first attack.
@@ -283,12 +287,13 @@ describe('zulrahBasicsTutorial — tail drill', () => {
   });
 
   it('skips green: the practice seeks to 29, after red surfaces and before its first stare', () => {
-    const practice = stepAfter('Ready?') as WaitForEventStep;
-    expect(practice.setup).toEqual([{ type: 'fast-forward-ticks', toTick: ZULRAH_TAIL_PRACTICE_START_TICK }]);
+    const ready = stepByTitle('Ready?') as CheckpointStep;
+    expect(ready.seed.fastForwardToTick).toBe(ZULRAH_TAIL_PRACTICE_START_TICK);
+    expect((stepAfter('Ready?') as WaitForEventStep).setup).toBeUndefined();
     // Red rises on 28, stares on 31 and slams on 37: the first slam is the practice's.
     const timeline = practiceTimeline(demo, 'zulrah_tail_slam');
     expect(timeline).toEqual({ greenDives: 25, surfaces: 28, first: 37 });
-    // The countdown holds the sim on this tick, so it must show red, not green mid-dive.
+    // The ready card and countdown hold the sim on this tick, so it must show red, not green mid-dive.
     expect(ZULRAH_TAIL_PRACTICE_START_TICK).toBeGreaterThan(timeline.surfaces ?? Infinity);
     expect(ZULRAH_TAIL_PRACTICE_START_TICK).toBeLessThan(31);
     expect(ZULRAH_TAIL_PRACTICE_START_TICK).toBe(fastForwardTick(demo));
@@ -316,10 +321,128 @@ describe('zulrahBasicsTutorial — tail drill', () => {
   });
 });
 
+describe('zulrahBasicsTutorial — jad drill', () => {
+  const demo = stepByTitle('Watch: The jad phase') as DemoStep;
+
+  /** Rotation 1's jad attacks from a fresh run, praying each `prayAt` entry on its tick. */
+  function jadRun(prayAt: ReadonlyMap<number, PrayerType>, untilTick: number) {
+    const run = startDemoRun(demo, 21);
+    const attacks: [number, unknown, unknown][] = [];
+    const hits: [number, unknown][] = [];
+    let surfaced: number | null = null;
+    while (run.world.tick < untilTick) {
+      const prayer = prayAt.get(run.world.tick);
+      if (prayer) run.engine.queueProtectionPrayer(prayer);
+      run.engine.advanceTick([...ZULRAH_PLAYER_START] as Coordinate);
+      const snapshot = run.engine.getEncounterSnapshot();
+      if (snapshot.kind !== 'zulrah') throw new Error('Expected a Zulrah snapshot');
+      if (surfaced === null && snapshot.state.phaseInRotation === 9) surfaced = run.world.tick;
+      for (const event of run.engine.getLastTickEvents()) {
+        if (event.type === 'zulrah_attack' && surfaced !== null) {
+          attacks.push([run.world.tick, event.form, event.style]);
+        }
+        if (event.type === 'hit_applied' && event.targetId === 'player' && surfaced !== null) {
+          hits.push([run.world.tick, event.prayedCorrectly]);
+        }
+      }
+    }
+    return { surfaced, attacks, hits };
+  }
+
+  it('isolates rotation 1 and needs no forced styles', () => {
+    expect(setupOf(demo)).toContainEqual({ type: 'set-mechanics', mechanics: ZULRAH_JAD_DRILL_MECHANICS });
+    expect(ZULRAH_JAD_DRILL_MECHANICS).toMatchObject({
+      zulrahRotation: '1',
+      zulrahClouds: false,
+      zulrahSnakelings: false,
+    });
+    expect(setupOf(demo).some((a) => a.type === 'encounter-command')).toBe(false);
+  });
+
+  it('fast-forwards to 218, switches two ticks before each of the ten attacks, and stops at offset 34', () => {
+    expect(fastForwardTick(demo)).toBe(218);
+    expect(demo.stopAtTickOffset).toBe(34);
+    expect(ZULRAH_JAD_ATTACK_TICKS).toEqual([221, 224, 227, 230, 233, 236, 239, 242, 245, 248]);
+    expect((demo.cursor?.cues ?? []).map((c) => [c.target, c.time])).toEqual([
+      [
+        { kind: 'panel-tab', tab: 'prayer' },
+        { kind: 'ms', ms: 150 },
+      ],
+      ...ZULRAH_JAD_ATTACK_TICKS.map((tick, i) => [
+        { kind: 'prayer', prayer: i % 2 === 0 ? PrayerType.ProtectRange : PrayerType.ProtectMagic },
+        { kind: 'tick', tick: tick - 2 },
+      ]),
+    ]);
+  });
+
+  it('matches the engine: jad surfaces on 218 and alternates from ranged on 221, ten attacks', () => {
+    const { surfaced, attacks } = jadRun(new Map(), 250);
+    expect(surfaced).toBe(218);
+    // The demo starts as jad rises, so its countdown shows jad and not the blue before it.
+    expect(fastForwardTick(demo)).toBe(surfaced);
+    expect(attacks).toEqual(
+      [221, 224, 227, 230, 233, 236, 239, 242, 245, 248].map((tick, i) => [
+        tick,
+        'serpentine',
+        i % 2 === 0 ? 'range' : 'magic',
+      ]),
+    );
+  });
+
+  it("matches the engine: the demo's clicks block all ten of its attacks", () => {
+    const clicks = new Map<number, PrayerType>();
+    for (const cue of demo.cursor?.cues ?? []) {
+      if (cue.target.kind === 'prayer' && cue.time.kind === 'tick') clicks.set(cue.time.tick, cue.target.prayer);
+    }
+    const stopTick = fastForwardTick(demo) + (demo.stopAtTickOffset ?? 0);
+    expect(jadRun(clicks, stopTick).hits).toEqual(ZULRAH_JAD_ATTACK_TICKS.map((tick) => [tick + 3, true]));
+  });
+
+  it('practices six right prayers in a row, starting one tick after jad surfaces', () => {
+    const ready = stepAfter('Watch: The jad phase') as CheckpointStep;
+    expect(ready.seed).toEqual({
+      encounterKind: 'zulrah',
+      mechanics: ZULRAH_JAD_DRILL_MECHANICS,
+      fastForwardToTick: ZULRAH_JAD_PRACTICE_START_TICK,
+    });
+    const practice = stepAfter('Ready to switch?') as WaitForEventStep;
+    expect(practice).toMatchObject({
+      kind: 'wait-for-event',
+      eventName: 'zulrah_attack',
+      count: 6,
+      failEventName: 'zulrah_attack',
+      failResetsProgress: true,
+    });
+    expect(practice.matcher).toBe(isZulrahAttackPrayedRight);
+    expect(practice.failMatcher).toBe(isZulrahAttackPrayedWrong);
+    expect(practice.setup).toBeUndefined();
+    // After the rise (218), before the first attack (221). Ten attacks leave room to miss the opener.
+    expect(ZULRAH_JAD_PRACTICE_START_TICK).toBeGreaterThan(218);
+    expect(ZULRAH_JAD_PRACTICE_START_TICK).toBeLessThan(221);
+  });
+});
+
+describe('zulrahBasicsTutorial — explain cards', () => {
+  it.each([
+    ['Green and blue', ZULRAH_PRAYER_DRILL_MECHANICS, 36, ['zulrah-tanzanite-magic-then-range']],
+    ["Red's tail", ZULRAH_TAIL_DRILL_MECHANICS, 29, []],
+    ['The jad phase', ZULRAH_JAD_DRILL_MECHANICS, ZULRAH_JAD_PRACTICE_START_TICK, []],
+  ] as const)('%s previews its drill with the drilled form up, and highlights Zulrah', (title, mechanics, tick, commands) => {
+    const card = stepByTitle(title) as InfoStep;
+    expect(card.highlight).toEqual({ type: 'npc', actorId: 'zulrah' });
+    expect(card.setup).toEqual([
+      { type: 'reset' },
+      { type: 'set-mechanics', mechanics },
+      ...commands.map((commandId) => ({ type: 'encounter-command', commandId })),
+      { type: 'fast-forward-ticks', toTick: tick },
+    ]);
+  });
+});
+
 describe('zulrahBasicsTutorial — shape', () => {
-  it('has two practices, each after a non-auto-advancing checkpoint', () => {
+  it('has three practices, each after a non-auto-advancing checkpoint', () => {
     const practiceIndexes = steps.flatMap((s, i) => (s.kind === 'wait-for-event' ? [i] : []));
-    expect(practiceIndexes).toHaveLength(2);
+    expect(practiceIndexes).toHaveLength(3);
     for (const i of practiceIndexes) {
       const before = steps[i - 1] as CheckpointStep;
       expect(before.kind).toBe('checkpoint');

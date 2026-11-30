@@ -74,9 +74,9 @@ export const ZULRAH_TAIL_DRILL_MECHANICS: Partial<MechanicsConfig> = {
 
 /**
  * Every run opens on green's idle phase, which has nothing to drill with clouds off, and the
- * encounter cannot start mid-rotation, so each practice seeks past the dead time. Green dives on
- * tick 25 and the drilled form surfaces on 28, so each practice starts after 28: its countdown,
- * which holds the sim, shows the drilled form rather than green mid-dive. Red first stares on 31:
+ * encounter cannot start mid-rotation, so each practice's ready card seeks past the dead time. Green
+ * dives on tick 25 and the drilled form surfaces on 28, so each practice starts after 28: its ready
+ * card and countdown, which hold the sim, show the drilled form rather than green. Red first stares on 31:
  * the tail practice starts on 29, as its demo does. Blue spends its first four turns (31, 34, 37,
  * 40) on snakeling orbs, which spawn nothing with snakelings off, and first attacks on 43: the
  * prayer practice starts on 38, with five ticks to pray before it.
@@ -87,14 +87,35 @@ export const ZULRAH_TAIL_PRACTICE_START_TICK = 29;
 /** Two tiles east of the start (28, 61): out of the 3x3 the tail locks on the start tile. */
 export const ZULRAH_TAIL_DEMO_DODGE_TILE = [30, 61] as const;
 
+/**
+ * Rotation 1's ninth phase is the jad phase at the west spot: green alternating ranged and magic for
+ * 10 attacks, opening ranged (`ZULRAH_ROTATIONS[1]`). It surfaces on tick 218 and attacks every 3 ticks
+ * from 221 (ranged), so its order is fixed and needs no forced styles.
+ */
+export const ZULRAH_JAD_DRILL_MECHANICS: Partial<MechanicsConfig> = {
+  zulrahRotation: '1',
+  zulrahAttacks: true,
+  zulrahClouds: false,
+  zulrahSnakelings: false,
+  zulrahVenom: false,
+  infiniteHealth: true,
+};
+
+/** Rotation 1's jad attacks, every 3 ticks from 221: ranged, magic, ranged, … */
+export const ZULRAH_JAD_ATTACK_TICKS = [221, 224, 227, 230, 233, 236, 239, 242, 245, 248] as const;
+
+/** One tick after jad surfaces (218), as the tail practice starts one after red's; it first attacks on 221. Its ready card is seeked here. */
+export const ZULRAH_JAD_PRACTICE_START_TICK = 219;
+
 export const zulrahBasicsTutorial: Tutorial = {
   id: 'zulrah-basics',
   title: 'Basics',
-  description: "Learn Zulrah's three forms: which prayer each needs, and how to step out of red's tail.",
+  description:
+    "Learn Zulrah's three forms: which prayer each needs, how to step out of red's tail, and how to switch through the jad phase.",
   slug: 'basics',
   surface: 'encounter',
   difficulty: 'beginner',
-  estimatedDurationMin: 6,
+  estimatedDurationMin: 8,
   encounterContext: { kind: ZULRAH_KIND, autoEnter: true, equipmentPresetKey: 'max_hybrid' },
   steps: [
     {
@@ -103,8 +124,8 @@ export const zulrahBasicsTutorial: Tutorial = {
       body:
         'Zulrah is one snake that <b>dives and resurfaces</b> in a new form and spot through the fight.<br><br>' +
         '<b>Green</b> uses ranged, <b>blue</b> mixes magic and ranged, and <b>red</b> stares at you and ' +
-        'whips its tail.<br><br>' +
-        "We'll learn the forms one at a time with venom clouds and snakelings switched off.",
+        'whips its tail. Late in each rotation, green alternates ranged and magic: the <b>jad phase</b>.<br><br>' +
+        "We'll learn them one at a time with venom clouds and snakelings switched off.",
     },
     {
       kind: 'info',
@@ -120,6 +141,9 @@ export const zulrahBasicsTutorial: Tutorial = {
       mechanics: ZULRAH_PRAYER_DRILL_MECHANICS,
       // Blue's first two attacks are forced to magic then ranged so the demo shows both.
       openingCommandId: 'zulrah-tanzanite-magic-then-range',
+      practiceStartTick: ZULRAH_PRAYER_PRACTICE_START_TICK,
+      // The card shows blue up at the east spot, as the demo starts.
+      previewTick: 36,
       explain: {
         title: 'Green and blue',
         body:
@@ -163,13 +187,15 @@ export const zulrahBasicsTutorial: Tutorial = {
         failMatcher: isZulrahAttackPrayedWrong,
         failResetsProgress: true,
         successMessage: 'Five in a row. Switch as each form surfaces, before it attacks.',
-        extraSetup: [{ type: 'fast-forward-ticks', toTick: ZULRAH_PRAYER_PRACTICE_START_TICK }],
       },
     }),
 
     ...buildGuidedDrill({
       encounterKind: ZULRAH_KIND,
       mechanics: ZULRAH_TAIL_DRILL_MECHANICS,
+      practiceStartTick: ZULRAH_TAIL_PRACTICE_START_TICK,
+      // The card shows red up at the middle, as the demo starts.
+      previewTick: 29,
       explain: {
         title: "Red's tail",
         body:
@@ -205,7 +231,61 @@ export const zulrahBasicsTutorial: Tutorial = {
         failMatcher: isZulrahTailHit,
         failResetsProgress: true,
         successMessage: 'Two dodged. Keep moving each time red stares.',
-        extraSetup: [{ type: 'fast-forward-ticks', toTick: ZULRAH_TAIL_PRACTICE_START_TICK }],
+      },
+    }),
+
+    ...buildGuidedDrill({
+      encounterKind: ZULRAH_KIND,
+      mechanics: ZULRAH_JAD_DRILL_MECHANICS,
+      practiceStartTick: ZULRAH_JAD_PRACTICE_START_TICK,
+      // The card shows jad up at the west spot.
+      previewTick: ZULRAH_JAD_PRACTICE_START_TICK,
+      explain: {
+        title: 'The jad phase',
+        body:
+          'Late in each rotation, green surfaces and <b>alternates ranged and magic</b> with every attack.<br><br>' +
+          'In rotations 1 and 2 it opens with <b>ranged</b>; in rotations 3 and 4 with <b>magic</b>. ' +
+          'Switch prayer <b>before every attack</b>: Missiles, Magic, Missiles, and so on.',
+        highlight: { type: 'npc', actorId: ZULRAH_ACTOR_ID },
+      },
+      demo: {
+        title: 'Watch: The jad phase',
+        body: 'No input needed. Watch the cursor switch prayer before each of its ten attacks.',
+        // Rotation 1's jad attacks every 3 ticks from 221, opening ranged, ten in all (221-248). Each
+        // prayer is clicked two ticks before its attack, so it is up as the attack is generated.
+        cursor: {
+          cues: [
+            openPanelTab('prayer', { kind: 'ms', ms: 150 }, { label: 'Open the prayer book' }),
+            ...ZULRAH_JAD_ATTACK_TICKS.map((attackTick, i) =>
+              i % 2 === 0
+                ? clickPrayer(PrayerType.ProtectRange, attackTick - 2, { label: 'Ranged\nProtect from Missiles' })
+                : clickPrayer(PrayerType.ProtectMagic, attackTick - 2, { label: 'Magic\nProtect from Magic' }),
+            ),
+          ],
+        },
+        // 218: jad rises as the demo plays, at the west spot. 218 + 34 ends on tick 252, just past the
+        // last attack's hit on 251, so the demo covers the whole phase.
+        fastForwardToTick: 218,
+        stopAtTickOffset: 34,
+      },
+      ready: {
+        title: 'Ready to switch?',
+        body:
+          'Pray right against <b>six attacks in a row</b>. Jad opens with <b>ranged</b> here, two ticks ' +
+          'after the countdown, so start on Missiles.<br><br>' +
+          'It makes ten attacks, so missing the first still leaves room.',
+        continueLabel: 'Start',
+      },
+      practice: {
+        title: 'Six in a row',
+        body: 'Missiles, Magic, Missiles: switch before every attack. A wrong prayer resets the streak.',
+        eventName: 'zulrah_attack',
+        matcher: isZulrahAttackPrayedRight,
+        count: 6,
+        failEventName: 'zulrah_attack',
+        failMatcher: isZulrahAttackPrayedWrong,
+        failResetsProgress: true,
+        successMessage: 'Six in a row. Keep that rhythm through every jad phase.',
       },
     }),
 
@@ -215,7 +295,7 @@ export const zulrahBasicsTutorial: Tutorial = {
       body:
         'In the full fight, Zulrah also spits <b>venom clouds</b> that hurt while you stand in them and ' +
         '<b>snakelings</b> you can kill, and its attacks <b>envenom</b> you even through prayer.<br><br>' +
-        'Switch your prayer as each form surfaces and step away from every tail. Turn the hazards back ' +
+        'Switch your prayer as each form surfaces, alternate through the jad phase, and step away from every tail. Turn the hazards back ' +
         'on from Configure when you want the full fight.',
     },
   ],
