@@ -2078,11 +2078,7 @@ export function useSimulationWiring({
         engine.completeIntro();
       }
       let guard = 0;
-      while (
-        engine.getState().currentTick < toTick &&
-        engine.canAdvance() &&
-        guard < 1000
-      ) {
+      while (engine.getState().currentTick < toTick && engine.canAdvance() && guard < 1000) {
         const moveTarget = engine.getState().playerPosition;
         engine.advanceTick(moveTarget);
         // The seek stands still, but a walk clicked before it must not resume after a tick that
