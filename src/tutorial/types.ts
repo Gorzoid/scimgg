@@ -2,8 +2,19 @@ import type { Alignment, Side } from 'driver.js';
 import type { GameEvent } from '../core/events/types';
 import type { EngineAction } from '../core/SimulationEngine';
 import type { GamePanelTab } from '../hooks/keybindStore';
-import type { Coordinate, MechanicsConfig, PrayerType } from '../types/simulation';
+import type {
+  TutorialTimingCue,
+  TutorialTimingCueTarget,
+  TutorialTimingCueTone,
+  TutorialTimingStyle,
+} from '../render/overlay/timingCues';
+import type { Coordinate, MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
 import type { TutorialEncounterCommandId } from './encounterCommands';
+
+export type { TutorialTimingCue, TutorialTimingCueTarget, TutorialTimingCueTone, TutorialTimingStyle };
+
+export type TutorialTimingCueProvider = (state: SimulationState) => readonly TutorialTimingCue[];
+export type TutorialStatusHintProvider = (state: SimulationState) => string | null;
 
 export type TutorialStepCategory = 'navigation' | 'combat' | 'settings' | 'info';
 
@@ -80,6 +91,8 @@ export interface InfoStep {
    * (e.g. a boss form at the spot it surfaces) rather than whatever the previous step left.
    */
   setup?: readonly EncounterControlAction[];
+  /** Optional dynamic world timing cues drawn behind/alongside the step (capped to 3 targets). */
+  timingCueProvider?: TutorialTimingCueProvider;
 }
 
 export interface VideoStep {
@@ -185,6 +198,10 @@ export interface WaitForEventStep {
    * `reset` or `encounter-command` will not falsely tick the event counter.
    */
   setup?: readonly EncounterControlAction[];
+  /** Optional dynamic timing cues overlaid on world tiles/NPCs (capped to 3 targets at a time). */
+  timingCueProvider?: TutorialTimingCueProvider;
+  /** Optional live status readout shown in the tutorial beam (e.g. Olm's last 2 attacks). */
+  statusHintProvider?: TutorialStatusHintProvider;
 }
 
 /**
@@ -308,6 +325,10 @@ export interface DemoStep {
    * in real time alongside the tick-based scriptedActions.
    */
   cursor?: DemoCursorTrack;
+  /** Optional dynamic timing cues overlaid on world tiles/NPCs (capped to 3 targets at a time). */
+  timingCueProvider?: TutorialTimingCueProvider;
+  /** Optional live status readout shown in the tutorial beam while the demo plays or scrubs. */
+  statusHintProvider?: TutorialStatusHintProvider;
 }
 
 /**

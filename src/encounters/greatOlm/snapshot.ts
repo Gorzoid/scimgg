@@ -1,4 +1,12 @@
-import type { OlmCycleStep, OlmElementState, OlmHeadDirection, OlmPhase, OlmSide } from './constants';
+import type {
+  OlmCycleStep,
+  OlmElementState,
+  OlmHeadDirection,
+  OlmMeleeEntryScenarioId,
+  OlmObservedAction,
+  OlmPhase,
+  OlmSide,
+} from './constants';
 
 export interface OlmHeadPartSnapshot {
   readonly state: 'active' | 'hidden' | 'fallen';
@@ -90,6 +98,10 @@ export interface GreatOlmPublicState {
   readonly headDirection: OlmHeadDirection;
   readonly cycleStep: OlmCycleStep;
   readonly shiftedAuto: boolean;
+  readonly headActionTimer: number;
+  readonly lastTwoActions: readonly OlmObservedAction[];
+  readonly activeEntryScenario: OlmMeleeEntryScenarioId | null;
+  readonly entryObservationCount: number;
   readonly specialIndex: number;
   readonly transitionTicks: number;
   readonly risingTicks: number;

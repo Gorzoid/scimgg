@@ -46,6 +46,7 @@ import type { Renderer } from '../core/renderer';
 import { getReplayPresentation } from '../core/replayPresentation';
 import { RestoredPresentationClock } from '../core/restoredPresentation';
 import { setOverheadTextContent } from '../overlay/overheadTextContent';
+import { renderTimingCuesDom, type TutorialTimingCue, type TutorialTimingStyle } from '../overlay/timingCues';
 import type { PlayerOverheadNumbers } from '../overlay/UIOverlayRenderer';
 import type { RenderContext, SceneBuilderLike } from '../scene/types';
 import { HITSPLAT_SPRITE_BY_TYPE } from './hitsplatSprites';
@@ -82,6 +83,8 @@ interface RenderViewportProps {
   tileIndicatorConfig?: TileIndicatorConfig;
   showNpcHighlights?: boolean;
   npcHighlights?: NpcHighlightEntry[];
+  tutorialTimingCues?: readonly TutorialTimingCue[];
+  tutorialTimingStyle?: TutorialTimingStyle;
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
   showLineMarkers?: boolean;
@@ -144,6 +147,8 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   tileIndicatorConfig,
   showNpcHighlights = true,
   npcHighlights = [],
+  tutorialTimingCues,
+  tutorialTimingStyle = 'approach-circle',
   showTileMarkerLabels = true,
   tileMarkerWidth = DEFAULT_TILE_MARKER_WIDTH,
   showLineMarkers = true,
@@ -792,6 +797,10 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   tileIndicatorConfigRef.current = tileIndicatorConfig;
   const npcHighlightsRef = useRef(npcHighlights);
   npcHighlightsRef.current = npcHighlights;
+  const tutorialTimingCuesRef = useRef(tutorialTimingCues);
+  tutorialTimingCuesRef.current = tutorialTimingCues;
+  const tutorialTimingStyleRef = useRef(tutorialTimingStyle);
+  tutorialTimingStyleRef.current = tutorialTimingStyle;
   // Not React state: the hover highlight must reach the frame being drawn now,
   // not the one after a re-render of this whole viewport.
   const hoveredTileRef = useRef<Coordinate | null>(null);
@@ -1007,6 +1016,8 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
         tileMarkers: tileMarkersRef.current,
         lineMarkers: lineMarkersRef.current,
         npcHighlights: npcHighlightsRef.current,
+        tutorialTimingCues: tutorialTimingCuesRef.current,
+        tutorialTimingStyle: tutorialTimingStyleRef.current,
         replayPaused: paused,
         replayHistory: replayPresentation?.replayHistory,
         timeline: {
@@ -1037,6 +1048,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
       updateHealthBarsRef.current(queue.healthBars ?? []);
       updateTimerBarsRef.current(queue.timerBars ?? []);
       updateTickCountersRef.current(queue.tickCounters ?? []);
+      renderTimingCuesDom(overheadContainerRef.current, queue.timingCues ?? []);
 
       frameCountRef.current++;
       const fpsElapsed = performance.now() - lastFpsUpdateRef.current;

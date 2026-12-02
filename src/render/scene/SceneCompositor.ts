@@ -118,6 +118,12 @@ import {
   PRIMARY_NPC_ACTOR_ID,
 } from '../npc/NpcInstanceManager';
 import { isNpcStandingAt } from '../npc/npcStanding';
+import {
+  MAX_VISIBLE_TIMING_CUES,
+  selectVisibleTimingCues,
+  type TutorialTimingCue,
+  type TutorialTimingStyle,
+} from '../overlay/timingCues';
 import { UIOverlayRenderer } from '../overlay/UIOverlayRenderer';
 import { type PlayerAnimatedMeshPair, PlayerAnimationController } from '../player/PlayerAnimationController';
 import type { PlayerAnimationSet, PlayerAnimModelAdapter } from '../player/playerAnimationTypes';
@@ -2840,6 +2846,18 @@ export class SceneCompositor {
         simulationState.currentTick,
       );
     }
+    if (ctx.tutorialTimingCues && ctx.tutorialTimingCues.length > 0) {
+      this.buildTutorialTimingCues(
+        queue,
+        projection,
+        simulationState.npcs,
+        ctx.tutorialTimingCues,
+        ctx.tutorialTimingStyle ?? 'approach-circle',
+        interpolatedTick ?? currentTick,
+        is2D,
+        npcOverlayHeights,
+      );
+    }
     frameProfiler.endPhase('uiOverlays');
 
     if (interaction.targetTile) {
@@ -3889,6 +3907,53 @@ export class SceneCompositor {
           ),
         );
       }
+    }
+  }
+
+  private buildTutorialTimingCues(
+    queue: RenderQueue,
+    projection: Projection2D,
+    npcs: readonly NpcSnapshot[],
+    cues: readonly TutorialTimingCue[],
+    style: TutorialTimingStyle,
+    interpolatedTick: number,
+    is2D: boolean,
+    npcOverlayHeights: ReadonlyMap<string, NpcOverlayHeights>,
+  ): void {
+    const visible = selectVisibleTimingCues(cues, interpolatedTick, MAX_VISIBLE_TIMING_CUES);
+    if (visible.length === 0) return;
+
+    for (const cue of visible) {
+      let screen: { x: number; y: number } | null = null;
+      if (cue.target.kind === 'tile') {
+        const cx = cue.target.tile[0] + 0.5;
+        const cy = cue.target.tile[1] + 0.5;
+        const level = is2D ? 0 : -getTerrainHeightInterpolated(this.terrainHeights, cx, cy) / 128 + 0.08;
+        screen = projection.tileToScreen({ x: cx, y: cy, level });
+      } else {
+        const actorId = cue.target.actorId;
+        const npc = npcs.find((candidate) => candidate.id === actorId && candidate.alive);
+        if (!npc) continue;
+        const cx = npc.position[0] + npc.size / 2;
+        const cy = npc.position[1] + npc.size / 2;
+        const terrainHeight = is2D ? 0 : -getTerrainHeightInterpolated(this.terrainHeights, cx, cy) / 128;
+        const heights = npcOverlayHeights.get(npc.id);
+        const level = is2D ? 0 : (heights?.baseHeight ?? terrainHeight) + (heights?.hitsplatHeight ?? 1.0);
+        screen = projection.tileToScreen({ x: cx, y: cy, level });
+      }
+      if (!screen) continue;
+      if (!queue.timingCues) queue.timingCues = [];
+      queue.timingCues.push({
+        key: cue.id,
+        screenX: screen.x,
+        screenY: screen.y,
+        remainingTicks: cue.remainingTicks,
+        leadTicks: cue.leadTicks,
+        style,
+        tone: cue.tone,
+        order: cue.order,
+        ...(cue.label ? { label: cue.label } : {}),
+      });
     }
   }
 

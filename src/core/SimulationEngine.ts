@@ -4525,6 +4525,7 @@ export class SimulationEngine {
           this.spawnEncounterNpc(actor);
         },
         despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
+        teleportPlayer: (position, facing) => this.teleportPlayer(position, facing),
       },
       this.mechanicsConfig,
     );

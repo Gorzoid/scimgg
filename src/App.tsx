@@ -132,6 +132,11 @@ import { fixedFrameSizeAtScale, placeFixedFrame, type Rect } from './layout/osrs
 import { overlaySpacesForLayout } from './layout/overlayScale';
 import { fitReplayWorkspace, recordedWorkspace, resolveViewportSizeWarning } from './layout/replayWorkspaceLayout';
 import type { RenderStatus } from './render/core/renderer';
+import {
+  buildTimingCueTileHighlights,
+  type TutorialTimingCue,
+  type TutorialTimingStyle,
+} from './render/overlay/timingCues';
 import { getLobbyEffectDefaults } from './render/scene/lobbyEffectConfig';
 import { capturePanelLayout } from './replay/capturePanelLayout';
 import { projectReplayOverlays, projectReplayPresentation } from './replay/replayCapture';
@@ -1852,23 +1857,53 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     rafId = animationFrames.request(tick);
     return () => animationFrames.cancel(rafId);
   }, [advanceDemoPlayhead, demoPlaybackIsPlaying, demoPlaybackSpeed, focusPaused, modalCoversFight]);
+  const [tutorialTimingStyle, setTutorialTimingStyle] = useState<TutorialTimingStyle>('approach-circle');
+  const tutorialDisplayedState = demoReviewFrame?.state ?? simulationState;
+  const tutorialTimingCueProvider = useMemo(() => {
+    const { currentStep, phase } = tutorialDirector.directorState;
+    if (!currentStep || phase === 'idle' || phase === 'complete') return null;
+    if (currentStep.kind === 'demo' || currentStep.kind === 'wait-for-event' || currentStep.kind === 'info') {
+      return currentStep.timingCueProvider ?? null;
+    }
+    return null;
+  }, [tutorialDirector.directorState]);
+  const tutorialTimingCues = useMemo<readonly TutorialTimingCue[]>(() => {
+    if (!tutorialTimingCueProvider) return [];
+    return tutorialTimingCueProvider(tutorialDisplayedState);
+  }, [tutorialTimingCueProvider, tutorialDisplayedState]);
+  const tutorialStatusHint = useMemo<string | null>(() => {
+    const { currentStep, phase } = tutorialDirector.directorState;
+    if (!currentStep || phase === 'idle' || phase === 'complete') return null;
+    if (currentStep.kind === 'demo' || currentStep.kind === 'wait-for-event') {
+      return currentStep.statusHintProvider?.(tutorialDisplayedState) ?? null;
+    }
+    return null;
+  }, [tutorialDirector.directorState, tutorialDisplayedState]);
+
   // Synthetic tile markers driven by the active world-highlight tutorial
-  // step. Riding the existing TileMarker render pipeline (3D + 2D) lets the
-  // overlay show a clear gold target on the world surface regardless of
-  // target kind (tile / tiles / tile-region / npc / player).
+  // step (plus up to 3 active timing-cue tiles). Riding the existing TileMarker
+  // render pipeline (3D + 2D) lets the overlay show clear world targets
+  // regardless of target kind (tile / tiles / tile-region / npc / player).
   const tutorialHighlightMarkers = useMemo<TileMarker[]>(() => {
+    const timingTileMarkers =
+      tutorialTimingCues.length > 0
+        ? buildTimingCueTileHighlights(tutorialTimingCues, tutorialDisplayedState.currentTick)
+        : [];
     const step = tutorialDirector.directorState.currentStep;
-    if (!step) return [];
+    if (!step) return timingTileMarkers;
     const t =
       step.kind === 'world-highlight' ? step.target : step.kind === 'info' && step.highlight ? step.highlight : null;
-    if (!t) return [];
+    if (!t) return timingTileMarkers;
     const color = '#FFD700';
     const opacity = 0.9;
+    let staticMarkers: TileMarker[];
     switch (t.type) {
       case 'tile':
-        return [{ x: t.tile[0], y: t.tile[1], color, opacity }];
+        staticMarkers = [{ x: t.tile[0], y: t.tile[1], color, opacity }];
+        break;
       case 'tiles':
-        return t.tiles.map((tile) => ({ x: tile[0], y: tile[1], color, opacity }));
+        staticMarkers = t.tiles.map((tile) => ({ x: tile[0], y: tile[1], color, opacity }));
+        break;
       case 'tile-region': {
         const out: TileMarker[] = [];
         for (let dx = 0; dx < t.bounds.width; dx++) {
@@ -1876,26 +1911,41 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             out.push({ x: t.bounds.x + dx, y: t.bounds.y + dy, color, opacity });
           }
         }
-        return out;
+        staticMarkers = out;
+        break;
       }
       case 'npc': {
         // NPCs may span multiple tiles (Yama is 5×5 from SW corner). Mark
         // every occupied tile so the target's full footprint is visible.
         const actorId = t.actorId;
         const npc = simulationState.npcs.find((n) => n.id === actorId && n.alive);
-        if (!npc) return [];
+        if (!npc) {
+          staticMarkers = [];
+          break;
+        }
         const out: TileMarker[] = [];
         for (let dx = 0; dx < npc.size; dx++) {
           for (let dy = 0; dy < npc.size; dy++) {
             out.push({ x: npc.position[0] + dx, y: npc.position[1] + dy, color, opacity });
           }
         }
-        return out;
+        staticMarkers = out;
+        break;
       }
       case 'player':
-        return [{ x: simulationState.playerPosition[0], y: simulationState.playerPosition[1], color, opacity }];
+        staticMarkers = [
+          { x: simulationState.playerPosition[0], y: simulationState.playerPosition[1], color, opacity },
+        ];
+        break;
     }
-  }, [tutorialDirector.directorState.currentStep, simulationState.npcs, simulationState.playerPosition]);
+    return timingTileMarkers.length === 0 ? staticMarkers : [...staticMarkers, ...timingTileMarkers];
+  }, [
+    tutorialDirector.directorState.currentStep,
+    simulationState.npcs,
+    simulationState.playerPosition,
+    tutorialTimingCues,
+    tutorialDisplayedState.currentTick,
+  ]);
   const tileMarkersWithHighlight = useMemo(
     () =>
       tutorialHighlightMarkers.length === 0 ? effectiveMarkers : [...effectiveMarkers, ...tutorialHighlightMarkers],
@@ -3205,6 +3255,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             tileMarkerLastColor: lastColor,
                             tileMarkerLastOpacity: lastOpacity,
                             tileMarkers: displayTileMarkers,
+                            tutorialTimingCues: displayOverlays ? undefined : tutorialTimingCues,
+                            tutorialTimingStyle,
                             tileMarkerWidth: shownOverlays.tileMarkerWidth ?? DEFAULT_TILE_MARKER_WIDTH,
                             updateMarkerColor: markerEdits.updateMarkerColor,
                             updateMarkerLabel: markerEdits.updateMarkerLabel,
@@ -3795,6 +3847,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               : null
           }
           demoPlayheadStore={tutorialDirector.demoPlayheadStore}
+          hasTimingCues={tutorialTimingCueProvider !== null}
+          timingStyle={tutorialTimingStyle}
+          onTimingStyleChange={setTutorialTimingStyle}
+          liveStatusHint={tutorialStatusHint}
         />
       </div>
     </HotkeyCustomizationProvider>

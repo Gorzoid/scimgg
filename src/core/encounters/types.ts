@@ -384,7 +384,9 @@ export interface EncounterRunStartContext {
 export type EncounterCommandContext = Pick<
   EncounterContext,
   'playerPos' | 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'
->;
+> & {
+  readonly teleportPlayer?: EncounterContext['teleportPlayer'];
+};
 
 export type EncounterCompletionOwnership = 'encounter-owned' | 'external-owned';
 

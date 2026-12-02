@@ -19,6 +19,7 @@ import type { InfoboxPinTarget, UIPosition } from '../hooks/usePersistedSettings
 import { useSeedBossHighlights } from '../hooks/useSeedBossHighlights';
 import type { UseSimulationWiringReturn } from '../hooks/useSimulationWiring';
 import type { FightStartCountdownPhase } from '../render/graphics/sceneObjectTypes';
+import type { TutorialTimingCue, TutorialTimingStyle } from '../render/overlay/timingCues';
 import { getEncounterRenderConfig } from '../render/scene/encounterRenderConfig';
 import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
 import { sceneNpcHighlights } from '../types/npcHighlight';
@@ -122,6 +123,8 @@ interface GridProvidersSimulationProps {
   tileMarkerLastColor: string;
   tileMarkerLastOpacity: number;
   tileMarkers: TileMarker[];
+  tutorialTimingCues?: readonly TutorialTimingCue[];
+  tutorialTimingStyle?: TutorialTimingStyle;
   tileMarkerWidth: number;
   lineMarkers: LineMarker[];
   showLineMarkers: boolean;
@@ -309,6 +312,8 @@ export function GridProviders({
     tileMarkerLastColor,
     tileMarkerLastOpacity,
     tileMarkers,
+    tutorialTimingCues,
+    tutorialTimingStyle,
     updateMarkerColor,
     updateMarkerLabel,
   } = simulation;
@@ -592,6 +597,8 @@ export function GridProviders({
       tileMarkerLastColor,
       tileMarkerLastOpacity,
       tileMarkers,
+      tutorialTimingCues,
+      tutorialTimingStyle,
       underlayLoader: underlayLoader ?? undefined,
       voidFlareNpcTypeId: encounterRenderConfig?.preloadNpcTypes?.[0]?.npcTypeId,
     }),
@@ -699,6 +706,8 @@ export function GridProviders({
       tileMarkerLastColor,
       tileMarkerLastOpacity,
       tileMarkers,
+      tutorialTimingCues,
+      tutorialTimingStyle,
       tileMarkerWidth,
       lineMarkers,
       showLineMarkers,

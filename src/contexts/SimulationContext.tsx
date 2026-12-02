@@ -121,6 +121,8 @@ export type SimulationGridContextValue = Pick<
   | 'tileMarkerLastColor'
   | 'tileMarkerLastOpacity'
   | 'tileMarkers'
+  | 'tutorialTimingCues'
+  | 'tutorialTimingStyle'
   | 'lineMarkers'
   | 'underlayLoader'
   | 'voidFlareNpcTypeId'

@@ -285,6 +285,19 @@ export interface TickCounterOverlay {
  * A cutscene's fade to black outranks every layer, so it covers the scene's
  * prayers, bars and splats along with the scene.
  */
+export interface TimingCueOverlay {
+  readonly key: string;
+  readonly screenX: number;
+  readonly screenY: number;
+  /** Continuous ticks remaining until click (`dueTick - interpolatedTick`); 0 = click tick. */
+  readonly remainingTicks: number;
+  readonly leadTicks: number;
+  readonly style: 'tick-counter' | 'approach-circle';
+  readonly tone: 'move' | 'attack' | 'special';
+  readonly order: 1 | 2 | 3;
+  readonly label?: string;
+}
+
 export const OVERLAY_LAYER_Z_INDEX = {
   healthBars: 1,
   timerBars: 2,
@@ -292,7 +305,8 @@ export const OVERLAY_LAYER_Z_INDEX = {
   overheadIcons: 8,
   tickCounters: 9,
   overheadTexts: 10,
-  cutsceneFade: 11,
+  timingCues: 11,
+  cutsceneFade: 12,
 } as const;
 
 export interface TileMarkerLabelOverlay {
@@ -314,6 +328,7 @@ export interface RenderQueue {
   timerBars?: TimerBarOverlay[];
   tickCounters?: TickCounterOverlay[];
   tileMarkerLabels?: TileMarkerLabelOverlay[];
+  timingCues?: TimingCueOverlay[];
   tick?: number;
   brightness?: number;
   contrast?: number;
@@ -342,6 +357,7 @@ export function resetQueue(queue: RenderQueue, clear?: ColorRGBA): RenderQueue {
   queue.timerBars = undefined;
   queue.tickCounters = undefined;
   queue.tileMarkerLabels = undefined;
+  queue.timingCues = undefined;
   queue.tick = undefined;
   queue.brightness = undefined;
   queue.contrast = undefined;

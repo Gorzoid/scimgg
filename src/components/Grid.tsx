@@ -76,6 +76,7 @@ import type { AnimationSystem } from '../render/core/animation';
 import type { RenderStatus } from '../render/core/renderer';
 import { resolveEffectiveLocs } from '../render/environment/locRenderFilter';
 import { isNpcStandingAt } from '../render/npc/npcStanding';
+import type { TutorialTimingCue, TutorialTimingStyle } from '../render/overlay/timingCues';
 import type { OverheadNumberPlacement, PlayerOverheadNumbers } from '../render/overlay/UIOverlayRenderer';
 import {
   createProjection3D,
@@ -662,6 +663,8 @@ export interface GridProps {
   quickPrayersActive?: boolean;
   tileMarkers?: TileMarker[];
   showTileMarkers?: boolean;
+  tutorialTimingCues?: readonly TutorialTimingCue[];
+  tutorialTimingStyle?: TutorialTimingStyle;
   npcHighlights?: NpcHighlightEntry[];
   showNpcHighlights?: boolean;
   /** The highlights the scene draws (`sceneNpcHighlights`): the player's while their plugin is on, plus the encounter's declared ones. Absent, the scene draws the player's while `showNpcHighlights`. The menu and panel read only `npcHighlights`. */
@@ -1335,6 +1338,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     quickPrayersActive,
     tileMarkers = [],
     showTileMarkers = true,
+    tutorialTimingCues,
+    tutorialTimingStyle = 'approach-circle',
     npcHighlights = [],
     showNpcHighlights = true,
     sceneNpcHighlights,
@@ -2847,6 +2852,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
+                        tutorialTimingCues={tutorialTimingCues}
+                        tutorialTimingStyle={tutorialTimingStyle}
                         showTileMarkerLabels={showTileMarkerLabels}
                         tileMarkerWidth={tileMarkerWidth}
                         showLineMarkers={showLineMarkers}
@@ -2936,6 +2943,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
+                        tutorialTimingCues={tutorialTimingCues}
+                        tutorialTimingStyle={tutorialTimingStyle}
                         showTileMarkerLabels={showTileMarkerLabels}
                         tileMarkerWidth={tileMarkerWidth}
                         showLineMarkers={showLineMarkers}

@@ -78,6 +78,24 @@ export const TRAINING_COURSES: readonly TrainingCourse[] = Object.freeze([
       },
     ],
   },
+
+  {
+    id: 'great-olm',
+    slug: 'great-olm',
+    title: 'Great Olm',
+    description:
+      'Solo Chambers of Xeric head-turning methods: 3:0 Mage hand, 4:1 Melee hand, Flame Skip, and entering cycle from Olm’s last 2 attacks.',
+    surface: 'encounter',
+    eyebrow: 'Raid · Solo',
+    encounterKind: 'great_olm',
+    tracks: [
+      {
+        id: 'solo-methods',
+        label: 'Solo Methods',
+        tutorialIds: ['olm-mage-3-0', 'olm-melee-4-1'],
+      },
+    ],
+  },
 ]);
 
 export function getCourseById(id: string): TrainingCourse | undefined {

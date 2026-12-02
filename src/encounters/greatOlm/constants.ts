@@ -12,6 +12,22 @@ export const GREAT_OLM_KIND = 'great_olm';
 export const OLM_CLAW_SPECIAL_EVENT = 'olm_claw_special';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
 export const OLM_FLAME_WALL_EXPIRED_EVENT = 'olm_flame_wall_expired';
+export const OLM_HEAD_ACTION_EVENT = 'olm_head_action';
+
+export type OlmHeadActionOutcome = 'turn' | 'auto' | 'null' | 'special' | 'auto_and_special' | 'flame_skip';
+export type OlmObservedAction = Exclude<OlmHeadActionOutcome, 'turn'>;
+export type OlmMeleeEntryScenarioId = 'auto-null' | 'auto-auto' | 'auto-special' | 'special-auto';
+export type OlmMeleeEntryScenario = 'synced' | OlmMeleeEntryScenarioId | 'random';
+
+/** Canonical solo East tiles matching `great_olm_standard_east` plus the Flame Skip tile `[36, 36]`. */
+export const OLM_EAST_SOLO_TILES = {
+  mageFar: [37, 50] as Coordinate,
+  mageMidTurn: [37, 45] as Coordinate,
+  mageBack: [37, 43] as Coordinate,
+  thumb: [37, 41] as Coordinate,
+  pinky: [37, 38] as Coordinate,
+  flameSkip: [36, 36] as Coordinate,
+} as const;
 
 /** Region 12889 = map square (50, 89). */
 export const OLM_MAP_X = 50;

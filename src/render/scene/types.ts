@@ -26,6 +26,7 @@ import type { ImmutableMeshSource } from '../core/meshSource';
 import type { Vec3 } from '../core/types';
 import type { FightStartCountdownPhase } from '../graphics/sceneObjectTypes';
 import type { NpcTypeLoadConfig } from '../npc/NpcInstanceManager';
+import type { TutorialTimingCue, TutorialTimingStyle } from '../overlay/timingCues';
 import type { PlayerOverheadNumbers } from '../overlay/UIOverlayRenderer';
 import type { ScriptedCameraPose } from '../projections/Projection3D';
 
@@ -96,6 +97,10 @@ export interface RenderContext {
   tileMarkers?: TileMarker[];
   lineMarkers?: LineMarker[];
   npcHighlights?: NpcHighlightEntry[];
+  /** Live tutorial timing cues (capped to 3 targets) projected per frame. */
+  tutorialTimingCues?: readonly TutorialTimingCue[];
+  /** Display style for tutorial timing cues: numeric tick countdown or Osu-style shrinking circle. */
+  tutorialTimingStyle?: TutorialTimingStyle;
   /**
    * Encounter-agnostic replay-timeline descriptor (see ReplayTimeline). Optional:
    * surfaces that don't supply it (lobby / 2D) still get tick-based rewind /

@@ -78,7 +78,9 @@ import {
   OLM_CLAW_SPECIAL,
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CYCLE_STEP,
+  OLM_EAST_SOLO_TILES,
   OLM_FLAME_WALL_EXPIRED_EVENT,
+  OLM_HEAD_ACTION_EVENT,
   OLM_NPC_SPAWNS,
   OLM_PHASE_ANIM_EVENT,
   OLM_PLAYER_START,
@@ -86,7 +88,11 @@ import {
   type OlmCycleStep,
   type OlmElement,
   type OlmElementState,
+  type OlmHeadActionOutcome,
   type OlmHeadDirection,
+  type OlmMeleeEntryScenario,
+  type OlmMeleeEntryScenarioId,
+  type OlmObservedAction,
   type OlmPhase,
   type OlmSide,
   type OlmSidePreference,
@@ -116,6 +122,12 @@ const P3_SPECIALS: readonly OlmClawSpecial[] = [
 
 const ALL_ELEMENTS: readonly OlmElement[] = ['acid', 'flame', 'crystal'];
 const ALL_SPHERES: readonly PrayerSphereType[] = ['magic', 'range', 'melee'];
+const MELEE_ENTRY_SCENARIOS: readonly OlmMeleeEntryScenarioId[] = [
+  'auto-null',
+  'auto-auto',
+  'auto-special',
+  'special-auto',
+];
 
 /** Solo Normal standard auto max hits by phase (OSRS Wiki infobox & 101 unscaled solo Normal RuneLogs kills). */
 const OLM_AUTO_MAX_HIT_P1_P2 = 27;
@@ -399,6 +411,24 @@ export class GreatOlmEncounter implements Encounter {
   private flameWalls: FlameWallState[] = [];
   private readonly blockedFireTiles = new Set<string>();
 
+  // Cycle observation & solo-method tracking (used by events, snapshots, and tutorial drills)
+  private lastTwoActions: OlmObservedAction[] = [];
+  private activeEntryScenario: OlmMeleeEntryScenarioId | null = null;
+  private entryObservationCount = 0;
+  private mage30Stage: 0 | 1 | 2 = 0;
+  private mage30Hits = 0;
+  private mage30Clean = true;
+  private melee41SawAuto2Turn = false;
+  private melee41Hits = 0;
+  private melee41SawSpecial = false;
+  private lastReplacementWasFlameSkip = false;
+  private tutorialKeepClawsAlive = false;
+  private tutorialSuppressAutoReplacement = false;
+  private tutorialRepeatFlameWallOnAuto = false;
+  private tutorialAutoAdvanceRandomEntry = false;
+  private tutorialEmitFlameSkipMessage = false;
+  private tutorialForceMageSnap = false;
+
   constructor(encounterSeed = Math.floor(Math.random() * 0x100000000)) {
     this.encounterSeed = seedsSchema.parse({ encounterSeed }).encounterSeed;
     this.random = mulberry32(this.encounterSeed);
@@ -500,6 +530,28 @@ export class GreatOlmEncounter implements Encounter {
     this.headActionTimer = this.phase === 1 ? OLM_P1_FIRST_ACTION_TICKS : OLM_ACTION_INTERVAL_TICKS;
     this.leftSideHit = false;
     this.rightSideHit = false;
+    this.resetCycleObservationState();
+  }
+
+  private resetCycleObservationState(): void {
+    this.lastTwoActions = [];
+    this.entryObservationCount = 0;
+    this.mage30Stage = 0;
+    this.mage30Hits = 0;
+    this.mage30Clean = true;
+    this.melee41SawAuto2Turn = false;
+    this.melee41Hits = 0;
+    this.melee41SawSpecial = false;
+  }
+
+  private resetTutorialFlags(): void {
+    this.activeEntryScenario = null;
+    this.tutorialKeepClawsAlive = false;
+    this.tutorialSuppressAutoReplacement = false;
+    this.tutorialRepeatFlameWallOnAuto = false;
+    this.tutorialAutoAdvanceRandomEntry = false;
+    this.tutorialEmitFlameSkipMessage = false;
+    this.tutorialForceMageSnap = false;
   }
 
   private resetClawTimers(): void {
@@ -542,6 +594,7 @@ export class GreatOlmEncounter implements Encounter {
     this.isComplete = false;
 
     this.resetCooldowns();
+    this.resetTutorialFlags();
     this.clearAllHazardState();
     this.initPartStatesForPhase(tick, this.startWithMageHandDead);
   }
@@ -718,7 +771,7 @@ export class GreatOlmEncounter implements Encounter {
     return { kind: 'damage', damage };
   }
 
-  onPlayerAttackResolved(info: EncounterPlayerAttackInfo, _ctx: EncounterPlayerAttackResolvedContext): void {
+  onPlayerAttackResolved(info: EncounterPlayerAttackInfo, ctx: EncounterPlayerAttackResolvedContext): void {
     if (this.transitionTicks > 0 || this.isComplete || info.effectiveDamage <= 0) return;
 
     if (info.targetId === OLM_HEAD_ACTOR_ID && this.phase !== 'head') {
@@ -738,10 +791,32 @@ export class GreatOlmEncounter implements Encounter {
       // Accumulate melee damage in the current fixed 8-tick window; checked and reset on NULL / SPECIAL.
       this.leftClawWindowHits.push({ tick: info.tick, damage: info.effectiveDamage });
     }
+
+    if (
+      this.tutorialKeepClawsAlive &&
+      (info.targetId === OLM_LEFT_CLAW_ACTOR_ID || info.targetId === OLM_RIGHT_CLAW_ACTOR_ID)
+    ) {
+      const claw = ctx.world.getNpc(info.targetId);
+      if (claw?.alive && claw.vitals.hp < 250) {
+        claw.vitals = { ...claw.vitals, hp: claw.vitals.maxHp };
+      }
+    }
   }
 
   onPlayerAttackStarted(info: EncounterPlayerAttackStartedInfo, _ctx: EncounterPlayerAttackContext): void {
     if (this.transitionTicks > 0 || this.isComplete) return;
+
+    if (info.targetId === OLM_RIGHT_CLAW_ACTOR_ID && this.rightClawState === 'active' && info.attackType === 'magic') {
+      this.mage30Hits += 1;
+      if (this.tutorialForceMageSnap) this.leftSideHit = true;
+    } else if (
+      info.targetId === OLM_LEFT_CLAW_ACTOR_ID &&
+      this.leftClawState === 'active' &&
+      this.leftClawAutoHealTicks <= 0 &&
+      info.attackType === 'melee'
+    ) {
+      this.melee41Hits += 1;
+    }
 
     // Project Rebalance boosts an accurate player roll of 0 to 1 damage (CombatSystem.ts),
     // while off-style hits on a claw are divided by 3 (floor(damage / 3)).
@@ -980,8 +1055,147 @@ export class GreatOlmEncounter implements Encounter {
         this.jumpToPhase(cmd.phase, ctx);
         return { gameEvents: [] };
       }
+      case 'setup-mage-3-0-drill': {
+        this.setupMage30Drill(ctx, cmd.demoMode === true);
+        return { gameEvents: [] };
+      }
+      case 'setup-melee-4-1-drill': {
+        this.setupMelee41Drill(cmd.scenario, cmd.autoAdvanceRandom === true, ctx);
+        return { gameEvents: [] };
+      }
+      case 'setup-flame-skip-drill': {
+        this.setupFlameSkipDrill(ctx);
+        return { gameEvents: [] };
+      }
       default:
         return undefined;
+    }
+  }
+
+  private setupEastDrillArena(ctx: EncounterCommandContext, mageHandDead: boolean, element: OlmElement): void {
+    this.clearAllHazardState();
+    this.resetCooldowns();
+    this.resetTutorialFlags();
+    this.transitionTicks = 0;
+    this.risingTicks = 0;
+    this.isComplete = false;
+    this.phase = 1;
+    this.side = 'east';
+    this.element = element;
+    this.resetCycleState();
+
+    for (const npc of ctx.world.getNpcs()) {
+      ctx.despawnNpc(npc.id);
+    }
+
+    this.initPartStatesForPhase(ctx.tick, mageHandDead);
+    for (const npc of this.buildWallNpcs(true, !mageHandDead, ctx.tick)) {
+      ctx.spawnNpc(npc);
+    }
+
+    this.tutorialKeepClawsAlive = true;
+    this.reinstallArenaConfig();
+  }
+
+  private setupMage30Drill(ctx: EncounterCommandContext, demoMode: boolean): void {
+    this.setupEastDrillArena(ctx, false, 'crystal');
+    this.tutorialForceMageSnap = demoMode;
+    this.headDirection = 'MIDDLE';
+    this.setPartIdleAnim(this.headAnim, olmHeadIdleSeq('MIDDLE', false), ctx.tick);
+    this.cycleStep = OLM_CYCLE_STEP.AUTO_1;
+    this.shiftedAuto = false;
+    this.headActionTimer = ctx.tick >= 1 ? 5 : 4;
+    ctx.teleportPlayer?.([...OLM_EAST_SOLO_TILES.pinky], 1536);
+  }
+
+  private pickRandomMeleeEntryScenario(exclude: OlmMeleeEntryScenarioId | null): OlmMeleeEntryScenarioId {
+    const pool = exclude ? MELEE_ENTRY_SCENARIOS.filter((s) => s !== exclude) : MELEE_ENTRY_SCENARIOS;
+    return pool[Math.floor(this.random() * pool.length)] ?? 'auto-null';
+  }
+
+  private configureMeleeEntryState(
+    scenario: OlmMeleeEntryScenarioId,
+    tick: number,
+    headActionTimer: number,
+    teleportPlayer?: (position: Coordinate, facing: number) => void,
+  ): void {
+    this.clearAllHazardState();
+    this.resetCycleObservationState();
+    this.activeEntryScenario = scenario;
+    this.headDirection = 'RIGHT';
+    this.setPartIdleAnim(this.headAnim, olmHeadIdleSeq('RIGHT', this.isEmpowered()), tick);
+    this.specialIndex = 0; // Always Crystal Burst first so specials are clearly telegraphed & dodgeable.
+    this.leftSideHit = false;
+    this.rightSideHit = false;
+    this.headActionTimer = headActionTimer;
+
+    switch (scenario) {
+      case 'auto-null':
+        this.cycleStep = OLM_CYCLE_STEP.AUTO_1;
+        this.shiftedAuto = false;
+        break;
+      case 'auto-auto':
+        this.cycleStep = OLM_CYCLE_STEP.NULL;
+        this.shiftedAuto = true;
+        break;
+      case 'auto-special':
+        this.cycleStep = OLM_CYCLE_STEP.AUTO_2;
+        this.shiftedAuto = false;
+        break;
+      case 'special-auto':
+        this.cycleStep = OLM_CYCLE_STEP.SPECIAL;
+        this.shiftedAuto = true;
+        break;
+    }
+
+    teleportPlayer?.([...OLM_EAST_SOLO_TILES.thumb], 1536);
+  }
+
+  private setupMelee41Drill(
+    scenario: OlmMeleeEntryScenario,
+    autoAdvanceRandom: boolean,
+    ctx: EncounterCommandContext,
+  ): void {
+    this.setupEastDrillArena(ctx, true, 'crystal');
+    this.tutorialSuppressAutoReplacement = true;
+    this.tutorialAutoAdvanceRandomEntry = autoAdvanceRandom;
+    const initialTimer = ctx.tick >= 1 ? 5 : 4;
+
+    if (scenario === 'synced') {
+      this.activeEntryScenario = null;
+      this.headDirection = 'RIGHT';
+      this.setPartIdleAnim(this.headAnim, olmHeadIdleSeq('RIGHT', false), ctx.tick);
+      this.cycleStep = OLM_CYCLE_STEP.AUTO_1;
+      this.shiftedAuto = false;
+      this.headActionTimer = initialTimer;
+      ctx.teleportPlayer?.([...OLM_EAST_SOLO_TILES.pinky], 1536);
+      return;
+    }
+
+    const resolved: OlmMeleeEntryScenarioId =
+      scenario === 'random' ? this.pickRandomMeleeEntryScenario(null) : scenario;
+    this.configureMeleeEntryState(resolved, ctx.tick, initialTimer, ctx.teleportPlayer);
+  }
+
+  private setupFlameSkipDrill(ctx: EncounterCommandContext): void {
+    this.setupEastDrillArena(ctx, true, 'flame');
+    this.tutorialSuppressAutoReplacement = true;
+    this.tutorialRepeatFlameWallOnAuto = true;
+    this.tutorialEmitFlameSkipMessage = true;
+    this.headDirection = 'RIGHT';
+    this.setPartIdleAnim(this.headAnim, olmHeadIdleSeq('RIGHT', false), ctx.tick);
+    this.cycleStep = OLM_CYCLE_STEP.AUTO_1;
+    this.shiftedAuto = false;
+    this.phaseSpecialCooldown = 0;
+    this.flameWallCooldown = 0;
+    this.headActionTimer = ctx.tick >= 1 ? 5 : 4;
+    ctx.teleportPlayer?.([...OLM_EAST_SOLO_TILES.pinky], 1536);
+  }
+
+  private recordObservedAction(action: OlmObservedAction): void {
+    this.lastTwoActions = [...this.lastTwoActions.slice(-1), action];
+    if (this.activeEntryScenario !== null) {
+      this.entryObservationCount += 1;
     }
   }
 
@@ -1031,12 +1245,34 @@ export class GreatOlmEncounter implements Encounter {
     const leftHit = this.leftSideHit;
     const rightHit = this.rightSideHit;
 
+    const prevShiftedAuto = this.shiftedAuto;
     const specialList = this.isEmpowered() ? P3_SPECIALS : P1_P2_SPECIALS;
     let specToFire: OlmClawSpecial | null = null;
     if (step === OLM_CYCLE_STEP.SPECIAL) {
       specToFire = specialList[this.specialIndex % specialList.length];
       this.specialIndex = (this.specialIndex + 1) % specialList.length;
     }
+
+    const emitHeadAction = (
+      outcome: OlmHeadActionOutcome,
+      fromDirection: OlmHeadDirection,
+      toDirection: OlmHeadDirection,
+      completedMage30Cycle: boolean,
+      completedMelee41Cycle: boolean,
+    ): void => {
+      ctx.tickEvents.emit({
+        type: OLM_HEAD_ACTION_EVENT,
+        outcome,
+        fromDirection,
+        toDirection,
+        cycleStep: step,
+        shiftedAuto: prevShiftedAuto,
+        playerPos: [...ctx.playerPos],
+        completedMage30Cycle,
+        completedMelee41Cycle,
+        entryScenario: this.activeEntryScenario,
+      });
+    };
 
     // Case A: Player outside current LOS -> turn toward player (no attack / no special).
     // Turning on AUTO_1 or AUTO_2 sets shiftedAuto = true for catchup on the following NULL / SPECIAL slot.
@@ -1068,6 +1304,46 @@ export class GreatOlmEncounter implements Encounter {
       this.shiftedAuto = step === OLM_CYCLE_STEP.AUTO_1 || step === OLM_CYCLE_STEP.AUTO_2;
       this.leftSideHit = false;
       this.rightSideHit = false;
+
+      let completedMage30Cycle = false;
+      if (oldDir === 'MIDDLE' && newDir === 'RIGHT') {
+        this.mage30Stage = 1;
+        this.mage30Hits = 0;
+        this.mage30Clean = true;
+      } else if (this.mage30Stage === 1 && newDir === 'LEFT') {
+        this.mage30Stage = 2;
+      } else if (this.mage30Stage === 2 && oldDir === 'LEFT' && newDir === 'MIDDLE') {
+        completedMage30Cycle = this.mage30Clean && this.mage30Hits >= 2;
+        this.mage30Stage = 0;
+        this.mage30Hits = 0;
+        this.mage30Clean = true;
+      }
+
+      let completedMelee41Cycle = false;
+      if (oldDir === 'RIGHT' && newDir === 'MIDDLE') {
+        this.melee41SawAuto2Turn = step === OLM_CYCLE_STEP.AUTO_2;
+        this.melee41SawSpecial = false;
+      } else if (oldDir === 'MIDDLE' && newDir === 'RIGHT') {
+        if (
+          step === OLM_CYCLE_STEP.SPECIAL &&
+          this.melee41SawAuto2Turn &&
+          !this.melee41SawSpecial &&
+          this.melee41Hits >= 2
+        ) {
+          completedMelee41Cycle = true;
+        }
+        this.melee41SawAuto2Turn = false;
+        this.melee41Hits = 0;
+        this.melee41SawSpecial = false;
+      }
+
+      emitHeadAction('turn', oldDir, newDir, completedMage30Cycle, completedMelee41Cycle);
+
+      if (completedMelee41Cycle && this.tutorialAutoAdvanceRandomEntry) {
+        const nextScenario = this.pickRandomMeleeEntryScenario(this.activeEntryScenario);
+        this.configureMeleeEntryState(nextScenario, ctx.tick, 4, ctx.teleportPlayer);
+        emitGameMessage(ctx.tickEvents, "4:1 locked! Next random scenario — watch Olm's next 2 attacks.", '#4ade80');
+      }
       return;
     }
 
@@ -1089,7 +1365,20 @@ export class GreatOlmEncounter implements Encounter {
         2,
         olmHeadIdleSeq(this.headDirection, empowered),
       );
-      this.performHeadAttack(head, player, ctx, mechanics, visuals);
+      let flameSkipped = false;
+      this.lastReplacementWasFlameSkip = false;
+      if (this.tutorialRepeatFlameWallOnAuto && step === OLM_CYCLE_STEP.AUTO_1) {
+        this.phaseSpecialCooldown = 0;
+        this.flameWallCooldown = 0;
+        flameSkipped = !this.fireFlameWall(ctx, visuals);
+        if (flameSkipped && this.tutorialEmitFlameSkipMessage) {
+          emitGameMessage(ctx.tickEvents, 'Flame Wall nulled (Flame Skip)!', '#38bdf8');
+        }
+      } else {
+        this.performHeadAttack(head, player, ctx, mechanics, visuals);
+        flameSkipped = this.lastReplacementWasFlameSkip;
+      }
+      let firedSpecial = false;
       if (
         isShiftedSpecial &&
         specToFire !== null &&
@@ -1098,7 +1387,14 @@ export class GreatOlmEncounter implements Encounter {
         this.canLeftClawPerformSpecials(ctx)
       ) {
         this.executeClawSpecial(specToFire, ctx);
+        firedSpecial = true;
       }
+      this.mage30Clean = false;
+      this.mage30Stage = 0;
+      if (firedSpecial) this.melee41SawSpecial = true;
+      const outcome: OlmObservedAction = firedSpecial ? 'auto_and_special' : flameSkipped ? 'flame_skip' : 'auto';
+      this.recordObservedAction(outcome);
+      emitHeadAction(outcome, this.headDirection, this.headDirection, false, false);
       return;
     }
 
@@ -1108,6 +1404,7 @@ export class GreatOlmEncounter implements Encounter {
     this.leftSideHit = false;
     this.rightSideHit = false;
 
+    let firedSpecial = false;
     if (
       step === OLM_CYCLE_STEP.SPECIAL &&
       specToFire !== null &&
@@ -1116,6 +1413,10 @@ export class GreatOlmEncounter implements Encounter {
       this.canLeftClawPerformSpecials(ctx)
     ) {
       this.executeClawSpecial(specToFire, ctx);
+      firedSpecial = true;
+      this.mage30Clean = false;
+      this.mage30Stage = 0;
+      this.melee41SawSpecial = true;
     }
 
     const oldDir = this.headDirection;
@@ -1149,6 +1450,10 @@ export class GreatOlmEncounter implements Encounter {
         olmHeadIdleSeq(newDir, empowered),
       );
     }
+
+    const outcome: OlmObservedAction = firedSpecial ? 'special' : 'null';
+    this.recordObservedAction(outcome);
+    emitHeadAction(outcome, oldDir, newDir, false, false);
   }
 
   private canLeftClawPerformSpecials(ctx: EncounterContext): boolean {
@@ -1235,7 +1540,7 @@ export class GreatOlmEncounter implements Encounter {
     const phaseAttackIndex = this.phaseHeadAttackCount;
     this.phaseHeadAttackCount++;
 
-    if (mechanics.olmSpecials === false) {
+    if (mechanics.olmSpecials === false || this.tutorialSuppressAutoReplacement) {
       this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
       return;
     }
@@ -1257,7 +1562,9 @@ export class GreatOlmEncounter implements Encounter {
         candidates.push(() => this.fireAcidSpray(ctx, visuals));
       }
       if (hasFlame && this.flameWallCooldown === 0) {
-        candidates.push(() => this.fireFlameWall(ctx, visuals));
+        candidates.push(() => {
+          this.lastReplacementWasFlameSkip = !this.fireFlameWall(ctx, visuals);
+        });
       }
       if (hasFlame && this.deepBurnCooldown === 0) {
         candidates.push(() => this.fireDeepBurn(player, ctx, visuals));
@@ -1529,15 +1836,16 @@ export class GreatOlmEncounter implements Encounter {
    * (https://oldschool.runescape.wiki/w/Great_Olm#Flame_phase + RSProx `sub-843`/`sub-3282`;
    * long-tier 76t lockout / 80t min spacing + shared 16t elemental lockout).
    */
-  private fireFlameWall(ctx: EncounterContext, visuals: VisualBatch): void {
+  private fireFlameWall(ctx: EncounterContext, visuals: VisualBatch): boolean {
     this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
     this.flameWallCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
     if (!canSpawnOlmFlameWallAt(ctx.playerPos)) {
       // Flame Skip: insufficient N/S clearance -> attack fails with no walls, auto fallback, or catch-up.
-      return;
+      return false;
     }
     emitGameMessage(ctx.tickEvents, 'The Great Olm conjures walls of flame!', '#f97316');
     this.startFlameWall(ctx.playerPos, visuals);
+    return true;
   }
 
   private startFlameWall(playerPos: Coordinate, visuals: VisualBatch): void {
@@ -2587,6 +2895,10 @@ export class GreatOlmEncounter implements Encounter {
       headDirection: this.headDirection,
       cycleStep: this.cycleStep,
       shiftedAuto: this.shiftedAuto,
+      headActionTimer: this.headActionTimer,
+      lastTwoActions: [...this.lastTwoActions],
+      activeEntryScenario: this.activeEntryScenario,
+      entryObservationCount: this.entryObservationCount,
       specialIndex: this.specialIndex,
       transitionTicks: this.transitionTicks,
       risingTicks: this.risingTicks,

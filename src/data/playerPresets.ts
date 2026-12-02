@@ -1838,6 +1838,41 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         spellbook: 'arceuus',
       },
     },
+    melee_dhl: {
+      name: 'Melee 4:1 (DHL)',
+      equipment: {
+        head: 30777, // Radiant oathplate helm
+        cape: 21295, // Infernal cape
+        amulet: 29804, // Amulet of rancour (s)
+        weapon: 22978, // Dragon hunter lance (4-tick melee)
+        shield: 12954, // Dragon defender
+        body: 30779, // Radiant oathplate chest
+        legs: 30781, // Radiant oathplate legs
+        hands: 22981, // Ferocious gloves
+        boots: 31097, // Avernic treads (max)
+        ring: 28307, // Ultor ring
+      },
+      inventory: parseInventoryFromSetup([
+        { id: 20996 }, // Overload (+)(4)
+        { id: 31638 }, // Extended stamina potion(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 10925 }, // Sanfew serum(4)
+        { id: 27281 }, // Divine rune pouch
+      ]),
+      supplies: {
+        equippedAmmo: null,
+        quiverAmmo: null,
+        runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
+        blowpipe: null,
+        selectedSpell: null,
+        spellbook: 'arceuus',
+      },
+    },
     max_shadow_tbow: {
       // CoX Strategies, "Setups" table, "Max" column: Tumeken's shadow, Twisted bow, Torva, Masori
       // (f), Ancestral, Book of the dead, with the same lance and maul swaps as Max (Sanguinesti).

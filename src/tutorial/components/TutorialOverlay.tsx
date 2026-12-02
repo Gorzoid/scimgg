@@ -8,7 +8,15 @@ import { getCourseForTutorial, getStartableTutorials } from '../content';
 import { loadTutorialProgress } from '../persistence';
 import type { DemoPlayheadStore } from '../runtime/demoPlayheadStore';
 import type { DemoPlaybackSession, DirectorState } from '../runtime/types';
-import type { DemoCursorCue, DemoCursorCueTone, InfoStep, SpotlightStep, TutorialStep, VideoStep } from '../types';
+import type {
+  DemoCursorCue,
+  DemoCursorCueTone,
+  InfoStep,
+  SpotlightStep,
+  TutorialStep,
+  TutorialTimingStyle,
+  VideoStep,
+} from '../types';
 import { isSpotlightOnlyTutorial } from '../types';
 import './TutorialOverlay.css';
 import { DemoCursorLayer } from './DemoCursorLayer';
@@ -51,6 +59,14 @@ export interface TutorialOverlayProps {
   uiScale: number;
   /** The open sidebars' window insets (App `uiInsets`), for the demo cursor's resting place. */
   sidebarInsets?: SidebarInsets;
+  /** True when the active tutorial step provides live world timing cues. */
+  hasTimingCues?: boolean;
+  /** Currently selected world timing cue display style. */
+  timingStyle?: TutorialTimingStyle;
+  /** Switches between tick countdown and Osu-style approach circles live. */
+  onTimingStyleChange?: (style: TutorialTimingStyle) => void;
+  /** Optional live status hint rendered in the beam (e.g. Olm's last 2 attacks). */
+  liveStatusHint?: string | null;
 }
 
 const SHOULD_SHOW_PHASES: ReadonlyArray<DirectorState['phase']> = [
@@ -157,6 +173,10 @@ function OverlayShell(props: TutorialOverlayProps) {
     onJumpToStep,
     uiScale,
     sidebarInsets,
+    hasTimingCues = false,
+    timingStyle = 'approach-circle',
+    onTimingStyleChange,
+    liveStatusHint = null,
   } = props;
   const tutorial = state.tutorial!;
   const totalSteps = tutorial.steps.length;
@@ -236,6 +256,10 @@ function OverlayShell(props: TutorialOverlayProps) {
           onPause={onPause}
           onResume={onResume}
           onExit={onExit}
+          hasTimingCues={hasTimingCues}
+          timingStyle={timingStyle}
+          onTimingStyleChange={onTimingStyleChange}
+          liveStatusHint={liveStatusHint}
         />
       )}
 
@@ -463,6 +487,10 @@ interface BeamProps {
   onPause: () => void;
   onResume: () => void;
   onExit: () => void;
+  hasTimingCues: boolean;
+  timingStyle: TutorialTimingStyle;
+  onTimingStyleChange?: (style: TutorialTimingStyle) => void;
+  liveStatusHint: string | null;
 }
 
 const CUE_TONE_COLOR: Record<DemoCursorCueTone, string> = {
@@ -515,6 +543,10 @@ function TutorialBeam(props: BeamProps) {
     onPause,
     onResume,
     onExit,
+    hasTimingCues,
+    timingStyle,
+    onTimingStyleChange,
+    liveStatusHint,
   } = props;
 
   const beamRef = useRef<HTMLDivElement | null>(null);
@@ -559,11 +591,9 @@ function TutorialBeam(props: BeamProps) {
       <div className="tutorial-beam-stack">
         <div className="tutorial-beam-meta">
           <span className="tutorial-beam-tone-label">{toneLabel}</span>
-          <span className="tutorial-beam-step-of">
-            {tutorial.title}{' '}
-            <span className="tutorial-beam-num">
-              {displayStep}/{totalSteps}
-            </span>
+          <span className="tutorial-beam-step-of">{tutorial.title}</span>
+          <span className="tutorial-beam-num">
+            {displayStep}/{totalSteps}
           </span>
         </div>
         <div className="tutorial-beam-title">
@@ -642,6 +672,36 @@ function TutorialBeam(props: BeamProps) {
               <span className="tutorial-beam-rule-prayer">{row.prayer}</span>
             </div>
           ))}
+        </div>
+      )}
+      {(liveStatusHint || (hasTimingCues && onTimingStyleChange)) && (
+        <div className="tutorial-beam-timing-row">
+          {liveStatusHint && (
+            <span className="tutorial-beam-status-hint" aria-live="polite">
+              {liveStatusHint}
+            </span>
+          )}
+          {hasTimingCues && onTimingStyleChange && (
+            <fieldset className="tutorial-beam-timing-toggle" aria-label="Timing cue display">
+              <span className="tutorial-beam-timing-label">Timing</span>
+              <button
+                type="button"
+                className={`tutorial-beam-timing-btn${timingStyle === 'tick-counter' ? ' active' : ''}`}
+                aria-pressed={timingStyle === 'tick-counter'}
+                onClick={() => onTimingStyleChange('tick-counter')}
+              >
+                Ticks
+              </button>
+              <button
+                type="button"
+                className={`tutorial-beam-timing-btn${timingStyle === 'approach-circle' ? ' active' : ''}`}
+                aria-pressed={timingStyle === 'approach-circle'}
+                onClick={() => onTimingStyleChange('approach-circle')}
+              >
+                Circles
+              </button>
+            </fieldset>
+          )}
         </div>
       )}
       {demoPlayback && (

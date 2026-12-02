@@ -59,6 +59,7 @@ import type {
   TickCounterOverlay,
   TileMarkerLabelOverlay,
   TimerBarOverlay,
+  TimingCueOverlay,
 } from '../core/commands';
 import { healthBarFillWidthPx, OVERLAY_LAYER_Z_INDEX } from '../core/commands';
 import { fpsReporter } from '../core/fpsReporter';
@@ -75,6 +76,7 @@ import {
 import { getReplayPresentation } from '../core/replayPresentation';
 import { RestoredPresentationClock } from '../core/restoredPresentation';
 import { setOverheadTextContent } from '../overlay/overheadTextContent';
+import { renderTimingCuesDom, type TutorialTimingCue, type TutorialTimingStyle } from '../overlay/timingCues';
 import type { PlayerOverheadNumbers } from '../overlay/UIOverlayRenderer';
 import {
   type CameraMode,
@@ -228,6 +230,8 @@ interface RenderViewport3DProps {
   tileIndicatorConfig?: TileIndicatorConfig;
   showNpcHighlights?: boolean;
   npcHighlights?: NpcHighlightEntry[];
+  tutorialTimingCues?: readonly TutorialTimingCue[];
+  tutorialTimingStyle?: TutorialTimingStyle;
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
   showLineMarkers?: boolean;
@@ -335,6 +339,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   tileIndicatorConfig,
   showNpcHighlights = true,
   npcHighlights = [],
+  tutorialTimingCues,
+  tutorialTimingStyle = 'approach-circle',
   showTileMarkerLabels = true,
   tileMarkerWidth = DEFAULT_TILE_MARKER_WIDTH,
   showLineMarkers = true,
@@ -513,6 +519,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const tileMarkersRef = useRef(tileMarkers);
   const showNpcHighlightsRef = useRef(showNpcHighlights);
   const npcHighlightsRef = useRef(npcHighlights);
+  const tutorialTimingCuesRef = useRef(tutorialTimingCues);
+  const tutorialTimingStyleRef = useRef(tutorialTimingStyle);
   const showTileMarkerLabelsRef = useRef(showTileMarkerLabels);
   const tileMarkerWidthRef = useRef(tileMarkerWidth);
   const showLineMarkersRef = useRef(showLineMarkers);
@@ -631,6 +639,12 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   useEffect(() => {
     npcHighlightsRef.current = npcHighlights;
   }, [npcHighlights]);
+  useEffect(() => {
+    tutorialTimingCuesRef.current = tutorialTimingCues;
+  }, [tutorialTimingCues]);
+  useEffect(() => {
+    tutorialTimingStyleRef.current = tutorialTimingStyle;
+  }, [tutorialTimingStyle]);
   useEffect(() => {
     showTileMarkerLabelsRef.current = showTileMarkerLabels;
   }, [showTileMarkerLabels]);
@@ -1197,6 +1211,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
     }
   }, []);
 
+  const updateTimingCues = useCallback((cues: readonly TimingCueOverlay[]) => {
+    renderTimingCuesDom(overheadContainerRef.current, cues);
+  }, []);
+
   const updateTickCounters = useCallback((tickCounters: TickCounterOverlay[]) => {
     const root = overheadContainerRef.current;
     if (!root) return;
@@ -1701,6 +1719,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
     updateHealthBars([]);
     updateTimerBars([]);
     updateTickCounters([]);
+    updateTimingCues([]);
 
     // Freeform look needs the pointer lock, which removing the outgoing canvas would end.
     // A touch gesture or click marker in flight is left to finish: both act on the
@@ -1720,6 +1739,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
     updateHealthBars,
     updateTimerBars,
     updateTickCounters,
+    updateTimingCues,
   ]);
 
   useEffect(() => {
@@ -2058,6 +2078,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         tileMarkers: tileMarkersRef.current,
         lineMarkers: lineMarkersRef.current,
         npcHighlights: npcHighlightsRef.current,
+        tutorialTimingCues: tutorialTimingCuesRef.current,
+        tutorialTimingStyle: tutorialTimingStyleRef.current,
         replayPaused: paused,
         timeline: {
           timelineKey: replayTimelineKeyRef.current ?? 'live',
@@ -2098,6 +2120,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       updateHealthBars(queue.healthBars ?? []);
       updateTimerBars(queue.timerBars ?? []);
       updateTickCounters(queue.tickCounters ?? []);
+      updateTimingCues(queue.timingCues ?? []);
 
       frameProfiler.endFrame();
 
@@ -2255,6 +2278,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
     updateHealthBars,
     updateTimerBars,
     updateTickCounters,
+    updateTimingCues,
     tickProgressStore,
     publishRenderStatus,
   ]);

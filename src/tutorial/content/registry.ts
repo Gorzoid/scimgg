@@ -1,4 +1,6 @@
 import type { Tutorial } from '../types';
+import { olmMage30Tutorial } from './olm-mage-3-0';
+import { olmMelee41Tutorial } from './olm-melee-4-1';
 import { onboardingAdvancedTutorial } from './onboarding-advanced';
 import { onboardingMainTutorial } from './onboarding-main';
 import { pluginsTutorial } from './plugins';
@@ -22,6 +24,8 @@ export const TUTORIAL_REGISTRY: readonly Tutorial[] = Object.freeze([
   yamaVoidFlaresTutorial,
   yamaRotationTutorial,
   zulrahBasicsTutorial,
+  olmMage30Tutorial,
+  olmMelee41Tutorial,
 ]);
 
 const REGISTRY_BY_ID: ReadonlyMap<string, Tutorial> = new Map(

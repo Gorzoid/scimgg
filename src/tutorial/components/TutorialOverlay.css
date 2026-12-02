@@ -152,6 +152,7 @@
 .tutorial-beam-tone-label {
   color: var(--color-secondary);
   font-family: "RuneScape Bold 12", sans-serif;
+  flex-shrink: 0;
 }
 .tutorial-beam[data-tone="error"] .tutorial-beam-tone-label {
   color: var(--color-error);
@@ -173,6 +174,7 @@
 .tutorial-beam-num {
   color: var(--color-text-body);
   font-family: "RuneScape Bold 12", sans-serif;
+  flex-shrink: 0;
 }
 
 .tutorial-beam-title {
@@ -224,6 +226,68 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tutorial-beam-timing-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+}
+
+.tutorial-beam-status-hint {
+  font-family: "RuneScape Bold 12", sans-serif;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--color-secondary);
+  min-width: 0;
+}
+
+.tutorial-beam-timing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+.tutorial-beam-timing-label {
+  font-family: "RuneScape Small", sans-serif;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin-right: 2px;
+}
+
+.tutorial-beam-timing-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: "RuneScape Bold 12", sans-serif;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tutorial-beam-timing-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-body);
+}
+
+.tutorial-beam-timing-btn.active {
+  background: color-mix(in srgb, var(--color-primary) 22%, var(--color-surface));
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 .tutorial-beam-controls {
