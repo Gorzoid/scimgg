@@ -18,6 +18,8 @@ flight kinematics or orientation. The player adapter keeps independent launch sn
 `EncounterCuePlayer` keeps cue events, overlapping volleys, graphics, NPC clips and historical actor
 resolution.
 
+A plugin can draw a cue's flight with another spotanim without changing the flight: `EncounterCuePlayer.setProjectileSubstitutes` maps cue spotanim ids to the ids drawn, and `NpcProjectileFlights` applies the map at the renderer boundary (readiness, frame lengths, frame step and the upsert), so the cue, its clock, path and heights, its replay reconstruction and its graphics are unchanged. The scene sets the map every frame from `RenderOptions.displayEdits` (`src/types/sceneDisplayEdits.ts`); Vardorvis Additions uses it for the head's projectiles.
+
 ## Inputs and Lifetime Boundary
 
 - Endpoint `worldX`/`worldY` are resolved world tile coordinates. The caller resolves actor,

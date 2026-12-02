@@ -59,6 +59,12 @@ export interface HarnessOptions {
   replayChaptersCompact: boolean;
   replayChaptersMobile: boolean;
   /**
+   * The Vardorvis Strangle's spores to preview, by count (`?strangle=5`). Not a surface: a Strangle opens only deep in a fight, so `StranglePreview` mounts the real overlay slot over a snapshot of its own.
+   */
+  strangle: 4 | 5 | 6 | null;
+  /** With `strangle`, load the cache mirror so the preview draws the interface's models (`?strangleModels=1`), as the app does once its cache has loaded. */
+  strangleModels: boolean;
+  /**
    * The Fortis Colosseum start wave (`?encounter=sol_heredit&colosseumStartWave=4`), saved before
    * the app mounts like a player's Start wave choice, so the run opens on that wave's modifier choice.
    * `null` for anything but a whole wave 1-12 in `sol_heredit`.
@@ -122,6 +128,8 @@ export const HARNESS_DEFAULT_OPTIONS: HarnessOptions = {
   replayChapters: null,
   replayChaptersCompact: false,
   replayChaptersMobile: false,
+  strangle: null,
+  strangleModels: false,
   colosseumStartWave: null,
 };
 
@@ -154,6 +162,7 @@ export function parseHarnessOptions(search: string): HarnessOptions {
   const rawRenderStatus = params.get('renderStatus');
   const rawRenderStatusHeld = params.get('renderStatusHeld');
   const rawReplayChapters = params.get('replayChapters');
+  const rawStrangle = params.get('strangle');
   const rawStartWave = params.get('colosseumStartWave');
   const startWave = rawStartWave !== null && /^\d+$/.test(rawStartWave) ? Number(rawStartWave) : Number.NaN;
 
@@ -176,6 +185,9 @@ export function parseHarnessOptions(search: string): HarnessOptions {
     replayChapters: isReplayChapterFixture(rawReplayChapters) ? rawReplayChapters : null,
     replayChaptersCompact: boolParam(params, 'replayChaptersCompact', false),
     replayChaptersMobile: boolParam(params, 'replayChaptersMobile', false),
+    strangle:
+      rawStrangle === '4' || rawStrangle === '5' || rawStrangle === '6' ? (Number(rawStrangle) as 4 | 5 | 6) : null,
+    strangleModels: boolParam(params, 'strangleModels', false),
     colosseumStartWave: encounter === 'sol_heredit' && startWave >= 1 && startWave <= 12 ? startWave : null,
   };
 }

@@ -45,6 +45,8 @@ Consequences:
 | `replayChapters` | none | Preview the replay transport over a chaptered recording: `full` (the whole Inferno, 69 waves, Zuk cleared) or `practice` (waves 35 to 37, dying on 37). Not a surface (see below); an unknown value is ignored. |
 | `replayChaptersCompact` | `0` | That preview in the narrow form the app uses below 720px. |
 | `replayChaptersMobile` | `0` | That preview on the Mobile Tools window's Replay page. |
+| `strangle` | none | Preview the Vardorvis Strangle's spores: `4`, `5` or `6`. Not a surface (see below); an unknown value is ignored. |
+| `strangleModels` | `0` | With `strangle`, load the cache mirror in the preview so it draws interface 833's models (the vine frame and the spores) as the app does; without it the spores are stand-in discs. The first load downloads the mirror. |
 
 ### Configurer modifier fixtures
 
@@ -199,6 +201,8 @@ App knows nothing about this API: it fills a `DevHarnessSource` ref ([`devHarnes
 | `mobile-edit-bar` | live | `mobile`, then Settings' Edit layout. | As `mobile`. |
 
 `?renderStatus=` is deliberately **not** in that list. The harness mounts no renderer, so no context can be lost and no app state reaches `ViewportStatusOverlay`; `RenderStatusPreview` mounts the component itself and portals it into Grid's container, which puts it on its real layer (under the minimap and the side panel) but is not a state a player reaches. Grid's own wiring is covered by `src/__tests__/Grid.test.tsx`.
+
+`?strangle=` is not a surface either. A Strangle opens only deep in a Vardorvis fight, which the harness must not drive, so `StranglePreview` ([`StranglePreview.tsx`](../../src/harness/ui/StranglePreview.tsx)) mounts the real `EncounterInterfaceOverlaySlot` with a Vardorvis snapshot of its own (spores laid out by `layoutSpores` from a fixed seed) and portals it into Grid's container on Grid's encounter-interface layer, at the game interface scale Grid's own (empty) slot draws at, read off its zoom, with the clear area Grid gives that slot (its `data-clear-area`: the Mobile chrome the spores keep clear of), and with the container's size as the game view, so a spore is as big as a 48-pixel element of the inventory at any window size, UI scale or layout, as in the app. Use it with `encounter=vardorvis`, for example `/ui-harness.html?encounter=vardorvis&strangle=5&chrome=0`, and add `open=mobile` for the Mobile layout. A press on a spore is kept as a press, as the app keeps it, and removes the spore a preview tick later; the fade runs on client cycles, which the harness does not step, so `StrangleOverlay.test.tsx` covers it.
 
 `?replayChapters=` is not in it either, for the same kind of reason: a replay's chapters come from the recording, and an Inferno recording of real waves needs the OSRS cache and a fight far past the [browser reach limit](../../AGENTS.md). `ReplayChaptersPreview` synthesizes frames, derives the chapters from them with the encounter's own `infernoWaveChapters`, and mounts the bar inside the DOM `Grid` gives the floating transport. `replayChaptersMobile` reproduces the tool window's element chain and measurements instead of the window itself, so confirm band geometry in the real app. The bar's own behavior is covered by `src/components/__tests__/ReplayControls.test.tsx`.
 

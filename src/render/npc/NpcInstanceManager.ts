@@ -1,4 +1,5 @@
 import type { ActorId } from '../../core/actors/types';
+import { exactBearing } from '../../core/coordinates';
 import type { NpcType } from '../../rs/config/npctype/NpcType';
 import {
   modelDataToMesh,
@@ -81,7 +82,6 @@ const TRIG_EPSILON = 1e-6;
 const TILE_TO_OSRS = 128;
 const MODEL_SCALE = 1 / 128;
 export const CLIENT_TICKS_PER_GAME_TICK = OSRS_TICK_MS / CLIENT_TICK_MS;
-const ANGLE_FULL = 2048;
 
 export function usesBoundingBoxClickboxForNpcSize(npcSize: number): boolean {
   return npcSize === 1;
@@ -92,18 +92,9 @@ export function npcModelLiftFromAnimationHeightOffset(animationHeightOffset: num
   return animationHeightOffset ?? 0;
 }
 
-/**
- * Exact OSRS look-at bearing (2048-unit angle) from a source visual center to a
- * target visual center. Mirrors the simulation's south=0 convention:
- * `round(atan2(-dx, -dy) * 2048/(2π))` normalized into `[0, 2048)`. Returns 0
- * when the centers coincide.
- */
+/** Exact OSRS look-at bearing from a source visual center to a target visual center (`exactBearing`); 0 when they coincide. */
 function computeFacingBearing(sourceX: number, sourceY: number, targetX: number, targetY: number): number {
-  const dx = targetX - sourceX;
-  const dy = targetY - sourceY;
-  if (dx === 0 && dy === 0) return 0;
-  const radians = Math.atan2(-dx, -dy);
-  return ((Math.round(radians * (ANGLE_FULL / (2 * Math.PI))) % ANGLE_FULL) + ANGLE_FULL) % ANGLE_FULL;
+  return exactBearing(targetX - sourceX, targetY - sourceY);
 }
 
 interface NpcRenderPlacement {
@@ -125,6 +116,10 @@ export interface NpcTypeLoadConfig {
   deathSeqId?: number;
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.spawnSeqId}. */
   spawnSeqId?: number;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.holdFinishedClips}. */
+  holdFinishedClips?: boolean;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.loopingAttackClips}. */
+  loopingAttackClips?: readonly string[];
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.deathClips}. */
   deathClips?: Record<string, NpcDeathClipRenderConfig>;
   bossDeathAnimationEnabled?: boolean;
@@ -481,6 +476,11 @@ export class NpcInstanceManager {
       const npcType = npcModelLoader.loadNpcType(npcTypeId);
       animationSet = npcType ? this.loadAnimationSet(effectiveAnimSystem, npcType, config) : null;
       if (animationSet) {
+        if (config?.holdFinishedClips) animationSet.holdFinishedClips = true;
+        for (const clipId of config?.loopingAttackClips ?? []) {
+          const clip = animationSet.attackClips?.[clipId];
+          if (clip) clip.loops = true;
+        }
         originalVerticesX = new Int32Array(model.verticesX);
         originalVerticesY = new Int32Array(model.verticesY);
         originalVerticesZ = new Int32Array(model.verticesZ);
@@ -661,13 +661,16 @@ export class NpcInstanceManager {
       const held = this.resolveHeldPosition(instance, npc, cycle, currentTick);
       instance.heldPosition = held?.position;
       const crawlProgress = npcCrawlProgress(npc, interpFraction, currentTick);
+      // A leap is a forced move: it slides over the tick under the idle base, never the walk.
       this.movementByActorId.set(
         npc.id,
-        held
-          ? held.moving
-          : crawlProgress !== null
-            ? crawlProgress < 1
-            : npc.previousPosition[0] !== npc.position[0] || npc.previousPosition[1] !== npc.position[1],
+        npc.leapMovement
+          ? false
+          : held
+            ? held.moving
+            : crawlProgress !== null
+              ? crawlProgress < 1
+              : npc.previousPosition[0] !== npc.position[0] || npc.previousPosition[1] !== npc.position[1],
       );
 
       const modelMatrix = instance.currentModelMatrix;
@@ -1264,7 +1267,9 @@ export class NpcInstanceManager {
     // With no idle to settle into, the clip holds its last frame for the rest of the instance's
     // life, as a death clip does, rather than snapping back to the unanimated model (Inferno's
     // pillar collapse: its rubble pose must not stand back up before the NPC is removed).
-    if (!animationSet.idle) return { clip, duration: Number.POSITIVE_INFINITY, ...phase };
+    // `holdFinishedClips` holds it the same way over an idle.
+    if (!animationSet.idle || animationSet.holdFinishedClips)
+      return { clip, duration: Number.POSITIVE_INFINITY, ...phase };
     const { duration } = npcPrimarySpec(clip);
     return phase.elapsedTicks < duration ? { clip, duration, ...phase } : null;
   }

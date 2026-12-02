@@ -7,6 +7,8 @@ import { ProjectileFlight, type ProjectileFlightFrame, type ProjectileFlightRend
 import type { ActorVisualPositionResolver } from './projectileAim';
 import { ReplayProjectileWork } from './replayProjectileWork';
 
+const NO_SUBSTITUTES: ReadonlyMap<number, number> = new Map();
+
 export type EncounterEffectFilter = (spotAnimId: number, tick: number) => boolean;
 
 export type NpcProjectileFrame = {
@@ -47,8 +49,33 @@ function actorCentre(target: { readonly size: number }, position: Readonly<Coord
  */
 export class NpcProjectileFlights {
   private readonly flights = new Map<string, Flight>();
+  private substitutes: ReadonlyMap<number, number> = NO_SUBSTITUTES;
+  /** `renderer`, drawing each substituted spotanim as its replacement. */
+  private readonly drawn: ProjectileFlightRenderer;
 
-  constructor(private readonly renderer: ProjectileFlightRenderer) {}
+  constructor(private readonly renderer: ProjectileFlightRenderer) {
+    const drawnId = (spotAnimId: number) => this.substitutes.get(spotAnimId) ?? spotAnimId;
+    this.drawn = {
+      isLoaded: (spotAnimId) => renderer.isLoaded(drawnId(spotAnimId)),
+      getFrameLengths: (spotAnimId) => renderer.getFrameLengths(drawnId(spotAnimId)),
+      getFrameStep: (spotAnimId) => renderer.getFrameStep(drawnId(spotAnimId)),
+      upsert: (request) => {
+        const spotAnimId = drawnId(request.spotAnimId);
+        return renderer.upsert(spotAnimId === request.spotAnimId ? request : { ...request, spotAnimId });
+      },
+      despawn: (instanceId) => renderer.despawn(instanceId),
+    };
+  }
+
+  /**
+   * Draws each flight whose spotanim is a key of `substitutes` with the mapped spotanim instead: the
+   * same flight (clock, path, heights), another model, as a plugin swapping a projectile's id does.
+   * Presentation only, so call it every frame with the current choice; a flight already in the air
+   * changes model on its next frame.
+   */
+  setSpotAnimSubstitutes(substitutes: ReadonlyMap<number, number>): void {
+    this.substitutes = substitutes;
+  }
 
   get size(): number {
     return this.flights.size;
@@ -104,7 +131,7 @@ export class NpcProjectileFlights {
     for (const [id, flight] of this.flights) {
       const status = sampler
         ? flight.runtime.updateReplay(
-            this.renderer,
+            this.drawn,
             frame.cycle,
             (cycle) => {
               const lastKnownTarget = flight.lastKnownTarget;
@@ -114,7 +141,7 @@ export class NpcProjectileFlights {
             },
             replayWork,
           )
-        : flight.runtime.update(this.renderer, this.flightFrame(flight, frame));
+        : flight.runtime.update(this.drawn, this.flightFrame(flight, frame));
       if (status === 'expired') this.flights.delete(id);
     }
   }

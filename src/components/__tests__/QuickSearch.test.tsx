@@ -142,6 +142,9 @@ describe('rankQuickSearch', () => {
     expect(ids).toContain('encounter.yama_p3.bloodied_blows');
     // "No Contract" is Yama itself.
     expect(ids.filter((id) => id.startsWith('encounter.yama_p3'))).toHaveLength(6);
+    // The fixed sources above stand in for the others; Vardorvis is found from the live registry.
+    const live = [...encounterSearchEntries(encounterSearchSources(encounterRegistry)), ...SETTINGS_SEARCH_ENTRIES];
+    expect(rankQuickSearch('vardorvis', live, 'resizable').results[0]?.entry.id).toBe('encounter.vardorvis');
     expect(rankQuickSearch('vardorvis', ENTRIES, 'resizable').results.some((r) => r.entry.kind === 'encounter')).toBe(
       false,
     );

@@ -23,6 +23,12 @@ export function chebyshevDistance(a: Coordinate, b: Coordinate): number {
   return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
 }
 
+/** The exact OSRS orientation (0 south, 512 west, 1024 north, 1536 east, 2048 units a turn) of a tile delta, rounded to a unit; 0 for no delta. */
+export function exactBearing(dx: number, dy: number): number {
+  if (dx === 0 && dy === 0) return 0;
+  return ((Math.round(Math.atan2(-dx, -dy) * (2048 / (2 * Math.PI))) % 2048) + 2048) % 2048;
+}
+
 export function isValidCoordinate(coord: Coordinate): boolean {
   const [x, y] = coord;
   return x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE;

@@ -35,6 +35,7 @@ import { DEFAULT_LINE_MARKER_WIDTH } from '../../types/lineMarkers';
 import type { NpcHighlightEntry } from '../../types/npcHighlight';
 import type { PillarAdditionsPlugins } from '../../types/pillarAdditions';
 import type { PlayerConfig } from '../../types/player';
+import type { SceneDisplayEdits } from '../../types/sceneDisplayEdits';
 import { type Coordinate, OSRS_TICK_MS, type SimulationState } from '../../types/simulation';
 import type { StartPositionPreparation } from '../../types/startPositionPreparation';
 import type { TileGridStyle } from '../../types/tileGrid';
@@ -278,6 +279,8 @@ interface RenderViewport3DProps {
   tzhaarHpTracker?: TzhaarHpTrackerOptions | null;
   /** Inferno and Colosseum Additions plugins' options, each null while it is off; null for neither. */
   pillarAdditions?: PillarAdditionsPlugins | null;
+  /** The loaded encounter's plugin's drawing edits; null for none. */
+  displayEdits?: SceneDisplayEdits | null;
   onContextMenu?: (
     tile: Coordinate | null,
     clientX: number,
@@ -286,6 +289,14 @@ interface RenderViewport3DProps {
     shiftKey?: boolean,
   ) => ViewportInputOwnership;
   onHoveredTileChange?: (tile: Coordinate | null, screenPx: { x: number; y: number }) => void;
+  /**
+   * An encounter interface covers the game view and blocks it (`EncounterPresentationModule.interfaceBlocksGameView`): no left click, right-click menu or long press reaches the scene, and nothing is hovered. The camera (middle drag, wheel, keys, touch) still turns, and a menu already open stays usable.
+   */
+  sceneInputBlocked?: boolean;
+  /**
+   * The Camera plugin's right-click camera: while {@link sceneInputBlocked}, a right press turns the camera if this is on, as it would over a view with no menu entries, and does nothing otherwise. Unblocked, the menu outcome (`onContextMenu`) decides.
+   */
+  rightClickMovesCamera?: boolean;
   leftClickType?: WorldClickType;
   onReplayCursorClick?: (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number) => void;
   onVoidClick?: (canvasScreenPx: { x: number; y: number }, ctrlKey: boolean) => boolean;
@@ -367,8 +378,11 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   entityHider = null,
   tzhaarHpTracker = null,
   pillarAdditions = null,
+  displayEdits = null,
   onContextMenu: onContextMenuProp,
   onHoveredTileChange,
+  sceneInputBlocked = false,
+  rightClickMovesCamera = false,
   leftClickType = 'yellow',
   onReplayCursorClick,
   onVoidClick: onVoidClickProp,
@@ -516,6 +530,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const entityHiderRef = useRef(entityHider);
   const tzhaarHpTrackerRef = useRef(tzhaarHpTracker);
   const pillarAdditionsRef = useRef(pillarAdditions);
+  const displayEditsRef = useRef(displayEdits);
   const eventOverridesRef = useRef(eventOverrides);
   const replayViewportStateRef = useRef(replayViewportState);
   const replayIsReplayingRef = useRef(replayIsReplaying);
@@ -580,6 +595,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
 
   const onHoveredTileChangeRef = useRef(onHoveredTileChange);
   onHoveredTileChangeRef.current = onHoveredTileChange;
+  const sceneInputBlockedRef = useRef(sceneInputBlocked);
+  sceneInputBlockedRef.current = sceneInputBlocked;
+  const rightClickMovesCameraRef = useRef(rightClickMovesCamera);
+  rightClickMovesCameraRef.current = rightClickMovesCamera;
   const leftClickTypeRef = useRef(leftClickType);
   leftClickTypeRef.current = leftClickType;
   const onReplayCursorClickRef = useRef(onReplayCursorClick);
@@ -673,6 +692,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   useEffect(() => {
     pillarAdditionsRef.current = pillarAdditions;
   }, [pillarAdditions]);
+  useEffect(() => {
+    displayEditsRef.current = displayEdits;
+  }, [displayEdits]);
 
   if (cameraKeybindsRef.current !== cameraKeybinds) {
     cameraKeybindsRef.current = cameraKeybinds;
@@ -2017,6 +2039,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
           entityHider: entityHiderRef.current,
           tzhaarHpTracker: tzhaarHpTrackerRef.current,
           pillarAdditions: pillarAdditionsRef.current,
+          displayEdits: displayEditsRef.current,
           brightness: brightnessRef.current,
           contrast: contrastRef.current,
           saturation: saturationRef.current,
@@ -2249,9 +2272,22 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
     [onContextMenuProp],
   );
 
+  const startRightDrag = useCallback((clientX: number, clientY: number) => {
+    if (cameraDragButtonRef.current === 'middle' || (replayIsReplayingRef.current && replayViewportStateRef.current))
+      return;
+    cameraDragButtonRef.current = 'right';
+    lastMouseRef.current = { x: clientX, y: clientY };
+  }, []);
+
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       if (isWatchInputGated()) return;
+      // A blocking interface takes the press: no walk, attack, click cross or menu. The view behind it has no menu entries, so a right press can only turn the camera, as it does over a view without any.
+      if (sceneInputBlockedRef.current && e.button === 0) return;
+      if (sceneInputBlockedRef.current && e.button === 2) {
+        if (!e.altKey && rightClickMovesCameraRef.current) startRightDrag(e.clientX, e.clientY);
+        return;
+      }
 
       if (e.button === 0) {
         const canvas = canvasRef.current;
@@ -2278,13 +2314,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         const ownership = requestContextMenu(e.clientX, e.clientY, e.shiftKey || e.ctrlKey);
         switch (ownership.kind) {
           case 'camera-drag':
-            if (
-              cameraDragButtonRef.current !== 'middle' &&
-              !(replayIsReplayingRef.current && replayViewportStateRef.current)
-            ) {
-              cameraDragButtonRef.current = 'right';
-              lastMouseRef.current = { x: e.clientX, y: e.clientY };
-            }
+            startRightDrag(e.clientX, e.clientY);
             break;
           case 'claimed':
           case 'none':
@@ -2296,7 +2326,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         }
       }
     },
-    [onTileClick, triggerClickAnim, requestContextMenu, onVoidClickProp],
+    [onTileClick, triggerClickAnim, requestContextMenu, onVoidClickProp, startRightDrag],
   );
 
   const handleMouseUp = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -2352,7 +2382,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       onCameraChange?.(state);
     },
     longPress: (clientX, clientY) => {
-      if (!isWatchInputGated()) requestContextMenu(clientX, clientY, false);
+      if (!isWatchInputGated() && !sceneInputBlockedRef.current) requestContextMenu(clientX, clientY, false);
     },
   });
 
@@ -2397,8 +2427,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         const dy = sample.clientY - lastMouseRef.current.y;
         lastMouseRef.current = { x: sample.clientX, y: sample.clientY };
         rotateCameraByDrag(dx, dy, 1);
-        // Update canvas-relative mouse position so render loop hover tracking continues during drag
-        lastCanvasMouseRef.current = toElementLocalPoint(canvas, sample.clientX, sample.clientY);
+        // Update canvas-relative mouse position so render loop hover tracking continues during drag, but not behind a blocking interface, which has no hover.
+        if (!sceneInputBlockedRef.current)
+          lastCanvasMouseRef.current = toElementLocalPoint(canvas, sample.clientX, sample.clientY);
       }
     },
     [invertPitch, invertYaw, onCameraChange, rotateCameraByDrag],
@@ -2414,6 +2445,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       const canvas = canvasRef.current;
       if (!canvas || cameraDragButtonRef.current || isPointerLockedRef.current) return;
       if (isWatchInputGated() && !isSyntheticInput()) return;
+      // Game behaviour, so a replay's synthetic hover is blocked too.
+      if (sceneInputBlockedRef.current) return;
       // Touch has no hover. A tap's compatibility mousemove would otherwise park a "cursor" at the
       // tap point, and the render loop re-projects it every frame, so the hover outline would slide
       // across tiles as the camera turns. On a device with a mouse, only while a touch pointer was
@@ -2561,6 +2594,14 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
     container.addEventListener('wheel', handleWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleWheel);
   }, [onCameraChange]);
+
+  // A blocking interface opening ends the hover at once, under a still cursor or mid camera drag; the render loop would otherwise keep re-projecting it.
+  useEffect(() => {
+    if (!sceneInputBlocked) return;
+    lastCanvasMouseRef.current = { x: -1, y: -1 };
+    sceneRuntimeRef.current.hoveredTile = null;
+    onHoveredTileChangeRef.current?.(null, { x: -1, y: -1 });
+  }, [sceneInputBlocked]);
 
   const handleAuxClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (e.button === 1) {

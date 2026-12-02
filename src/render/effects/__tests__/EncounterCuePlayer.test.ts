@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setArenaConfig, setDefaultArenaConfig } from '../../../core/constants';
 import {
+  type EncounterGraphicCue,
   type EncounterVisualEvent,
   isEncounterVisualEvent,
   type NpcProjectileCue,
@@ -857,6 +858,42 @@ describe('EncounterCuePlayer', () => {
 
     expect(unloaded).toEqual([]);
     expect(loaded[0]?.matrix[12]).toBeCloseTo(5.833333333333334);
+  });
+
+  it('draws a substituted projectile on the same flight, live and in replay, and leaves graphics alone', () => {
+    const graphic: EncounterGraphicCue = {
+      spotAnimId: 1375,
+      target: { kind: 'tile', position: [3, 3] },
+      delayCycles: 8,
+      height: 0,
+    };
+    const batch = event({ graphics: [graphic] });
+    const plain = fixture();
+    const swapped = fixture();
+    plain.controller.consumeEvents([batch], NO_CUE_ACTORS);
+    swapped.controller.consumeEvents([batch], NO_CUE_ACTORS);
+    swapped.controller.setProjectileSubstitutes(new Map([[1375, 448]]));
+
+    const drawn = swapped.update(10);
+    const original = plain.update(10);
+    // The flight keeps its path; only its model is the replacement's. The graphic keeps its own.
+    expect(drawn.map((mesh) => mesh.id).sort()).toEqual(['effect-1375', 'effect-448']);
+    expect(drawn.find((mesh) => mesh.id === 'effect-448')?.matrix).toEqual(
+      original.find((mesh) => mesh.id === 'effect-1375' && mesh.matrix[12] !== 3.5)?.matrix,
+    );
+
+    // Turned off mid-flight, the same flight draws its own model again.
+    swapped.controller.setProjectileSubstitutes(new Map());
+    expect(swapped.update(12).map((mesh) => mesh.id)).toEqual(['effect-1375', 'effect-1375']);
+
+    // A replayed flight is drawn with the replacement too.
+    const replayed = fixture();
+    replayed.controller.setProjectileSubstitutes(new Map([[1375, 448]]));
+    replayed.controller.reconstruct(
+      { frames: [{ state: realZukBall().initial, events: [event()] }], throughFrameIndex: 0 },
+      { cycle: 10 },
+    );
+    expect(replayed.update(10).map((mesh) => mesh.id)).toEqual(['effect-448']);
   });
 
   it('uses cache frame lengths and tail frameStep rather than stretching animation to flight', () => {

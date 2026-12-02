@@ -40,6 +40,14 @@ export interface EncounterNpcTypeRenderConfig {
    */
   spawnSeqId?: number;
   /**
+   * A finished spawn or attack clip holds its last frame until a new clip replaces it or the NPC is removed, instead of returning to the base pose. For an NPC the server removes on the cycle its last clip ends: the live view keeps drawing a snapshot past the tick boundary until the next one lands, and the NPC must not stand back up in its idle (or rest pose) meanwhile.
+   */
+  holdFinishedClips?: boolean;
+  /**
+   * Keys of `attackClips` that play on as their cache sequence loops them (`frameStep`: the tail it loops back over, -1 holding the last frame) until a clip that outranks them, or the death clip, replaces them, rather than ending after one play. For a sequence the server sends once and the client keeps looping while the next one is due: between ticks the live view holds a snapshot until the next lands, and a one-play clip would drop the NPC into its idle there. The sequence's `maxLoops` is not modeled, so the encounter must cue the clip that ends one.
+   */
+  loopingAttackClips?: readonly string[];
+  /**
    * Death clips selected by the dead snapshot's `deathCause`, in place of `deathSeqId`. Each
    * entry's `durationMs` is its corpse retention, as `deathDurationMs` is for the default clip;
    * omit it to retain the corpse for the clip's own length.
@@ -90,6 +98,8 @@ export interface EncounterRenderConfig {
    * for them to settle before presenting a 3D replay frame.
    */
   spotAnimIds?: readonly number[];
+  /** Spot animations drawn flat on the floor: a tile cue of one of these gets the floor depth bias, so it does not flicker against the terrain it lies on. */
+  floorSpotAnimIds?: readonly number[];
   /** Models and sequences loaded directly by the encounter's scene, for cache trimming. */
   animatedModels?: readonly { readonly modelId: number; readonly sequenceIds: readonly number[] }[];
   /**

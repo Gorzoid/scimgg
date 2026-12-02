@@ -13,6 +13,8 @@ export const ENCOUNTER_PLUGINS = {
   infernoAdditions: { encounters: ['inferno'], label: 'Inferno' },
   // Its NPC list covers the Inferno's waves and Zuk, and the Colosseum's warband (types/tzhaarHpTracker.ts).
   tzhaarHpTracker: { encounters: ['inferno', 'sol_heredit'], label: 'Inferno, Colosseum' },
+  // Only Vardorvis' arena LOCs and his head's projectiles (types/vardorvisAdditions.ts).
+  vardorvisAdditions: { encounters: ['vardorvis'], label: 'Vardorvis' },
   // The timer itself runs on wave 69 only (useZukSetTimer).
   setTimer: { encounters: ['inferno'], label: 'Inferno, Zuk wave' },
 } as const satisfies Record<string, { readonly encounters: readonly string[]; readonly label: string }>;
@@ -26,6 +28,8 @@ export type EncounterPluginKey = keyof typeof ENCOUNTER_PLUGINS;
 const ENCOUNTER_PLUGIN_SECTION_NAMES: Readonly<Record<string, string>> = {
   inferno: 'Inferno',
   sol_heredit: 'Colosseum',
+  // Players name the fight by its boss; his arena has no other name in use.
+  vardorvis: 'Vardorvis',
 };
 
 /** Whether `plugin` applies in the loaded encounter (a variant counts as its base encounter). */

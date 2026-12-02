@@ -8,7 +8,9 @@ import {
   INFERNO_PILLAR_LOC_IDS,
   type PillarAdditionsOptions,
 } from '../../../types/pillarAdditions';
+import type { SceneDisplayEdits } from '../../../types/sceneDisplayEdits';
 import type { SimulationState } from '../../../types/simulation';
+import { DEFAULT_VARDORVIS_ADDITIONS_OPTIONS, vardorvisDisplayEdits } from '../../../types/vardorvisAdditions';
 import type { Projection2D } from '../../core/camera';
 import { SceneCompositor } from '../SceneCompositor';
 import type { RenderContext } from '../types';
@@ -55,7 +57,7 @@ describe('SceneCompositor Inferno and Colosseum Additions', () => {
     vi.restoreAllMocks();
   });
 
-  function build(plugins: Plugins | null): void {
+  function build(plugins: Plugins | null, displayEdits?: SceneDisplayEdits): void {
     const options = (plugin: Partial<PillarAdditionsOptions> | undefined) =>
       plugin ? { ...DEFAULT_PILLAR_ADDITIONS_OPTIONS, ...plugin } : null;
     const context: RenderContext = {
@@ -75,6 +77,7 @@ describe('SceneCompositor Inferno and Colosseum Additions', () => {
         saturation: 1,
         encounterDebugFlags: {},
         pillarAdditions: plugins ? { inferno: options(plugins.inferno), colosseum: options(plugins.colosseum) } : null,
+        displayEdits,
       },
       interaction: { hoveredTile: null, targetTile: null },
       interpolatedTick: 5,
@@ -102,6 +105,55 @@ describe('SceneCompositor Inferno and Colosseum Additions', () => {
       INFERNO_PILLAR_LOC_IDS.size + COLOSSEUM_PILLAR_LOC_IDS.size,
       INFERNO_PILLAR_LOC_IDS.size + COLOSSEUM_PILLAR_LOC_IDS.size,
     ]);
+  });
+
+  it("adds the encounter plugin's hidden LOCs and hands its projectile swaps to the flights only", () => {
+    const staticScenery = vi.spyOn(internals.locRenderer, 'setHiddenLocIds');
+    const sceneObjects = vi.spyOn(internals, 'syncAndRenderSceneObjects');
+    const swaps = vi.spyOn(scene['cues'], 'setProjectileSubstitutes');
+    const edits = vardorvisDisplayEdits({
+      ...DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
+      hidePillars: true,
+      hideGroundClutter: true,
+    });
+
+    build(null, edits);
+    expect(staticScenery.mock.lastCall?.[0]).toBe(edits.hiddenLocIds);
+    expect(sceneObjects.mock.lastCall?.[5]).toBe(edits.hiddenLocIds);
+    expect(swaps.mock.lastCall?.[0]).toBe(edits.projectileSpotAnims);
+    expect(edits.projectileSpotAnims.size).toBe(2);
+
+    build({ colosseum: { hidePillars: true } }, edits);
+    expect([...(staticScenery.mock.lastCall?.[0] ?? [])].sort()).toEqual(
+      [...COLOSSEUM_PILLAR_LOC_IDS, ...edits.hiddenLocIds].sort(),
+    );
+
+    build(null);
+    expect(staticScenery.mock.lastCall?.[0].size).toBe(0);
+    expect(swaps.mock.lastCall?.[0].size).toBe(0);
+  });
+
+  it("outlines the encounter plugin's outlined LOCs as the Line pillar mark while it says so", () => {
+    vi.spyOn(internals.locRenderer, 'getLocFootprints').mockImplementation((ids) =>
+      ids.has(48419) ? [{ locId: 48419, level: 0, x: 30, y: 31, sizeX: 1, sizeY: 1 }] : [],
+    );
+    const outline = vi.spyOn(internals, 'createOutlineMesh3D');
+    const fill = vi.spyOn(internals, 'pushTileMesh3D');
+    const packed = internals.hexToPackedHsl(DEFAULT_PILLAR_ADDITIONS_OPTIONS.pillarTileColor);
+    const outlines = () =>
+      outline.mock.calls
+        .filter(([, , , , hsl]) => hsl === packed)
+        .map(([x1, y1, x2, y2, , width, , opacity]) => [x1, y1, x2, y2, width, opacity]);
+    const hidden = { ...DEFAULT_VARDORVIS_ADDITIONS_OPTIONS, hidePillars: true };
+
+    build(null, vardorvisDisplayEdits(hidden));
+    expect(outlines()).toEqual([[30, 31, 30, 31, 0.04, DEFAULT_PILLAR_ADDITIONS_OPTIONS.pillarTileOpacity]]);
+    expect(fill.mock.calls.filter(([, , , , , prefix]) => String(prefix).startsWith('pillar-tile-fill'))).toEqual([]);
+
+    outline.mockClear();
+    build(null, vardorvisDisplayEdits({ ...hidden, drawPillars: false }));
+    build(null, vardorvisDisplayEdits({ ...hidden, hidePillars: false }));
+    expect(outlines()).toEqual([]);
   });
 
   describe('pillar tile marks', () => {

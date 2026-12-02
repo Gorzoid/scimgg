@@ -46,6 +46,8 @@ re-synced).
 
 The Duke Sucellus entries in `monsters.json` were retrieved on 2026-11-25.
 
+The Vardorvis entries in `monsters.json` were retrieved on 2026-11-28.
+
 The table lists the fields each file keeps after the transformations below, not every field the
 bucket offers. A field the sync script reads and then discards is not redistributed.
 

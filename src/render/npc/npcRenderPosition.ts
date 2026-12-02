@@ -32,8 +32,8 @@ export function npcCrawlProgress(
  * Where an NPC is drawn `fraction` of the way through the tick that moved it, in tile units (south-west
  * corner). A multi-step move walks its published `movementPath` with equal time per step, as the
  * player's does, so a run that turns a corner passes through the corner tile instead of cutting it.
- * Without a usable path (one step, or a teleport) it slides straight from `previousPosition` to
- * `position`.
+ * Without a usable path (one step, a leap, or a teleport) it slides straight from `previousPosition` to
+ * `position`, the straight line a leap (`leapMovement`) takes.
  * Crawl metadata instead uses the snapshot's tick and a two-tick linear presentation model, even
  * when this tick's authoritative positions are equal. It does not recover exact client velocity.
  */

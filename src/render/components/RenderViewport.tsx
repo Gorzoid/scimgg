@@ -19,6 +19,7 @@ import type { LineMarker } from '../../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../../types/lineMarkers';
 import type { NpcHighlightEntry } from '../../types/npcHighlight';
 import type { PillarAdditionsPlugins } from '../../types/pillarAdditions';
+import type { SceneDisplayEdits } from '../../types/sceneDisplayEdits';
 import type { Coordinate, SimulationState } from '../../types/simulation';
 import type { StartPositionPreparation } from '../../types/startPositionPreparation';
 import type { TileIndicatorConfig } from '../../types/tileIndicators';
@@ -119,11 +120,15 @@ interface RenderViewportProps {
   tzhaarHpTracker?: TzhaarHpTrackerOptions | null;
   /** Inferno and Colosseum Additions plugins' options, each null while it is off; null for neither. */
   pillarAdditions?: PillarAdditionsPlugins | null;
+  /** The loaded encounter's plugin's drawing edits; null for none. */
+  displayEdits?: SceneDisplayEdits | null;
   eventOverrides?: GameEvent[];
   replayPaused?: boolean;
   replayIsReplaying?: boolean;
   replayTimelineKey?: string;
   leftClickType?: WorldClickType;
+  /** An encounter interface blocks the game view: no left click reaches the scene and nothing is hovered (see RenderViewport3D). */
+  sceneInputBlocked?: boolean;
   onReplayCursorClick?: (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number) => void;
   onSceneReady?: () => void;
 }
@@ -166,11 +171,13 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   entityHider = null,
   tzhaarHpTracker = null,
   pillarAdditions = null,
+  displayEdits = null,
   eventOverrides,
   replayPaused = false,
   replayIsReplaying = false,
   replayTimelineKey,
   leftClickType = 'yellow',
+  sceneInputBlocked = false,
   onReplayCursorClick,
   onSceneReady,
 }) => {
@@ -197,6 +204,8 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   const triggerClickAnim = useClickAnimation(clickOverlayRef);
   const leftClickTypeRef = useRef(leftClickType);
   leftClickTypeRef.current = leftClickType;
+  const sceneInputBlockedRef = useRef(sceneInputBlocked);
+  sceneInputBlockedRef.current = sceneInputBlocked;
   const onReplayCursorClickRef = useRef(onReplayCursorClick);
   onReplayCursorClickRef.current = onReplayCursorClick;
 
@@ -786,6 +795,9 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   // Not React state: the hover highlight must reach the frame being drawn now,
   // not the one after a re-render of this whole viewport.
   const hoveredTileRef = useRef<Coordinate | null>(null);
+  useEffect(() => {
+    if (sceneInputBlocked) hoveredTileRef.current = null;
+  }, [sceneInputBlocked]);
   const targetTileRef = useRef(targetTile);
   targetTileRef.current = targetTile;
   const getTargetTileRef = useRef(getTargetTile);
@@ -832,6 +844,8 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   tzhaarHpTrackerRef.current = tzhaarHpTracker;
   const pillarAdditionsRef = useRef(pillarAdditions);
   pillarAdditionsRef.current = pillarAdditions;
+  const displayEditsRef = useRef(displayEdits);
+  displayEditsRef.current = displayEdits;
   const fpsCapRef = useRef(fpsCap);
   fpsCapRef.current = Number.isFinite(fpsCap) && fpsCap > 0 ? fpsCap : 0;
   // FPS-cap scheduling: deadline advances by one frame budget per rendered
@@ -974,6 +988,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
           entityHider: entityHiderRef.current,
           tzhaarHpTracker: tzhaarHpTrackerRef.current,
           pillarAdditions: pillarAdditionsRef.current,
+          displayEdits: displayEditsRef.current,
           brightness: 0.6,
           contrast: 1.0,
           saturation: 1.0,
@@ -1048,6 +1063,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
       if (isWatchInputGated()) return;
 
       if (e.button === 0) {
+        if (sceneInputBlockedRef.current) return;
         const canvas = canvasRef.current;
         if (!canvas) return;
         const local = toElementLocalPoint(canvas, e.clientX, e.clientY);
@@ -1104,7 +1120,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       const canvas = canvasRef.current;
-      if (!canvas || isDraggingRef.current) return;
+      if (!canvas || isDraggingRef.current || sceneInputBlockedRef.current) return;
 
       const local = toElementLocalPoint(canvas, e.clientX, e.clientY);
       const x = local.x + cameraOffsetRef.current.x;

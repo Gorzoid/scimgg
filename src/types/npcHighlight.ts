@@ -59,3 +59,28 @@ export function isNpcHighlighted(highlights: NpcHighlightEntry[], npcTypeId: num
 export function getNpcHighlightMenuColor(highlights: NpcHighlightEntry[], npcTypeId: number): string | undefined {
   return highlights.find((h) => h.npcTypeId === npcTypeId)?.color;
 }
+
+/** The tiles a `trueTile` outline covers: the NPC's size × size footprint from its SW tile, inclusive. */
+export function npcTrueTileBounds(npc: { readonly position: readonly [number, number]; readonly size: number }): {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+} {
+  const [x, y] = npc.position;
+  return { minX: x, minY: y, maxX: x + npc.size - 1, maxY: y + npc.size - 1 };
+}
+
+/**
+ * The entries the scene draws: the player's own while their NPC Highlights plugin is on, then the highlights the displayed encounter declares from its settings, for every NPC type and mode the player has not tagged themselves. Declared entries are never stored, so the plugin panel and the Tag/Untag menu read only the player's list, and an encounter option turned off removes exactly what it added. They draw whether or not the player's plugin is on, since their own option already switches them.
+ */
+export function sceneNpcHighlights(
+  user: NpcHighlightEntry[],
+  showUser: boolean,
+  declared: readonly NpcHighlightEntry[],
+): NpcHighlightEntry[] {
+  const own = showUser ? user : [];
+  if (declared.length === 0) return own;
+  const taken = new Set(own.map((entry) => npcHighlightKey(entry.npcTypeId, entry.mode)));
+  return [...own, ...declared.filter((entry) => !taken.has(npcHighlightKey(entry.npcTypeId, entry.mode)))];
+}

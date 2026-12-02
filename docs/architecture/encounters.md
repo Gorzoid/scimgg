@@ -96,8 +96,7 @@ Every other declaration is a checked projection of the catalog:
 - [`modules.ts`](../../src/encounters/modules.ts): node-safe runtime manifest (factory, descriptor,
   `variantFactories`, controls, intro). It must stay free of render/UI imports: its node consumers
   would otherwise pull picogl, which needs a browser global.
-- [`presentationModules.ts`](../../src/encounters/presentationModules.ts): an optional row per base
-  kind, for picker art, an opening camera, audio rules, or a scene builder of its own.
+- [`presentationModules.ts`](../../src/encounters/presentationModules.ts): an optional row per base kind, for picker art, an opening camera, audio rules, or a scene builder of its own. It can also declare an on-screen interface drawn from the snapshot (`interfaceOverlay`), whether that interface blocks the game view behind it while open (`interfaceBlocksGameView`: no scene click, menu, long press or hover, while the side panels, orbs, camera and an already open menu stay usable), and NPC highlights its own display options call for (`npcHighlights`, drawn beside the player's NPC Highlights entries without being stored).
 - `ENCOUNTER_RENDER_CONFIGS` ([`renderConfigs.ts`](../../src/encounters/renderConfigs.ts)):
   the one registration of each encounter's render config, keyed by its base kind. It is node-safe,
   so cache trimming and frame-sound extraction read the same map. `getEncounterRenderConfig`
@@ -255,8 +254,7 @@ practice changes use `engine.setMechanicsConfig` without resetting ticks or acto
 
 ## Scripted player control
 
-Two engine primitives on `EncounterContext` let an encounter run a cutscene without a hand-made
-player path:
+Engine primitives on `EncounterContext` let an encounter run a cutscene or hold the player without a hand-made player path:
 
 - `lockPlayerActionsUntil(unlockTick)` locks the player's actions until `unlockTick`, the first
   tick that accepts input again. It is also offered on the `onTickStart` and
@@ -274,11 +272,12 @@ player path:
 - `teleportPlayer(position, facing)` is a scripted placement and facing, called from an NPC-band
   hook. Like the game's forced move, it ends the queued walk and the interaction, but it neither
   locks the player's actions nor undoes inputs already processed that tick.
+- `bindPlayerMovementUntil(unbindTick)` binds the player's movement until `unbindTick`, the first tick they may step again (a freeze). Like the lock it is also offered on the `onTickStart` and `onPlayerDamageTaken` contexts and shares its deadline rules (safe integer or `RangeError`, extend never shorten, `reset()` clears it), with its own deadline, so the two stack. Each bound tick whose step is still to come takes no step and discards its walk target, so a walk in progress ends and a tile clicked while bound is not walked to afterwards (the simulator's policy). Only movement is restricted: the attack intent stays, so a target in reach is still attacked, and prayers and the inventory still apply. `releasePlayerMovementBind()` ends it early, freeing the step from the next tick whichever band calls it.
 
-Either one makes `didLastTickDiscardWalkTarget()` true for the tick, and every caller that
+A lock, a bind or a teleport makes `didLastTickDiscardWalkTarget()` true for the tick, and every caller that
 carries a walk target into the next tick drops it: the live loop, a manual step, the tutorial
 fast-forward and a replay takeover's resume target. A fresh click on the next tick walks again.
-Timers, prayers and pending hits run on. The Inferno's wave-69 intro uses both.
+Timers, prayers and pending hits run on. The Inferno's wave-69 intro uses the lock and the teleport.
 
 `EncounterEngineRules.playerStunned` is the narrower stun: the player cannot walk or attack (attack
 and pick-up inputs are dropped, the attack target is cleared and the tick's walk target is discarded,
@@ -306,12 +305,7 @@ spawn command (reset instead); reviving before the defeat is adjudicated is supp
 5. Add only the projections needed: mechanics keys in
    [`types/simulation.ts`](../../src/types/simulation.ts), commands in
    [`core/encounters/commands.ts`](../../src/core/encounters/commands.ts).
-6. Add an entry to `modules.ts` and register its render config in `ENCOUNTER_RENDER_CONFIGS`. Add a
-   `presentationModules.ts` row only for picker art, an opening camera, audio rules or a scene of
-   its own. Then add lobby access and tutorials where applicable. The descriptor's optional
-   `credits` (authors, and people thanked) appear below the encounter title in the picker and
-   configurer, with an overlaid roster for larger teams;
-   see [Crediting your work](../../CONTRIBUTING.md#crediting-your-work).
+6. Add an entry to `modules.ts` and register its render config in `ENCOUNTER_RENDER_CONFIGS`. Add a `presentationModules.ts` row only for picker art, an opening camera, audio rules, a scene of its own, an on-screen interface (`interfaceOverlay`, with `interfaceBlocksGameView` if it blocks the game view) or encounter-declared NPC highlights (`npcHighlights`). Then add lobby access and tutorials where applicable. The descriptor's optional `credits` (authors, and people thanked) appear below the encounter title in the picker and configurer, with an overlaid roster for larger teams; see [Crediting your work](../../CONTRIBUTING.md#crediting-your-work).
 7. Test source-backed behavior, full-engine tick timing, NPC stage enrollment, reset/seed
    determinism, snapshot cloneability and manifest agreement. Give each new kind, variants included,
    a scenario in `ENCOUNTER_DYNAMIC_COVERAGE` in
@@ -329,9 +323,7 @@ The protocol is in [Visual batches](events.md#visual-batches).
    descriptor supplies the map squares. Rerun `npx tsx scripts/extract-frame-sounds.ts` for new clips
    or spot animations. Add newly playable sound ids to `ALL_SOUND_IDS` in
    [`soundNames.ts`](../../src/audio/soundNames.ts); `SOUND_NAMES` is only for display.
-3. **Stop here for an ordinary encounter.** The default scene plays and seeks those cues. If needed,
-   add a base-kind presentation row for picker art, `defaultCamera`/`setupCameras`, or explicit
-   `audioRules`. None of these needs a scene subclass, and variants inherit the row.
+3. **Stop here for an ordinary encounter.** The default scene plays and seeks those cues. If needed, add a base-kind presentation row for picker art, `defaultCamera`/`setupCameras`, explicit `audioRules`, an `interfaceOverlay` (with `interfaceBlocksGameView` when it blocks the scene behind it) or `npcHighlights`. None of these needs a scene subclass, and variants inherit the row.
 4. **Use `sceneBuilder`** only for custom drawing or a scripted cutscene, and pass the supplied
    options to `configureEncounterScene`. Persistent LOCs are [scene objects](scene-objects.md); for
    behavior replayed from the snapshot rather than from batches, see

@@ -85,6 +85,7 @@ import { infernoSetupQuery } from './encounters/inferno/setupLink';
 import { encounterControlsForKind } from './encounters/modules';
 import { EncounterRunPrompt, encounterModifierPresentation } from './encounters/practiceChrome';
 import { encounterRegistry } from './encounters/registry';
+import { composeRouteQuery, encounterRouteMechanics, hasEncounterRouteQuery } from './encounters/routeQuery';
 import type { DevHarnessBoot, DevHarnessSource } from './harness/devHarnessTypes';
 import { useAntiDrag } from './hooks/useAntiDrag';
 import { useAudioManager, useEventAudioScope } from './hooks/useAudioManager';
@@ -151,6 +152,7 @@ import type { SetupContextControls } from './types/setupContext';
 import type { MechanicsConfig } from './types/simulation';
 import type { TileGridStyle } from './types/tileGrid';
 import { DEFAULT_TILE_MARKER_WIDTH, type TileMarker } from './types/tileMarkers';
+import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
 import { animationFrames } from './util/animationFrames';
 import { detectGpuStatus } from './util/gpuDetection';
 import { log } from './util/Logger';
@@ -357,6 +359,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     infernoAdditions,
     colosseumAdditionsEnabled,
     colosseumAdditions,
+    vardorvisAdditionsEnabled,
+    vardorvisAdditions,
     touchLongPressMs,
     touchMenuRowHeight,
     touchHapticsEnabled,
@@ -618,6 +622,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         ? { inferno: activeInfernoAdditions, colosseum: activeColosseumAdditions }
         : null,
     [activeInfernoAdditions, activeColosseumAdditions],
+  );
+  // The same object while the choice holds (vardorvisDisplayEdits).
+  const displayEdits = vardorvisDisplayEdits(
+    encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
   );
   // Restarts and the Combat tab's autocast pick read and write the scene's own loadout: a lesson's
   // preset gear in its tutorial setup, else the saved loadout.
@@ -1181,6 +1189,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     handleSelectedSpellChange,
     handleEquipFromInventory,
     handleEquipmentSlotClick,
+    handleInterfaceClick,
+    interfacePresses,
+    handleInterfaceSounds,
     handleIntroComplete,
     fightStartCountdown,
     fightStartCountdownActive,
@@ -1192,6 +1203,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setTutorialPaused,
     handleMarkOfDarknessCast,
     handleDeathChargeCast,
+    handleThrallCast,
     handleQuickPrayerToggle,
     handleBoostPrayerChange,
     handleIndependentPrayerChange,
@@ -2023,10 +2035,29 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       setEncounterLoadout(INFERNO_KIND, loadout);
     },
   });
-  // A former slug's run setup (`/sol-heredit` is wave 12) is saved and started as a link's would be.
+  // An encounter that declares its own route query (`EncounterControls.routeQuery`) mirrors its saved setup the same way while it is the route, in its fight or on its setup card, and never under a replay.
+  const routeKind = replay.replayMode
+    ? null
+    : sceneEncounter !== null
+      ? canonicalEncounterKind(sceneEncounter)
+      : sceneState.kind === 'lobby' && selectedLobbyEncounter
+        ? canonicalEncounterKind(selectedLobbyEncounter.encounterKind)
+        : null;
+  const routeKindMechanics = useMemo(
+    () => (routeKind !== null && hasEncounterRouteQuery(routeKind) ? getEncounterMergedMechanicsConfig(routeKind) : {}),
+    [routeKind, getEncounterMergedMechanicsConfig],
+  );
+  const routeQuery = useMemo(
+    () => composeRouteQuery(routeKind, routeKindMechanics, infernoRouteQuery),
+    [routeKind, routeKindMechanics, infernoRouteQuery],
+  );
+  // An address that opens such a route starts the run it asks for, and a former slug's run setup (`/sol-heredit` is wave 12) is too, saved over the setup as a pick on its setup card would be; the address's own query wins over the slug's.
   const enterRoute = useCallback(
-    (kind: string, mechanics?: Readonly<Partial<MechanicsConfig>>) =>
-      enterEncounter(kind, undefined, mechanics ? { mechanics } : undefined),
+    (kind: string, slugMechanics?: Readonly<Partial<MechanicsConfig>>) => {
+      const addressMechanics = encounterRouteMechanics(kind, window.location.search);
+      const mechanics = slugMechanics || addressMechanics ? { ...slugMechanics, ...addressMechanics } : undefined;
+      enterEncounter(kind, undefined, mechanics ? { mechanics } : undefined);
+    },
     [enterEncounter],
   );
   useRouting(
@@ -2034,7 +2065,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     enterRoute,
     enterLobby,
     encounterRegistry,
-    infernoRouteQuery,
+    routeQuery,
     !(harnessMode && devHarness?.fixedAddress),
   );
 
@@ -3100,9 +3131,13 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             handleActiveGamePanelTabChange: tabStore.set,
                             handleEquipFromInventory,
                             handleEquipmentSlotClick,
+                            handleInterfaceClick,
+                            interfacePresses,
+                            handleInterfaceSounds,
                             handleIntroComplete,
                             handleMarkOfDarknessCast,
                             handleDeathChargeCast,
+                            handleThrallCast,
                             handleMechanicsConfigChange,
                             setupContext: activeSetupContext,
                             handleQuickPrayerToggle: () => handleQuickPrayerOrbToggle(),
@@ -3284,6 +3319,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             entityHider={entityHiderEnabled ? entityHider : null}
                             tzhaarHpTracker={activeTzhaarHpTracker}
                             pillarAdditions={pillarAdditions}
+                            displayEdits={displayEdits}
                             customMenuSwapsEnabled={customMenuSwapsEnabled}
                             customMenuSwaps={customMenuSwaps}
                             npcHighlightColorMenuEntries={npcHighlightState.colorMenuEntries}
@@ -3653,6 +3689,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onColosseumAdditionsToggle={() => updateSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)}
             colosseumAdditions={colosseumAdditions}
             onColosseumAdditionsChange={(options) => updateSetting('colosseumAdditions', options)}
+            vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
+            onVardorvisAdditionsToggle={() => updateSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)}
+            vardorvisAdditions={vardorvisAdditions}
+            onVardorvisAdditionsChange={(options) => updateSetting('vardorvisAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
             onStretchedModePluginToggle={() => updateSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)}

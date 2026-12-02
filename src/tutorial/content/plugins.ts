@@ -181,6 +181,14 @@ const STEPS: SpotlightStep[] = [
   },
   {
     ...pluginStep(
+      'Vardorvis Additions',
+      'At Vardorvis, can stop drawing the arena’s <b>pillars</b> and its floor clutter, and draws his head’s projectiles as another boss’s, on the same flight. A hidden pillar still blocks your movement and line of sight, and its tile is outlined unless you turn off <b>Draw pillars</b>.',
+      'vardorvisAdditions',
+    ),
+    conditional: true,
+  },
+  {
+    ...pluginStep(
       'Anti Drag',
       'Holds an inventory item for a moment before it starts dragging, so a click does not become a drag. Hold Ctrl to drag immediately, or switch to requiring Shift instead of the delay.',
       'antiDrag',

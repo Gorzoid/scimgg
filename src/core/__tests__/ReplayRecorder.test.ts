@@ -2247,6 +2247,22 @@ describe('ReplayRecorder modifier track', () => {
   });
 });
 
+describe('ReplayRecorder hitsplat events', () => {
+  it('round-trips a bleed splat beside a damage splat through export and load', () => {
+    const recorder = new ReplayRecorder();
+    recorder.startRun(makeRunConfig());
+    const events: GameEvent[] = [
+      { type: 'hitsplat_spawned', eventId: 1, tick: 1, targetId: 'player', amount: 1, hitsplatType: 'damage' },
+      { type: 'hitsplat_spawned', eventId: 2, tick: 1, targetId: 'player', amount: 5, hitsplatType: 'bleed' },
+    ];
+    recorder.recordFrame(1, [31, 37], makeState(1), events, { uiState: DEFAULT_REPLAY_UI_STATE, recordedAtMs: 0 });
+
+    const loaded = new ReplayRecorder();
+    loaded.load(JSON.parse(JSON.stringify(recorder.exportData())));
+    expect(loaded.getFrame(0)?.events).toEqual(events);
+  });
+});
+
 describe('ReplayRecorder live tick timeline', () => {
   afterEach(() => vi.restoreAllMocks());
 

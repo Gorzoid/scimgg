@@ -400,7 +400,7 @@ function placeLeastCovering(
 }
 
 /** The native chrome in the Mobile layout, viewport CSS pixels. */
-function osmChromeRects(input: OsmHudInput): Rect[] {
+export function osmChromeRects(input: Pick<OsmHudInput, 'frame' | 'side' | 'hotkeysCollapsed'>): Rect[] {
   const { frame, side, hotkeysCollapsed } = input;
   const layout = osmChromeLayout(frame.size, side.tabsCollapsed, side.panelOnLeft);
   const rects: Rect[] = [

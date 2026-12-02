@@ -1,7 +1,7 @@
 # Sound-ID audit
 
 Sound ids in the event-audio rules ([`coreAudioRules.ts`](../../src/audio/coreAudioRules.ts),
-[`yamaAudioRules.ts`](../../src/audio/yamaAudioRules.ts)), checked against private gameplay captures
+[`yamaAudioRules.ts`](../../src/audio/yamaAudioRules.ts), [`vardorvisAudioRules.ts`](../../src/audio/vardorvisAudioRules.ts)), checked against private gameplay captures
 (cited by file name). This is the canonical record of what is verified, what is a
 best-effort candidate and what is deliberately silent: cite it rather than re-deriving an id from a
 capture by eye. Zuk's live rules ([`zukAudioRules.ts`](../../src/audio/zukAudioRules.ts)) and their
@@ -51,7 +51,7 @@ generic damage sound.) Only player-owned hitsplats emit these, one sound per spl
 |---|---|---|
 | `DAMAGE_ME` (16), value > 0 | one of **518 / 519 / 520 / 521** | uniform random |
 | `BLOCK_ME` (12), value 0 | **511** | see below |
-| `DAMAGE_MAX_ME_CYAN` (44), `POISON` (65), `BURN` (74) | none | silent in every capture |
+| `DAMAGE_MAX_ME_CYAN` (44), `POISON` (65), `BLEED` (67), `BURN` (74) | none | silent in every capture |
 | `DOOM` (73) | **8025** | the Colosseum's Doom modifier, §7 |
 | any hitsplat on an NPC | none | — |
 
@@ -180,6 +180,11 @@ Not modeled (cosmetic): the Venator bow's three-sound stack (weapon not in our r
 | Death Charge cast (`spell_self_cast`, spotanim 1854/3288) | **5034** alone |
 | Death Charge proc (`death_charge_proc`) | **5047**, once per paying kill |
 | Death Charge faded (`status_effect_expired`, `death_charge`) | **5056** |
+| Thrall cast (`spell_self_cast`, spotanim 1873 / 1874 / 1875) | **5063** / **5048** / **5058**, then **5054** |
+| Thrall returns to the grave after timing out (`status_effect_expired`, `thrall`) | **5054** |
+| Ghost thrall attack (`thrall_attack`) | **211** at the ghost, **212** at the target delayed to the projectile's endtime, both `sound_area` range 1 |
+| Skeleton thrall attack (`thrall_attack`) | **2700**, delay 20, `sound_area` range 1 at the skeleton |
+| Zombie thrall attack (`thrall_attack`) | **918**, `sound_area` range 11 at the zombie |
 
 2582 is on 54/54 pickup ticks across 17 captures, each beside the item's `obj_del`
 (`tob-normal-mage-packet-data-1.txt` ticks 542, 2092, 2174).
@@ -195,6 +200,8 @@ ran out with a proc unspent. A charge whose last proc pays out does not play it.
 
 10194's 1957 hits in the Inferno capture are Deadeye flicks, not Rigour. Mystic Vigour appears
 (`prayer_mysticmight` + `prayer_mysticvigour`) but its rule's 10100 is in no capture.
+
+Thralls: every recorded cast plays the kind's sound then 5054, both undelayed synths, and a timed-out thrall's "returns to the grave." message brings 5054 alone a tick after its `npc_despawn`. The attack sounds are `sound_area` on the attack tick: the skeleton's 2700 delay 20 range 1 and the zombie's 918 range 11. The ghost's range is 1 since the [3 November 2026 update](https://oldschool.runescape.wiki/w/Update:Quest_Month_Kick_Off,_TFA_Tweaks_%26_More); whether the impact sound 212 still plays is unsettled (the newer recording's recorder does not log out-of-range sounds). None of the thrall seqs or graphics carries frame sounds.
 
 `human_death` carries no sound in either capture that contains it, and cache seq 8970 has no frame
 sounds, so player death is very likely silent in game. We still play 512, gated to the player:
@@ -385,19 +392,47 @@ Declaring one and re-running `scripts/extract-frame-sounds.ts` is all they need.
 animation (fences 10872, chest 10825, 10816, hot sand 10814) has frame sounds and no captured loc has
 an ambient sound. No wave start, wave end or fence sound is sent.
 
-## 8. Deliberately silent
+## 8. Vardorvis
 
-Every remaining id in the 255-id inventory belongs to something outside the simulation: the Arceuus
-thrall's cast/impact (211/212) and resurrect (5063/5054), fire walls and the stepping-stone approach
-(10215, 2461), the Inferno captures' remaining player-spell ids (104–106, 170/171), Vardorvis
-(7139, 7078, 7145, 7109) and the Leviathan (7028–7051). When one of those is added, its ids are
-here. The Colosseum captures add only player-side ids outside its rules: weapon, prayer, equip,
+Live in [`vardorvisAudioRules.ts`](../../src/audio/vardorvisAudioRules.ts), through the encounter's `vardorvis_audio` cues ([`audioCues.ts`](../../src/encounters/vardorvis/audioCues.ts)). The recorder's captures of the fight (A1 `20261128-190810-region-4405.jsonl`, A2 `20261128-191239-region-4405.jsonl`, and the normal kill K `20261128-185918-Vardorvis.jsonl`) log RuneLite's `SoundEffectPlayed` as `sound` and `AreaSoundEffectPlayed` as `area_sound`. An `area_sound` with an NPC source is a frame sound the client played off that NPC's sequence, and an unsourced record is server-sent. The facts the tests need are in [`vardorvisSoundCapture.ts`](../../src/encounters/vardorvis/__tests__/fixtures/vardorvisSoundCapture.ts), ticks relative to the boss's spawn; names are RuneLite's gameval `SoundEffectID` (BSD-2-Clause, commit `ba34df51158d41e86365be1250ae018e62b96d14`).
+
+Every frame sound the captures show on the fight's NPCs (34 ids, all `area_sound` range 15 on the NPC) is already in `extracted-frame-sounds.json` from the boss's, tendril's, axes' and head's clips, except 7125, 7085 and 10197: those are frames 2, 46 and 50 of 10335 on a 12229 axe at template (1120, 3415) during the boss's rise, an intro the sim does not have. The interface 833 sequences (10368, 10371) carry no frame sounds in the cache.
+
+| Cause | Sound | Shape | Evidence (A1, A2) |
+|---|---|---|---|
+| Tendril wall rises, on his first hit | 7088 `SPIKE_WALL_SPAWN_01` + 3906 | synth | A1 20, A2 13, K 8 |
+| Tendril wall goes, kill + 5 | 7155 `SPIKE_WALL_DESPAWN_01` | synth | K 183 (kill 178) |
+| Tendrils spawn, once a wave | 7078 `TENTACLE_SPAWN_01` | synth | every wave tick, 20 and 30 |
+| Any axe hit on the player | 7083 `AXE_PLAYER_IMPACT_03` | synth | every axe and tendril-spawn hit, 4 and 6 |
+| A travelling axe's hit, which starts the bleed | 7081 `BLEED_START`, beside 7083 | synth | 2 and 2 |
+| A bleed hit (hitsplat 67) | none | — | no player hit sound on any tick whose only player splat is a bleed: 7 and 7, K 6 (every tick with only a `DAMAGE_ME` splat has one) |
+| A hit on him | 7139 `HIT_01` | area, range 10, his south-west tile | once per tick whose first splat is damage, 39 and 64 |
+| Head launch, magic / ranged | 277 / 3539 | synth | the head's spawn tick, 3 + 8 and 3 + 7 |
+| Head impact, blocked or not | 4015 | synth | spawn + 3, every head (unblocked A1 115, A2 246) |
+| A dash that leaps across the player | 7154 `SPIKE_SPAWN_02` | area, range 10, the player's tile | 8 and 9; no dash in place |
+| Spikes land | 7109 `SPIKE_DESPAWN_02` `delay=30` + 7145 `SPIKE_IMPACT_01` | 7109 area, range 10, the first spike tile; 7145 synth | once per landing tick, 7 and 13 |
+| Entangle swing / interface opens | 565 / 7099 `ENTANGLED_01` | synth | 2 and 2 each |
+| Spore destroyed | 7104 `INTERFACE_VINE_SELECT_01` | synth | one per spore, on the click |
+| Strangle cleared / failed | 2414 / 7086 `ENTANGLED_DAMAGE_IMPACT_02` | synth | the resolving tick: 1 + 2 cleared, A1 160 failed |
+
+**The boss hit is the first splat's.** On a tick where he takes a zero and a damage splat, 7139 plays once if the first splat in record order is damage and not at all if it is a zero (15 such ticks in A1, 24 in A2, no exception). Zero-only ticks are silent (A1 6, A2 22), so he has no block sound, and several damage splats on one tick still play it once. The encounter's `onPlayerAttackResolved` keeps the first splat of each tick, as Duke's does.
+
+**Blocked and unblocked heads sound alike.** Both play 4015 on the impact tick and nothing else of the head's own; an unblocked head adds only the player's own hitsplat sound a tick later (§1).
+
+**Client-played.** A spore's 7104 is a client-side interface sound, played on the cycle of the Destroy click in every recorded press on a standing spore (`SPORE_PRESSES`), including one on A1 161, after the failure at 160 (the interface closed at 161); a second press on a fading spore played nothing. The sim does the same: the Strangle overlay plays it as the shown cycle reaches the press (`useSporeSounds` in `StrangleOverlay.tsx`), live and in replay, through the encounter's audio rules, and the encounter's server events carry no 7104. A recording made before presses were kept still plays it from its recorded server events.
+
+Not played: 65535, an `area_sound` range 10 (28 plays, mostly on a head's tile the tick after it spawns), is sound id -1, no sound. The rest of the captures' unsourced sounds are the player's: prayers, the scythe, food, equipment, hitsplats (509/510 here, body type B, §1) and the thrall (211, 5054, 5063).
+
+## 9. Deliberately silent
+
+Every remaining id in the 255-id inventory belongs to something outside the simulation: fire walls and the stepping-stone approach (10215, 2461), the Inferno captures' remaining player-spell ids (104–106, 170/171) and the Leviathan (7028–7051). The thralls' ids moved to §3 when they were wired. When one of those is added, its ids are here. Vardorvis's 7139, 7078, 7145 and 7109 were here until the fight was simulated; they play now (§8).
+The Colosseum captures add only player-side ids outside its rules: weapon, prayer, equip,
 potion and hitsplat sounds (§1–§3), the gear block sets 2841–2845, potion-timer warnings (4195
 divine expiring, 3120 venom resistance expiring, 1792 and 3424 timers ending, 2607 a potion effect ending),
 the combat-style switch 3284 with 2241/2244, the gravestone (2237) and a drop (2739), plus the Civitas
 gladiators' 2500/2548/2562 (`sound_area` range 5) seen in the lobby after the player's death (A:5309).
 
-## 9. Uncaptured lookups
+## 10. Uncaptured lookups
 
 For sounds no capture covers, consult
 [`SoundEffectID.java`](https://github.com/runelite/runelite/blob/ced4c4aba7a3cb7cace42e1f0c25a5f79b7faef2/runelite-api/src/main/java/net/runelite/api/SoundEffectID.java)

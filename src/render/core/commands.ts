@@ -192,7 +192,7 @@ export interface HitsplatOverlay {
   screenY: number;
   /** Damage number to display (0 = blue block splat) */
   amount: number;
-  type: 'damage' | 'block' | 'poison' | 'venom' | 'heal' | 'doom' | 'burn';
+  type: 'damage' | 'block' | 'poison' | 'venom' | 'heal' | 'doom' | 'burn' | 'bleed';
   /** Unique key for DOM recycling */
   key: string;
   /** 0..1 progress through the hitsplat lifecycle */

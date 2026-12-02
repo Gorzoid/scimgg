@@ -15,6 +15,9 @@ export const GAME_TICK_MS = 600;
  */
 export const CLIENT_TICK_MS = 20;
 
+/** Client cycles per game tick (30): the clock interface and graphic delays are counted in. */
+export const CLIENT_CYCLES_PER_TICK = GAME_TICK_MS / CLIENT_TICK_MS;
+
 export interface AnimationSequence {
   id: number;
   frameIds: number[];

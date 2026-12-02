@@ -12,6 +12,7 @@ import type { LineMarker } from '../../types/lineMarkers';
 import type { NpcHighlightEntry } from '../../types/npcHighlight';
 import type { PillarAdditionsPlugins } from '../../types/pillarAdditions';
 import type { RestoredPresentation } from '../../types/restoredPresentation';
+import type { SceneDisplayEdits } from '../../types/sceneDisplayEdits';
 import type { Coordinate, SimulationState } from '../../types/simulation';
 import type { TileGridStyle } from '../../types/tileGrid';
 import type { TileIndicatorConfig } from '../../types/tileIndicators';
@@ -58,6 +59,8 @@ export interface SceneOptions {
   tzhaarHpTracker?: TzhaarHpTrackerOptions | null;
   /** The Inferno and Colosseum Additions plugins' options, each `null` while it is off. */
   pillarAdditions?: PillarAdditionsPlugins | null;
+  /** The loaded encounter's plugin's drawing edits (Vardorvis Additions); absent or `null` for none. */
+  displayEdits?: SceneDisplayEdits | null;
 }
 
 export interface InteractionState {

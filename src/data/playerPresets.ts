@@ -2038,6 +2038,39 @@ EQUIPMENT_PRESETS.duke = {
   naked: { ...NO_EQUIPMENT_FALLBACK, inventory: unarmedDukeInventory },
 };
 
+// Awakened Vardorvis, a chosen single-style melee practice setup, cited against https://oldschool.runescape.wiki/w/Vardorvis/Strategies?oldid=15404623. Worn, from the melee equipment table: Infernal cape (Back), Amulet of rancour (Neck; the Equipment section strongly recommends it in Awakened), Ferocious gloves (Hands), Avernic treads (max) (Feet), Bellator ring (Ring) and the Soulreaper axe (Weapon; the Equipment section calls it the best weapon). The helm, chest and legs are the Radiant oathplate shared with the Duke preset, where the table lists the plain Oathplate pieces. Inventory, from the Inventory section's Awakened list: Dragon claws (its special attack weapon), 2 Super combat potions and 1 Divine super combat potion (the list has 1 Super combat), 3 Super restores (2-3 listed), 4 Saradomin brews, 9 Anglerfish (7-9 listed) and 4 Halibut as the combo food in place of the listed Cooked karambwan, the Ring of shadows to teleport out, the Book of the dead and the Divine rune pouch, whose thralls come from YAMA_SUPPLIES. Rows of four: the special weapon and combat potions; the restores and an Anglerfish; four Anglerfish; the brews; four Anglerfish with four Halibut directly below them, so a double eat clicks an Anglerfish and then the Halibut under it; and the utilities bottom-right, beside the free slot the listed Awakener's orb takes. There is no switch cluster.
+const vardorvisEquipment = {
+  ...dukeEquipment,
+  weapon: 28338, // Soulreaper axe (two-handed, so no shield)
+  ring: 28316, // Bellator ring
+};
+const vardorvisInventory = parseInventoryFromSetup([
+  { id: 13652 }, // Dragon claws (special attack)
+  { id: 12695 }, // Super combat potion(4)
+  { id: 12695 }, // Super combat potion(4)
+  { id: 23685 }, // Divine super combat potion(4)
+  ...Array.from({ length: 3 }, () => ({ id: 3024 })), // Super restore(4)
+  { id: 13441 }, // Anglerfish
+  ...Array.from({ length: 4 }, () => ({ id: 13441 })), // Anglerfish
+  ...Array.from({ length: 4 }, () => ({ id: 6685 })), // Saradomin brew(4)
+  ...Array.from({ length: 4 }, () => ({ id: 13441 })), // Anglerfish
+  ...Array.from({ length: 4 }, () => ({ id: HALIBUT_ITEM_ID })), // Halibut, below the Anglerfish for combo eats
+  null, // free, where the Awakener's orb goes
+  { id: 28327 }, // Ring of shadows (teleport out)
+  { id: 25818 }, // Book of the dead
+  { id: 27281 }, // Divine rune pouch
+]);
+
+EQUIPMENT_PRESETS.vardorvis = {
+  soulreaper: {
+    name: 'Max (Soulreaper Axe)',
+    equipment: vardorvisEquipment,
+    inventory: vardorvisInventory,
+    supplies: YAMA_SUPPLIES,
+  },
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 // Derive every real set's requirements from the items it uses (see itemRequirements.ts),
 // so a set is only selectable when the player can wield/wear all of its gear. The
 // No-Equipment fallback stays requirement-free by design.

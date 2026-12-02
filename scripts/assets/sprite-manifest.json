@@ -94,6 +94,7 @@
     {"path":"public/assets/ui/combat-styles/whip_lash.png","size":[28,12],"layers":[{"sprite":287,"frame":0,"at":[0,0]}]},
     {"path":"public/assets/ui/equipment/call-follower.png","size":[28,22],"layers":[{"sprite":1343,"frame":0,"at":[0,0]}]},
     {"path":"public/assets/ui/equipment/guide-prices.png","size":[25,31],"layers":[{"sprite":1090,"frame":0,"at":[0,0]}],"colourMap":{"7f491b":"7f4a1b"}},
+    {"path":"public/assets/ui/hitsplat-bleed.png","size":[23,23],"layers":[{"sprite":4564,"frame":0,"at":[0,0]}]},
     {"path":"public/assets/ui/hitsplat-block.png","size":[24,23],"layers":[{"sprite":1630,"frame":0,"at":[0,0]}],"colourMap":{"04091e":"01021f","010347":"010340","1e1657":"17175e"}},
     {"path":"public/assets/ui/hitsplat-burn.png","size":[23,23],"layers":[{"sprite":4767,"frame":0,"at":[0,0]}],"colourMap":{"dd5000":"d34e00","f7ac0b":"f88100"}},
     {"path":"public/assets/ui/hitsplat-damage.png","size":[24,23],"layers":[{"sprite":1359,"frame":0,"at":[0,0]}],"colourMap":{"590000":"610101","940b00":"7f0303","ba0000":"c00000"}},

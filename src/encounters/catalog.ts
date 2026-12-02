@@ -71,6 +71,7 @@ const YAMA_VARIANT_KINDS = [
 
 export const DUKE_KIND = 'duke';
 export const LEGACY_DUKE_KIND = 'duke_practice';
+export const VARDORVIS_KIND = 'vardorvis';
 
 export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 1 },
@@ -107,6 +108,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     replayVersion: 3,
   },
   { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 2 },
+  { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 1 },
   { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, replayVersion: 1 },
 ];
 

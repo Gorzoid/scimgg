@@ -39,7 +39,7 @@ import { EQUIPMENT_PRESETS } from '../src/data/playerPresets';
 import { getAutocastableSpells } from '../src/data/spellCatalog';
 import { DEATH_CHARGE_SPELL, getSpellRuneRequirement } from '../src/data/spellRunes';
 import { getMeleeSweep, getWeaponCombatVisuals } from '../src/data/weaponCombatVisuals';
-import { DUKE_KIND, isRetiredEncounterKind } from '../src/encounters/catalog';
+import { DUKE_KIND, isRetiredEncounterKind, VARDORVIS_KIND } from '../src/encounters/catalog';
 import { DUKE_BILE_POOL_LOC_ID } from '../src/encounters/duke/constants';
 import { ENRAGE_HP } from '../src/encounters/duke/controls';
 import { LOBBY_BOSS_NPCS } from '../src/encounters/lobby/metadata';
@@ -110,6 +110,7 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   yama_p3_bloodied: fightAndDeath('yama_p3_bloodied'),
   yama_p3_glyphic: fightAndDeath('yama_p3_glyphic'),
   [DUKE_KIND]: ['startup duke', 'duke opening and enrage'],
+  [VARDORVIS_KIND]: ['startup vardorvis', ...fightAndDeath(VARDORVIS_KIND)],
   // The lobby's only runtime assets are its scene bosses, loaded and posed by its startup.
   lobby: ['startup lobby'],
   // Run from the Zuk entry (wave 69), where the boss and Zuk's practice commands live.

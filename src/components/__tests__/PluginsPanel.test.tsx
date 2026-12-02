@@ -225,6 +225,10 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onColosseumAdditionsToggle: noop,
   colosseumAdditions: PERSISTED_SETTINGS_DEFAULTS.colosseumAdditions,
   onColosseumAdditionsChange: noop,
+  vardorvisAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled,
+  onVardorvisAdditionsToggle: noop,
+  vardorvisAdditions: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions,
+  onVardorvisAdditionsChange: noop,
   uiScale: PERSISTED_SETTINGS_DEFAULTS.uiScale,
   onUiScaleChange: noop,
   stretchedModePluginEnabled: PERSISTED_SETTINGS_DEFAULTS.stretchedModePluginEnabled,
@@ -298,6 +302,13 @@ function expandStretchedMode(container: HTMLElement): HTMLElement {
   if (!titleButton) throw new Error('Stretched Mode title button not found');
   fireEvent.click(titleButton);
   return row;
+}
+
+/** The panel's headings and rows in document order: `# Heading` or a row's name. */
+function outline(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll('.plugins-group-label, .plugin-name'), (el) =>
+    el.classList.contains('plugins-group-label') ? `# ${el.textContent}` : (el.textContent ?? ''),
+  );
 }
 
 function expandPluginRow(container: HTMLElement, label: string): HTMLElement {
@@ -802,6 +813,77 @@ describe('PluginsPanel Inferno and Colosseum Additions', () => {
       hidePillars: true,
       markPillarTiles: false,
     });
+  });
+});
+
+describe('PluginsPanel Vardorvis Additions', () => {
+  it('shows only at Vardorvis, under his name, with its defaults, and reports one changed option', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <PluginsPanel {...baseProps} encounterKind="vardorvis" onVardorvisAdditionsChange={onChange} />,
+    );
+    expect(outline(container).slice(0, 3)).toEqual(['# Vardorvis', 'Vardorvis Additions', '# General']);
+    const row = expandPluginRow(container, 'Vardorvis Additions');
+    const style = within(row).getByRole('combobox', { name: 'Projectile style' }) as HTMLSelectElement;
+
+    expect(
+      ['Hide pillars', 'Draw pillars', 'Replace head projectiles', 'Hide ground clutter'].map((option) =>
+        checkboxByLabel(row, option).getAttribute('aria-checked'),
+      ),
+    ).toEqual(['false', 'true', 'true', 'false']);
+    expect(style.value).toBe('cox');
+    expect(Array.from(style.options, (option) => option.textContent)).toEqual(['Inferno', 'CoX', 'ToB', 'ToA']);
+
+    fireEvent.click(checkboxByLabel(row, 'Hide pillars'));
+    fireEvent.change(style, { target: { value: 'tob' } });
+    fireEvent.click(checkboxByLabel(row, 'Hide ground clutter'));
+
+    const defaults = PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions;
+    expect(onChange.mock.calls).toEqual([
+      [{ ...defaults, hidePillars: true }],
+      [{ ...defaults, headProjectileStyle: 'tob' }],
+      [{ ...defaults, hideGroundClutter: true }],
+    ]);
+  });
+
+  it('greys out Draw pillars while pillars are drawn, and reports its change once they are hidden', () => {
+    const onChange = vi.fn();
+    const hidden = { ...PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions, hidePillars: true };
+    const { container, rerender } = render(<PluginsPanel {...baseProps} encounterKind="vardorvis" />);
+    const row = expandPluginRow(container, 'Vardorvis Additions');
+    expect(checkboxByLabel(row, 'Draw pillars')).toBeDisabled();
+
+    rerender(
+      <PluginsPanel
+        {...baseProps}
+        encounterKind="vardorvis"
+        vardorvisAdditions={hidden}
+        onVardorvisAdditionsChange={onChange}
+      />,
+    );
+    expect(checkboxByLabel(row, 'Draw pillars')).toBeEnabled();
+    fireEvent.click(checkboxByLabel(row, 'Draw pillars'));
+    expect(onChange).toHaveBeenCalledWith({ ...hidden, drawPillars: false });
+  });
+
+  it('greys out the style while projectiles are not replaced', () => {
+    const { container } = render(
+      <PluginsPanel
+        {...baseProps}
+        encounterKind="vardorvis"
+        vardorvisAdditions={{ ...PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions, replaceHeadProjectiles: false }}
+      />,
+    );
+    const row = expandPluginRow(container, 'Vardorvis Additions');
+    expect(within(row).getByRole('combobox', { name: 'Projectile style' })).toBeDisabled();
+  });
+
+  it('is out of reach of search elsewhere, which says where it is', () => {
+    render(<PluginsPanel {...baseProps} encounterKind="inferno" />);
+    expect(getRevealAvailability(pluginSearchId('vardorvisAdditions', 'Hide pillars')).ok).toBe(false);
+    expect(settingsEntryById(pluginSearchId('vardorvisAdditions'))?.whenUnavailable?.reason).toBe(
+      'Available at Vardorvis.',
+    );
   });
 });
 
@@ -1340,12 +1422,6 @@ describe('PluginsPanel Tick Counter offset', () => {
 });
 
 describe('PluginsPanel groups', () => {
-  /** The panel's headings and rows in document order: `# Heading` or a row's name. */
-  function outline(container: HTMLElement): string[] {
-    return Array.from(container.querySelectorAll('.plugins-group-label, .plugin-name'), (el) =>
-      el.classList.contains('plugins-group-label') ? `# ${el.textContent}` : (el.textContent ?? ''),
-    );
-  }
   const setTimer = { enabled: false, readOnly: false, onToggle: noop };
 
   it('leads the Inferno with its plugins under its name, each saying where it acts, then the general list', () => {
@@ -1398,7 +1474,13 @@ describe('PluginsPanel groups', () => {
     const items = outline(container);
     expect(items[0]).toBe('Anti Drag');
     expect(items.some((item) => item.startsWith('# '))).toBe(false);
-    for (const name of ['Colosseum Additions', 'Inferno Additions', 'TzHaar HP Tracker', 'Zuk Set Timer']) {
+    for (const name of [
+      'Colosseum Additions',
+      'Inferno Additions',
+      'TzHaar HP Tracker',
+      'Zuk Set Timer',
+      'Vardorvis Additions',
+    ]) {
       expect(items).not.toContain(name);
     }
   });
@@ -1673,6 +1755,7 @@ describe('PluginsPanel settings-search anchors', () => {
       ).container,
     );
     collect(render(<PluginsPanel {...baseProps} encounterKind="sol_heredit" fixedLayout />).container);
+    collect(render(<PluginsPanel {...baseProps} encounterKind="vardorvis" />).container);
     return anchors;
   }
 

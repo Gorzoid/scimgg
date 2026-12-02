@@ -5,6 +5,7 @@ import { selectSetupToggles } from '../../components/EncounterPanel.helpers';
 import type { EncounterCredits } from '../../core/encounters/encounterFactory';
 import { resolveEncounterMapFootprint } from '../../core/encounters/mapFootprint';
 import { SimulationEngine } from '../../core/SimulationEngine';
+import { THRALL_KIND_VISUALS, THRALL_VARIANTS } from '../../core/thralls/thrallData';
 import { HEALING_TOTEM_NPC_ID } from '../../npcs/colosseum/constants';
 import { ZUK_HEALER_NPC_ID, ZUK_SEQS } from '../../npcs/inferno/constants';
 import { getEncounterRenderConfig } from '../../render/scene/encounterRenderConfig';
@@ -38,7 +39,12 @@ import {
   orbitYawToward,
 } from '../presentationModules';
 import { encounterRegistry } from '../registry';
-import { collectDeclaredNpcSeqIds, ENCOUNTER_RENDER_CONFIGS } from '../renderConfigs';
+import {
+  collectDeclaredNpcSeqIds,
+  collectDeclaredSpotAnimIds,
+  collectLoadedNpcTypes,
+  ENCOUNTER_RENDER_CONFIGS,
+} from '../renderConfigs';
 import { LEGACY_SLUG_TO_KIND, RETIRED_SLUG_TO_KIND, SLUG_TO_KIND } from '../slugs';
 import { YAMA_CONTRACTS } from '../yamaP3/contracts';
 
@@ -57,7 +63,7 @@ const YAMA_VARIANT_KINDS = [
 ] as const;
 
 /** Every kind that owns a descriptor, i.e. is selectable in the picker in its own right. */
-const BASE_KINDS = ['yama_p3', 'lobby', 'sol_heredit', 'inferno', 'duke', 'zulrah', 'great_olm'] as const;
+const BASE_KINDS = ['yama_p3', 'lobby', 'sol_heredit', 'inferno', 'duke', 'zulrah', 'vardorvis', 'great_olm'] as const;
 const BETA_ENCOUNTERS = [{ kind: 'sol_heredit', displayName: 'Fortis Colosseum', actorId: 'lobby-npc-2' }] as const;
 
 describe('encounter registration invariants', () => {
@@ -568,6 +574,7 @@ describe('encounter catalog invariants', () => {
         ['inferno', 'inferno'],
         ['awakened-duke', 'duke'],
         ['zulrah', 'zulrah'],
+        ['awakened-vardorvis', 'vardorvis'],
         ['olm', 'great_olm'],
       ]),
     );
@@ -719,6 +726,27 @@ describe('encounter catalog invariants', () => {
     expect([...ids.keys()].sort((a, b) => a - b)).toEqual([10, 11, 20, 21, 22, 23]);
     expect(ids.get(21)).toBe('test npc 2 spawn');
     expect(ids.get(23)).toBe('test npc 2 walk');
+  });
+
+  // Thralls load in every scene, so their assets are declared outside any one encounter's config.
+  it("declares every thrall's NPC type, seqs and graphics", () => {
+    const visuals = Object.values(THRALL_KIND_VISUALS);
+    const seqIds = collectDeclaredNpcSeqIds();
+    for (const { spawnSeqId, attackSeqId } of visuals) {
+      expect(seqIds.has(spawnSeqId), `seq ${spawnSeqId}`).toBe(true);
+      expect(seqIds.has(attackSeqId), `seq ${attackSeqId}`).toBe(true);
+    }
+    const loaded = collectLoadedNpcTypes().map((type) => type.npcTypeId);
+    for (const { npcTypeId } of THRALL_VARIANTS) expect(loaded, `npc ${npcTypeId}`).toContain(npcTypeId);
+    const spotAnimIds = collectDeclaredSpotAnimIds();
+    const graphics = visuals.flatMap((kind) => [
+      kind.playerCastSpotAnimId,
+      kind.spawnSpotAnimId,
+      ...(kind.projectileId === null ? [] : [kind.projectileId]),
+      ...(kind.impactSpotAnimId === null ? [] : [kind.impactSpotAnimId]),
+    ]);
+    expect(graphics.sort((a, b) => a - b)).toEqual([1873, 1874, 1875, 1903, 1904, 1905, 1906, 1907, 1908]);
+    for (const id of graphics) expect(spotAnimIds.has(id), `spotanim ${id}`).toBe(true);
   });
 
   it('opts only Sol healing totems into a relative transparent depth tolerance', () => {

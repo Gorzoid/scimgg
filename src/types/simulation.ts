@@ -11,6 +11,7 @@ import type { EquipmentStats } from './equipmentStats';
 import type { GroundItem } from './groundItems';
 import type { Inventory } from './inventory';
 import type { CombatTimers, CooldownTrackState, PlayerStats, RunEnergyState, SpecialAttackState } from './playerState';
+import { VARDORVIS_AXE_TRUE_TILES_KEY } from './vardorvis';
 
 export interface MechanicsConfig {
   infiniteHealth: boolean;
@@ -64,6 +65,8 @@ export interface MechanicsConfig {
    * death charge, so that is what the configurer says.
    */
   doubleDeathCharge?: boolean;
+  /** A thrall lasts twice as long once the Master Combat Achievement rewards are claimed (https://oldschool.runescape.wiki/w/Thrall). */
+  masterCombatAchievements?: boolean;
   upgradedPrayers?: boolean;
   zealPrayer?: boolean;
   /**
@@ -87,6 +90,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'infiniteSpecialAttack',
   'infinitePrayer',
   'doubleDeathCharge',
+  'masterCombatAchievements',
   'upgradedPrayers',
   'zealPrayer',
   'zukAttacks',
@@ -108,6 +112,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'infernoNorthEastPillarDestroyed',
   'yamaStartGlyphs',
   DUKE_ALWAYS_BILE_KEY,
+  VARDORVIS_AXE_TRUE_TILES_KEY,
   'olmAttacks',
   'olmMageHandDead',
   'olmShowFov',
@@ -124,6 +129,8 @@ export const DEFAULT_MECHANICS_CONFIG: MechanicsConfig = {
   // simulator has no account-unlock state to model, so an unlock a player would have by the time
   // they are here is assumed rather than hidden behind a switch they must find.
   doubleDeathCharge: true,
+  // On by default: players who bring thralls to these bosses mostly have the Master rewards (maintainer ruling).
+  masterCombatAchievements: true,
   upgradedPrayers: true,
   zealPrayer: false,
   // On by default. Off, every player's inventory silently fills with empty vials.
@@ -151,6 +158,7 @@ export const GLOBAL_MECHANICS_TOGGLES: MechanicsToggleInfo[] = [
  */
 export const GLOBAL_PLAYER_TOGGLES: MechanicsToggleInfo[] = [
   { key: 'doubleDeathCharge', label: 'Double Death Charge', group: 'player' },
+  { key: 'masterCombatAchievements', label: 'Master Combat Achievements', group: 'player' },
   {
     key: 'upgradedPrayers',
     label: 'Deadeye & Mystic Vigour',
@@ -226,11 +234,24 @@ export interface NpcCrawlMovement {
   readonly startTick: number;
 }
 
+/**
+ * A forced move taken this tick (`movementSpeed: 'leap'`): drawn straight from `from` to `to` over the tick
+ * with the NPC's idle base, not its walk or run, and facing the leap's exact bearing until its next tick.
+ * Authoritative position is `to`. Published only on the tick it was taken.
+ */
+export interface NpcLeapMovement {
+  readonly from: Coordinate;
+  readonly to: Coordinate;
+  readonly startTick: number;
+}
+
 export interface NpcSnapshot {
   id: string;
   npcTypeId: number;
   archetypeId: string;
   role: NpcRole;
+  /** The actor that owns this NPC (see `NpcActor.ownerId`); absent for a hostile NPC. */
+  ownerId?: ActorId;
   alive: boolean;
   position: Coordinate;
   previousPosition: Coordinate;
@@ -240,6 +261,7 @@ export interface NpcSnapshot {
    */
   movementPath?: Coordinate[];
   crawlMovement?: NpcCrawlMovement;
+  leapMovement?: NpcLeapMovement;
   facingAngle: number;
   /**
    * OSRS angle this NPC's facing is pinned to, when it is pinned at all (e.g. Zuk's
@@ -401,8 +423,12 @@ export interface DamageHistoryEntry {
   hpBefore: number;
   hpAfter: number;
   playerPosition?: Coordinate;
-  /** Expected damage for this attack cycle. Player attacks only. */
+  /** Expected damage for this attack cycle. Player-credited hits only (`source: 'PlayerAttack'`). */
   expectedHit?: number;
+  /** The actor this hit counts as dealt by when its source is not the player: `'player'` for their thrall's hits. */
+  readonly creditedToId?: string;
+  /** How a credited hit reached the target: `'thrall'` for the player's thrall. Absent on the player's own hits. */
+  readonly via?: 'thrall';
 }
 
 export enum EventType {

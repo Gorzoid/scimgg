@@ -122,8 +122,10 @@ interface LiveClockAnchor {
   readonly speed: number;
 }
 
+/** A recorded frame is one: `actions` is optional so a hand-built display frame need not carry any. */
 export type ReplayDisplayFrame = Readonly<
-  Pick<ReplayFrame, 'state' | 'events' | 'dpsProjection' | 'effectContext' | 'startMs' | 'timing'>
+  Pick<ReplayFrame, 'state' | 'events' | 'dpsProjection' | 'effectContext' | 'startMs' | 'timing'> &
+    Partial<Pick<ReplayFrame, 'actions'>>
 >;
 
 /** Where an unadvanced fresh run actually starts; see {@link ReplayRecorder.finalizeUnadvancedStart}. */

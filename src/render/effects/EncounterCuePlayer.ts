@@ -126,6 +126,11 @@ export class EncounterCuePlayer {
     this.dropEndedLives(destination);
   }
 
+  /** See {@link NpcProjectileFlights.setSpotAnimSubstitutes}; graphics keep their own spotanims. */
+  setProjectileSubstitutes(substitutes: ReadonlyMap<number, number>): void {
+    this.flights.setSpotAnimSubstitutes(substitutes);
+  }
+
   /** The clips due by `cycle`, in start order (emission order within a cycle), removed from the queue. */
   takeAnimations(cycle: number): ScheduledEncounterClip[] {
     let due = 0;

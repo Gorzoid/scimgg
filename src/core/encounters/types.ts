@@ -196,9 +196,26 @@ export type AmmoSlot = 'ammo' | 'quiver-ammo';
 /** Clickable equipment-panel slots, including ammunition stored outside PlayerEquipment. */
 export type EquipmentClickSlot = EquipmentSlot | AmmoSlot;
 
+/** A click on component `component` (its index) of an encounter's on-screen interface `interfaceId`. */
+export interface EncounterInterfaceClick {
+  readonly interfaceId: string;
+  readonly component: number;
+}
+
 export interface EncounterInputState {
   /** Equipment slots the player clicked this tick (e.g. for grapple parry). */
   equipmentSlotClicks: readonly EquipmentClickSlot[];
+  /** On-screen interface components the player clicked this tick, in click order. */
+  interfaceClicks: readonly EncounterInterfaceClick[];
+}
+
+/**
+ * A press on component `component` of an encounter's on-screen interface, at the client cycle it was made on (the cycle the overlay showed, floored). The client answers a press itself from the next cycle, before the server sees the click, so the press is kept apart from the `interfaceClick` that reaches the encounter through the input lag: it is presentation only, and the engine never reads it. A replay keeps it (`EngineAction` `interfacePress`) so it draws the same answer from the same cycle.
+ */
+export interface InterfacePress {
+  readonly interfaceId: string;
+  readonly component: number;
+  readonly cycle: number;
 }
 
 /**
@@ -208,14 +225,19 @@ export interface EncounterInputState {
 export type EncounterNpcInteraction = { readonly kind: 'npcInteraction'; readonly targetId: ActorId };
 export type EncounterInput =
   | { readonly kind: 'equipmentSlotClick'; readonly slot: EquipmentClickSlot }
+  | ({ readonly kind: 'interfaceClick' } & EncounterInterfaceClick)
   | EncounterNpcInteraction;
 
 export interface NpcMovementRequest {
   npcId: string;
   /** Ordered step tiles taken this tick; the encounter decides max speed. */
   path: Coordinate[];
-  /** Only one adjacent step is accepted; its visual segment lasts two ticks. */
-  movementSpeed?: 'crawl';
+  /**
+   * `crawl`: only one adjacent step is accepted; its visual segment lasts two ticks.
+   * `leap`: a forced move straight to the path's last tile, any distance, drawn as one straight line over the
+   * tick under the NPC's idle base, facing the leap's exact bearing for that tick (`NpcLeapMovement`).
+   */
+  movementSpeed?: 'crawl' | 'leap';
 }
 
 export interface NpcMovementInfo {
@@ -338,6 +360,11 @@ export interface EncounterContext {
    * the bind ends), and inputs such as prayers and the inventory still apply.
    */
   bindPlayerMovementUntil: (unbindTick: number) => void;
+  /**
+   * Ends a movement bind early ({@link bindPlayerMovementUntil}): the player may step again from the
+   * next tick, whichever band calls it, so the current tick's step is held either way.
+   */
+  releasePlayerMovementBind: () => void;
 }
 
 /**
@@ -370,7 +397,10 @@ export type EncounterPlayerAttackInfo = Readonly<
   Pick<
     DamageAppliedInfo,
     'tick' | 'sourceId' | 'targetId' | 'attackType' | 'baseDamage' | 'effectiveDamage' | 'hpBefore' | 'hpAfter'
-  >
+  > & {
+    /** Set when the hit is the player's thrall's, credited to the player; `sourceId` is then the thrall. */
+    via?: 'thrall';
+  }
 >;
 
 export interface EncounterPlayerAttackContext {
@@ -403,6 +433,8 @@ export interface EncounterPlayerAttackStartedInfo {
    */
   readonly accurate: boolean;
   readonly rolledDamage: number;
+  /** See {@link EncounterPlayerAttackInfo.via}. */
+  readonly via?: 'thrall';
 }
 
 export interface NpcAttackRequest {
@@ -432,6 +464,10 @@ export interface NpcAttackRequest {
    * ticks (JalTok-Jad), and `'impact'` only for a mechanic that genuinely resolves late.
    */
   readonly prayerCheckAt?: PrayerCheckTiming;
+  /** The actor the hit counts as dealt by: `'player'` for the player's thrall. See {@link AttackResolution.creditedToId}. */
+  readonly creditedToId?: ActorId;
+  /** The mean damage of a credited hit, for the HUD's expected rate (`DamageHistoryEntry.expectedHit`). */
+  readonly expectedHit?: number;
 }
 
 export interface EnvironmentalDamage {
@@ -445,17 +481,20 @@ export interface EnvironmentalDamage {
   /** Ordinary poison/venom severity, applied through the engine's existing immunity/timer policy. */
   applyPoison?: number;
   /**
-   * The splat a damaging hit shows instead of the red one (Duke's bile pools show a poison splat).
-   * Presentation only: the hit is still a direct hit, not a poison pulse, so Redemption and the
-   * encounter's `onPlayerDamageTaken` treat it like any other. A zero still shows a block.
+   * The splat a damaging hit shows instead of the red one (Duke's bile pools show a poison splat,
+   * Vardorvis' bleed its bleed splat). Presentation only: the hit is still a direct hit, not a poison
+   * pulse, so Redemption and the encounter's `onPlayerDamageTaken` treat it like any other. A zero
+   * still shows a block. The hit sound follows the splat's type (a bleed splat is silent).
    */
-  hitsplatType?: 'poison';
+  hitsplatType?: 'poison' | 'bleed';
   /**
    * The hit switches protection prayers off and refuses them until this many ticks after it lands
    * ("You've been injured and can't use protection prayers!"). Captures of other bosses show the
    * prayer dropping on the hit tick, with the lockout length set per attack.
    */
   disablesProtectionPrayersForTicks?: number;
+  /** The overhead the hit is checked against, for a hit decided earlier in the tick than it lands (returned from `processPostTick`), so a prayer dropped in between does not count. Omitted, the hit meets the overhead the player has as it lands. */
+  checkedPrayer?: PrayerType | null;
   /**
    * The NPC a recoil ring reflects this damage onto, as for any NPC hit (`CombatSystem.queueRecoil`):
    * set it only where the damage recoils (Zulrah's tail slam). It controls recoil, not attribution, so
@@ -600,6 +639,18 @@ export interface DebugFlagInfo {
 }
 
 /**
+ * A run setup an encounter keeps in the address beside its route path (`/<encounter-slug>/?<param>=<value>`): written from the saved setup while the encounter is the route, and read back when the address opens it (`src/encounters/routeQuery.ts`).
+ */
+export interface EncounterRouteQueryCodec {
+  /** Every parameter name it reads or writes. */
+  readonly params: readonly string[];
+  /** The mechanics `search` asks for; null when it carries none of `params`. A bad value falls back to a valid one, and it never throws. */
+  readonly read: (search: URLSearchParams) => Partial<MechanicsConfig> | null;
+  /** The raw query, without `?`, for the saved `mechanics`; '' for the default setup, so the plain route stays plain. */
+  readonly write: (mechanics: Readonly<Partial<MechanicsConfig>>) => string;
+}
+
+/**
  * The static control surface of one encounter kind: everything the settings UI, Practice and
  * debug overlay render for it. Lives on the manifest (`encounters/modules.ts`), keyed per
  * kind including variants, so the UI never instantiates a fight to draw a settings list.
@@ -613,6 +664,7 @@ export interface EncounterControls {
   readonly debugActions: readonly DebugActionInfo[];
   readonly bossHpPresets?: readonly BossHpPreset[];
   readonly debugFlags?: readonly DebugFlagInfo[];
+  readonly routeQuery?: EncounterRouteQueryCodec;
 }
 
 /** A fresh run an encounter offers in answer to one of its practice commands. */

@@ -68,6 +68,7 @@ import type { FightStartCountdownPhase } from '../../graphics/sceneObjectTypes';
 import { createProjection3D, getOsrsCameraDistance, type Projection3D } from '../../projections/Projection3D';
 import { orbitCameraStateToReplayViewportState } from '../../projections/replayViewportMapper';
 import { InfernoSceneCompositor } from '../../scene/InfernoSceneCompositor';
+import { THRALL_NPC_RENDER_TYPES } from '../../scene/thrallRenderConfig';
 import type { RenderContext, SceneBuilderLike, SceneCutsceneFrame } from '../../scene/types';
 import { createZukSceneBuilder } from '../../scene/zukSceneBuilder';
 import { MAX_CONSECUTIVE_LIVE_FRAME_FAILURES, RenderViewport3D } from '../RenderViewport3D';
@@ -1432,6 +1433,174 @@ describe('RenderViewport3D mouse input', () => {
     expect(targets.at(-1)).toEqual([32, 37]);
   });
 
+  it('takes no click, menu or hover from the scene while an encounter interface blocks the game view', () => {
+    const onTileClick = vi.fn();
+    const onVoidClick = vi.fn(() => true);
+    const onContextMenu = vi.fn(() => ({ kind: 'claimed' }) as const);
+    const onHoveredTileChange = vi.fn();
+    const onReplayCursorClick = vi.fn();
+    const view = (blocked: boolean) => (
+      <RenderViewport3D
+        simulationState={makeSimulationState()}
+        onTileClick={onTileClick}
+        showCoordinates={false}
+        renderer={makeRenderer()}
+        sceneBuilder={makeSceneBuilder()}
+        onVoidClick={onVoidClick}
+        onContextMenu={onContextMenu}
+        onHoveredTileChange={onHoveredTileChange}
+        onReplayCursorClick={onReplayCursorClick}
+        sceneInputBlocked={blocked}
+      />
+    );
+    const { rerender } = render(view(false));
+    const canvas = screen.getByLabelText('3D Game Grid');
+    stubCanvasRect(canvas);
+    fireEvent.mouseMove(canvas, { clientX: 400, clientY: 300 });
+    expect(onHoveredTileChange).toHaveBeenLastCalledWith(expect.anything(), { x: 400, y: 300 });
+
+    // The block ends the hover under a still cursor at once.
+    rerender(view(true));
+    expect(onHoveredTileChange).toHaveBeenLastCalledWith(null, { x: -1, y: -1 });
+    onHoveredTileChange.mockClear();
+    fireEvent.mouseMove(canvas, { clientX: 410, clientY: 300 });
+    fireEvent(canvas, mouseDownEvent({ button: 0, buttons: 1, clientX: 120, clientY: 130 }, 2345));
+    fireEvent.mouseDown(canvas, { button: 2, buttons: 2, clientX: 120, clientY: 130 });
+    expect(onHoveredTileChange).not.toHaveBeenCalled();
+    expect(onTileClick).not.toHaveBeenCalled();
+    expect(onVoidClick).not.toHaveBeenCalled();
+    expect(onContextMenu).not.toHaveBeenCalled();
+    expect(onReplayCursorClick).not.toHaveBeenCalled();
+
+    // Once it closes the scene takes them again.
+    rerender(view(false));
+    fireEvent.mouseDown(canvas, { button: 2, buttons: 2, clientX: 120, clientY: 130 });
+    expect(onContextMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no hover behind a blocking interface from a replay cursor, a camera drag or a drag the block began in', () => {
+    let frame: FrameRequestCallback | undefined;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frame = callback;
+      return 1;
+    });
+    const onHoveredTileChange = vi.fn();
+    // Built once: a new state, renderer or scene builder on the rerender would rebuild the scene and end the drag
+    // before the block starts, leaving the drag half of this test vacuous.
+    const simulationState = makeSimulationState();
+    const renderer = makeRenderer();
+    const sceneBuilder = makeSceneBuilder();
+    const onTileClick = vi.fn();
+    const view = (blocked: boolean) => (
+      <RenderViewport3D
+        simulationState={simulationState}
+        onTileClick={onTileClick}
+        showCoordinates={false}
+        renderer={renderer}
+        sceneBuilder={sceneBuilder}
+        onHoveredTileChange={onHoveredTileChange}
+        sceneInputBlocked={blocked}
+      />
+    );
+    const { rerender } = render(view(false));
+    const canvas = screen.getByLabelText('3D Game Grid');
+    stubCanvasRect(canvas);
+    fireEvent.mouseMove(canvas, { clientX: 250, clientY: 200 });
+    // A middle drag is under way when the interface opens: the hover still ends at once.
+    fireEvent.mouseDown(canvas, { button: 1, buttons: 4, clientX: 250, clientY: 200 });
+    rerender(view(true));
+    expect(onHoveredTileChange).toHaveBeenLastCalledWith(null, { x: -1, y: -1 });
+    onHoveredTileChange.mockClear();
+
+    // The drag turns the camera, but brings no hover back, and nor do the frames after it.
+    fireEvent.mouseMove(window, { clientX: 300, clientY: 220, buttons: 4 });
+    act(() => frame?.(1000));
+    fireEvent.mouseUp(window, { button: 1, clientX: 300, clientY: 220 });
+    // A replay cursor's synthetic hover is game input too.
+    runSyntheticInput(() => fireEvent.mouseMove(canvas, { clientX: 400, clientY: 300 }));
+    act(() => frame?.(1016));
+    expect(onHoveredTileChange).not.toHaveBeenCalled();
+  });
+
+  it('turns the camera on a right drag behind a blocking interface only where right click moves the camera', () => {
+    const onContextMenu = vi.fn(() => ({ kind: 'claimed' }) as const);
+    const onCameraChange = vi.fn();
+    const view = (rightClickMovesCamera: boolean) => (
+      <RenderViewport3D
+        simulationState={makeSimulationState()}
+        onTileClick={vi.fn()}
+        showCoordinates={false}
+        renderer={makeRenderer()}
+        sceneBuilder={makeSceneBuilder()}
+        onContextMenu={onContextMenu}
+        onCameraChange={onCameraChange}
+        sceneInputBlocked
+        rightClickMovesCamera={rightClickMovesCamera}
+      />
+    );
+    const { rerender } = render(view(true));
+    const canvas = screen.getByLabelText('3D Game Grid');
+    stubCanvasRect(canvas);
+    fireEvent.mouseDown(canvas, { button: 2, buttons: 2, clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(window, { clientX: 160, clientY: 100, buttons: 2 });
+    fireEvent.mouseUp(window, { button: 2, clientX: 160, clientY: 100 });
+    expect(onCameraChange).toHaveBeenCalled();
+    expect(onContextMenu).not.toHaveBeenCalled();
+
+    rerender(view(false));
+    onCameraChange.mockClear();
+    fireEvent.mouseDown(canvas, { button: 2, buttons: 2, clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(window, { clientX: 160, clientY: 100, buttons: 2 });
+    expect(onCameraChange).not.toHaveBeenCalled();
+    expect(onContextMenu).not.toHaveBeenCalled();
+  });
+
+  it('opens no menu on a long press behind a blocking interface', () => {
+    vi.useFakeTimers();
+    try {
+      const onContextMenu = vi.fn(() => ({ kind: 'claimed' }) as const);
+      const view = (blocked: boolean) => (
+        <RenderViewport3D
+          simulationState={makeSimulationState()}
+          onTileClick={vi.fn()}
+          showCoordinates={false}
+          renderer={makeRenderer()}
+          sceneBuilder={makeSceneBuilder()}
+          onContextMenu={onContextMenu}
+          sceneInputBlocked={blocked}
+        />
+      );
+      const { rerender } = render(view(true));
+      const canvas = screen.getByLabelText('3D Game Grid');
+      stubCanvasRect(canvas);
+      const longPress = () => {
+        const touch = (type: string) =>
+          fireEvent(
+            canvas,
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerType: 'touch',
+              pointerId: 7,
+              isPrimary: true,
+              clientX: 120,
+              clientY: 130,
+            }),
+          );
+        touch('pointerdown');
+        act(() => vi.advanceTimersByTime(400));
+        touch('pointerup');
+      };
+      longPress();
+      expect(onContextMenu).not.toHaveBeenCalled();
+      rerender(view(false));
+      longPress();
+      expect(onContextMenu).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('blocks physical tile and void clicks while watch input is gated', () => {
     const onReplayCursorClick = vi.fn();
     const onTileClick = vi.fn();
@@ -2176,7 +2345,9 @@ describe('RenderViewport3D scene readiness', () => {
       animationSystem,
       expect.objectContaining({ deathSeqId: 2638, deathDurationMs: 1800 }),
     );
-    const declared = INFERNO_RENDER_CONFIG.preloadNpcTypes?.map(({ npcTypeId }) => npcTypeId) ?? [];
+    const declared = [...(INFERNO_RENDER_CONFIG.preloadNpcTypes ?? []), ...THRALL_NPC_RENDER_TYPES].map(
+      ({ npcTypeId }) => npcTypeId,
+    );
     expect(loadNpcType.mock.calls.map(([npcTypeId]) => npcTypeId)).toEqual(declared);
     scene.dispose();
   });

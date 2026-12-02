@@ -1042,6 +1042,31 @@ describe('RenderViewport mouse input', () => {
     expect(onTileClick).not.toHaveBeenCalled();
   });
 
+  it('takes no tile click while an encounter interface blocks the game view', () => {
+    const onReplayCursorClick = vi.fn();
+    const onTileClick = vi.fn();
+    const view = (blocked: boolean) => (
+      <RenderViewport
+        simulationState={makeSimulationState()}
+        onTileClick={onTileClick}
+        showCoordinates={false}
+        renderer={makeRenderer()}
+        sceneBuilder={makeSceneBuilder()}
+        onReplayCursorClick={onReplayCursorClick}
+        sceneInputBlocked={blocked}
+      />
+    );
+    const { rerender } = render(view(true));
+    const canvas = screen.getByLabelText('Game Grid');
+    stubCanvasRect(canvas);
+    fireEvent(canvas, mouseDownEvent({ button: 0, buttons: 1, clientX: 400, clientY: 300 }, 3456));
+    expect(onReplayCursorClick).not.toHaveBeenCalled();
+    expect(onTileClick).not.toHaveBeenCalled();
+    rerender(view(false));
+    fireEvent(canvas, mouseDownEvent({ button: 0, buttons: 1, clientX: 400, clientY: 300 }, 3457));
+    expect(onTileClick).toHaveBeenCalledTimes(1);
+  });
+
   it('picks tiles across the supplied arena extent, the square north of the origin included', () => {
     let frame: FrameRequestCallback | undefined;
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {

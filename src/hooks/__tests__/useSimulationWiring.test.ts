@@ -17,7 +17,7 @@ import {
 } from '../../core/constants';
 import type { EncounterModifierSelection } from '../../core/encounters/encounterFactory';
 import { type InfernoSnapshot, isSolHereditSnapshot } from '../../core/encounters/snapshot';
-import type { EquipmentClickSlot } from '../../core/encounters/types';
+import type { EncounterContext, EncounterInput, EquipmentClickSlot } from '../../core/encounters/types';
 import { ReplayRecorder } from '../../core/ReplayRecorder';
 import { SimulationEngine } from '../../core/SimulationEngine';
 import type { WorldState } from '../../core/WorldState';
@@ -545,6 +545,205 @@ describe('useSimulationWiring grapple input lag', () => {
     expect(replayEngine.getDamageHistory()).toEqual(engine.getDamageHistory());
     expect(replayEngine.getState().encounter).toEqual(engine.getState().encounter);
     expect(replayEngine.getState().playerEquipment).toEqual(equipment);
+  });
+});
+
+/** The lobby with no intro, accepting interface clicks on `'test'` and noting what reaches its NPC band. */
+class InterfaceClickProbeEncounter extends LobbyEncounter {
+  readonly observed: { tick: number; clicks: { interfaceId: string; component: number }[] }[] = [];
+
+  override getIntroConfig(): null {
+    return null;
+  }
+
+  acceptsInput(input: EncounterInput): boolean {
+    return input.kind === 'interfaceClick' && input.interfaceId === 'test';
+  }
+
+  completeNpcBand(ctx: EncounterContext): [] {
+    const clicks = ctx.inputs?.interfaceClicks ?? [];
+    if (clicks.length > 0) this.observed.push({ tick: ctx.tick, clicks: [...clicks] });
+    return [];
+  }
+}
+
+describe('useSimulationWiring interface click input', () => {
+  let nowMs: number;
+  let frames: Map<number, FrameRequestCallback>;
+  let params: WiringParams;
+
+  beforeEach(() => {
+    nowMs = 0;
+    frames = new Map();
+    let nextId = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.set(++nextId, callback);
+      return nextId;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames.delete(id);
+    });
+    params = createParams({
+      autoAdvance: true,
+      isFullyLoaded: true,
+      activeMechanicsConfig: { ...DEFAULT_MECHANICS_CONFIG, infiniteHealth: true },
+    });
+  });
+
+  afterEach(() => params.audioEngine.dispose());
+
+  function advanceFrame(timeMs: number): void {
+    nowMs = timeMs;
+    const queued = [...frames.values()];
+    frames.clear();
+    act(() => {
+      for (const callback of queued) callback(timeMs);
+    });
+  }
+
+  function mount() {
+    const view = renderHook(() => useSimulationWiring(params));
+    const encounter = new InterfaceClickProbeEncounter();
+    const engine = new SimulationEngine({ encounter, combatSeed: 123 });
+    engine.setMechanicsConfig(params.activeMechanicsConfig);
+    act(() => view.result.current.setEngine(engine));
+    return { result: view.result, engine, encounter };
+  }
+
+  it.each([
+    { inputLagMs: 50, processingOffset: 1 },
+    { inputLagMs: 200, processingOffset: 2 },
+  ])('records and delivers an accepted click $processingOffset tick(s) later with $inputLagMs ms lag', ({
+    inputLagMs,
+    processingOffset,
+  }) => {
+    params = { ...params, inputLagMs };
+    const { result, engine, encounter } = mount();
+    for (let tick = 1; tick <= 3; tick++) advanceFrame(tick * 600);
+    const start = engine.getState().currentTick;
+    const queue = vi.spyOn(engine, 'queueInterfaceClick');
+
+    // 100 ms before the next tick: 50 ms of lag still lands on it, 200 ms slips to the one after.
+    advanceFrame(3 * 600 + 500);
+    act(() => expect(result.current.handleInterfaceClick('test', 2, 107)).toBe(true));
+    expect(queue).not.toHaveBeenCalled();
+    for (let tick = 4; tick <= 6; tick++) advanceFrame(tick * 600);
+
+    expect(queue).toHaveBeenCalledOnce();
+    expect(encounter.observed).toEqual([
+      { tick: start + processingOffset, clicks: [{ interfaceId: 'test', component: 2 }] },
+    ]);
+    const recording = result.current.replay.exportReplayData();
+    const clickFrames = recording.frames.filter((frame) =>
+      frame.actions.some((action) => action.type === 'interfaceClick'),
+    );
+    expect(clickFrames.map((frame) => frame.state.currentTick)).toEqual([start + processingOffset]);
+    expect(clickFrames[0]?.actions).toContainEqual({ type: 'interfaceClick', interfaceId: 'test', component: 2 });
+  });
+
+  it('neither records nor queues a click the encounter rejects', () => {
+    const { result, engine, encounter } = mount();
+    for (let tick = 1; tick <= 2; tick++) advanceFrame(tick * 600);
+    const queue = vi.spyOn(engine, 'queueInterfaceClick');
+
+    act(() => expect(result.current.handleInterfaceClick('other', 2, 70)).toBe(false));
+    for (let tick = 3; tick <= 5; tick++) advanceFrame(tick * 600);
+
+    expect(queue).not.toHaveBeenCalled();
+    expect(encounter.observed).toEqual([]);
+    const recording = result.current.replay.exportReplayData();
+    expect(recording.frames.flatMap((frame) => frame.actions).some((action) => action.type === 'interfaceClick')).toBe(
+      false,
+    );
+  });
+
+  it('keeps a press at its cycle at once, and records it on the press while the click waits out the lag', () => {
+    params = { ...params, inputLagMs: 200 };
+    const { result } = mount();
+    for (let tick = 1; tick <= 3; tick++) advanceFrame(tick * 600);
+    advanceFrame(3 * 600 + 500);
+    act(() => expect(result.current.handleInterfaceClick('test', 2, 115)).toBe(true));
+    expect(result.current.interfacePresses).toEqual([{ interfaceId: 'test', component: 2, cycle: 115 }]);
+    for (let tick = 4; tick <= 6; tick++) advanceFrame(tick * 600);
+
+    const recording = result.current.replay.exportReplayData();
+    const frameOf = (type: string) =>
+      recording.frames.findIndex((frame) => frame.actions.some((action) => action.type === type));
+    // The press goes in with the next tick's frame, the click a tick later.
+    expect(recording.frames[frameOf('interfacePress')]?.actions).toContainEqual({
+      type: 'interfacePress',
+      interfaceId: 'test',
+      component: 2,
+      cycle: 115,
+    });
+    expect(frameOf('interfaceClick') - frameOf('interfacePress')).toBe(1);
+  });
+
+  it('keeps and records a press the engine refuses, without sending its click', () => {
+    const { result } = mount();
+    for (let tick = 1; tick <= 2; tick++) advanceFrame(tick * 600);
+    act(() => expect(result.current.handleInterfaceClick('other', 4, 70)).toBe(false));
+    expect(result.current.interfacePresses).toEqual([{ interfaceId: 'other', component: 4, cycle: 70 }]);
+    advanceFrame(3 * 600);
+    const actions = result.current.replay.exportReplayData().frames.flatMap((frame) => frame.actions);
+    expect(actions).toContainEqual({ type: 'interfacePress', interfaceId: 'other', component: 4, cycle: 70 });
+    expect(actions.some((action) => action.type === 'interfaceClick')).toBe(false);
+  });
+
+  it('shows the recording’s presses in replay, and forgets this session’s on a reset', () => {
+    const { result } = mount();
+    for (let tick = 1; tick <= 2; tick++) advanceFrame(tick * 600);
+    act(() => void result.current.handleInterfaceClick('test', 1, 65));
+    advanceFrame(3 * 600);
+    act(() => result.current.replay.controlProps.onEnterReplay());
+    expect(result.current.interfacePresses).toEqual([{ interfaceId: 'test', component: 1, cycle: 65 }]);
+    act(() => result.current.replay.controlProps.onExitReplay());
+    act(() => result.current.handleReset());
+    expect(result.current.interfacePresses).toEqual([]);
+  });
+
+  it('keeps the recording’s earlier presses when a replay is taken over', () => {
+    params = { ...params, sceneState: { kind: 'encounter', encounterKind: 'lobby' } as SceneState };
+    const { result, engine } = mount();
+    for (let tick = 1; tick <= 2; tick++) advanceFrame(tick * 600);
+    act(() => void result.current.handleInterfaceClick('test', 1, 65));
+    for (let tick = 3; tick <= 6; tick++) advanceFrame(tick * 600);
+    act(() => result.current.replay.controlProps.onEnterReplay());
+    act(() => result.current.replay.controlProps.onSeek(5));
+    expect(result.current.replay.controlProps.takeOverUnavailableReason).toBeNull();
+    act(() => {
+      void result.current.replay.controlProps.onTakeOver();
+    });
+    advanceFrame(6 * 600 + 100);
+    advanceFrame(6 * 600 + 116);
+    expect(result.current.engine).not.toBe(engine);
+    expect(result.current.replay.replayMode).toBe(false);
+    expect(result.current.interfacePresses).toEqual([{ interfaceId: 'test', component: 1, cycle: 65 }]);
+  });
+
+  it('plays an overlay’s sounds through the event audio at the shown tick', () => {
+    const { result } = mount();
+    for (let tick = 1; tick <= 2; tick++) advanceFrame(tick * 600);
+    const onEvents = vi.spyOn(params.eventAudioPlayerRef.current, 'onEvents');
+    act(() => result.current.handleInterfaceSounds([{ type: 'test_sound' } as never]));
+    expect(onEvents).toHaveBeenCalledOnce();
+    const [events] = onEvents.mock.calls[0];
+    expect(events).toEqual([
+      expect.objectContaining({ type: 'test_sound', tick: result.current.simulationState.currentTick }),
+    ]);
+  });
+
+  it('refuses clicks in replay mode', () => {
+    const { result, engine } = mount();
+    for (let tick = 1; tick <= 2; tick++) advanceFrame(tick * 600);
+    act(() => result.current.replay.controlProps.onEnterReplay());
+    expect(result.current.replay.replayMode).toBe(true);
+    const accepts = vi.spyOn(engine, 'acceptsEncounterInput');
+
+    act(() => expect(result.current.handleInterfaceClick('test', 2, 70)).toBe(false));
+
+    expect(accepts).not.toHaveBeenCalled();
   });
 });
 

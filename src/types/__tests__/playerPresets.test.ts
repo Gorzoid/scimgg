@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { findEquipmentCatalogItem, getCanonicalEquipmentItemId } from '../../data/equipmentCatalog';
 import { findInventoryItem } from '../../data/inventoryItemCatalog';
-import { ARDER_MUSCA_POISON_ITEM_ID } from '../../data/itemIds';
+import { ARDER_MUSCA_POISON_ITEM_ID, HALIBUT_ITEM_ID } from '../../data/itemIds';
 import { EQUIPMENT_PRESETS } from '../../data/playerPresets';
+import { COMBINATION_RUNE, RUNE } from '../../data/spellRunes';
 import { getDefaultLoadout, normalizeEncounterLoadout } from '../../hooks/encounterLoadoutStorage';
 
 describe('shipped preset equipment coverage', () => {
@@ -60,7 +61,44 @@ describe('shipped preset equipment coverage', () => {
     expect(Object.keys(presets)).toEqual(['burning_claws', 'naked']);
   });
 
-  it('resolves every initially equipped slot in all 43 real encounter presets', () => {
+  it('opens Vardorvis with the Soulreaper axe, Bellator ring, Dragon claws, thralls and no Duke-specific items', () => {
+    const presets = EQUIPMENT_PRESETS.vardorvis;
+    expect(Object.keys(presets)).toEqual(['soulreaper', 'naked']);
+    const { equipment, inventory, supplies } = getDefaultLoadout('vardorvis');
+
+    expect(equipment.weapon).toBe(28338); // Soulreaper axe
+    expect(equipment.shield).toBeUndefined();
+    expect(inventory).toHaveLength(28);
+    const ids = inventory.map((item) => item?.id);
+    expect(equipment.ring).toBe(28316); // Bellator ring
+    expect(ids).toContain(13652); // Dragon claws
+    expect(ids).not.toContain(29577); // Burning claws
+    expect(ids).not.toContain(ARDER_MUSCA_POISON_ITEM_ID);
+    expect(ids).not.toContain(29589);
+    expect(ids).not.toContain(22322);
+    expect(ids).toContain(25818);
+    expect(inventory[27]).toEqual({ id: 27281 });
+    expect(supplies?.spellbook).toBe('arceuus');
+    // Greater thrall: 10 fire, 5 blood, 1 cosmic; aether runes stand in for cosmic (see ARCEUUS_DIVINE_RUNE_POUCH).
+    const pouchIds = supplies?.runePouch?.slots.map((slot) => slot?.id);
+    expect(supplies?.runePouch?.kind).toBe('divine');
+    expect(pouchIds).toEqual(expect.arrayContaining([RUNE.fire, RUNE.blood, COMBINATION_RUNE.aether]));
+    const count = (id: number) => ids.filter((x) => x === id).length;
+    expect(ids.slice(0, 4)).toEqual([13652, 12695, 12695, 23685]); // Dragon claws, Super combat ×2, Divine super combat
+    expect(count(6685)).toBe(4); // Saradomin brew(4)
+    expect(count(3024)).toBe(3); // Super restore(4)
+    expect(count(13441)).toBe(9); // Anglerfish
+    expect(count(HALIBUT_ITEM_ID)).toBe(4);
+    expect(count(3144)).toBe(0); // no Cooked karambwan
+    // Bottom row: a free slot for the Awakener's orb, then Ring of shadows, Book of the dead and the rune pouch.
+    expect(ids.slice(24)).toEqual([undefined, 28327, 25818, 27281]);
+    // Every Halibut has an Anglerfish directly above it for a double eat.
+    ids.forEach((id, slot) => {
+      if (id === HALIBUT_ITEM_ID) expect(ids[slot - 4], `halibut at ${slot}`).toBe(13441);
+    });
+  });
+
+  it('resolves every initially equipped slot in all 44 real encounter presets', () => {
     const unresolved: string[] = [];
     let realPresetCount = 0;
 
@@ -76,7 +114,7 @@ describe('shipped preset equipment coverage', () => {
       }
     }
 
-    expect(realPresetCount).toBe(43);
+    expect(realPresetCount).toBe(44);
     expect(unresolved).toEqual([]);
   });
 

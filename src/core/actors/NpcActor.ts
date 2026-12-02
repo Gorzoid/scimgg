@@ -1,4 +1,4 @@
-import type { Coordinate, NpcCrawlMovement, NpcRole, TickNumber } from '../../types/simulation';
+import type { Coordinate, NpcCrawlMovement, NpcLeapMovement, NpcRole, TickNumber } from '../../types/simulation';
 import type { NpcDeathPolicy, NpcDeathRecord } from '../npcDeath';
 import type { ActorBase } from './ActorBase';
 import type { ActorId, ActorVitals, NpcCombatState, NpcFormulaStats } from './types';
@@ -69,6 +69,10 @@ export interface IncomingHitCap {
   readonly max: number;
 }
 
+export function isOwnedNpc(npc: NpcActor): boolean {
+  return npc.ownerId !== undefined;
+}
+
 export interface NpcDefinitionIdentity {
   readonly id: string;
 }
@@ -76,6 +80,8 @@ export interface NpcDefinitionIdentity {
 export interface NpcActor<State extends object = object> extends ActorBase {
   kind: 'npc';
   crawlMovement?: NpcCrawlMovement;
+  /** The last leap, kept until the NPC's next move, its death or its re-registration; the snapshot publishes it only on its own tick while the NPC still stands on `to`, so a reader of the actor must apply the same gate. */
+  leapMovement?: NpcLeapMovement;
   npcTypeId: number;
   archetypeId: string;
   history: Map<TickNumber, Coordinate>;
@@ -89,6 +95,8 @@ export interface NpcActor<State extends object = object> extends ActorBase {
   readonly definition?: NpcDefinitionIdentity;
   readonly state?: State;
   role?: NpcRole;
+  /** The actor that owns this NPC (a thrall's summoner). An owned NPC takes its turn but is outside the hostile roster `WorldState.getNpcs` returns. */
+  ownerId?: ActorId;
   formulaStats?: NpcFormulaStats;
   /**
    * Not drawn while set: the NPC stays in the world (hits already in flight still land on it) but has

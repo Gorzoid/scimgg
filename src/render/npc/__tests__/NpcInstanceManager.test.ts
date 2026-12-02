@@ -2615,13 +2615,20 @@ describe('NpcInstanceManager depth-enabled transparent ordering', () => {
     beforeAll(async () => {
       await Bzip2.initWasm();
       const files = await readCacheZipFiles(cachePath);
-      const cache = CacheSystem.fromMap('dat2', files, [0, 1, 2, 7]);
+      const cache = CacheSystem.fromMap('dat2', files, [0, 1, 2, 7, 22]);
       loader = new NpcModelLoader(
         new ArchiveNpcTypeLoader(cacheInfo, cache.getIndex(2).getArchive(9)),
         new IndexModelLoader(cache.getIndex(7)),
       );
       animation = new AnimationSystem();
-      animation.initialize(cacheInfo, cache.getIndex(0), cache.getIndex(1), cache.getIndex(2).getArchive(12));
+      // Skeletal sequences read their keyframes from index 22, as the app's cache manager passes it.
+      animation.initialize(
+        cacheInfo,
+        cache.getIndex(0),
+        cache.getIndex(1),
+        cache.getIndex(2).getArchive(12),
+        cache.getIndex(22),
+      );
     }, REAL_CACHE_TEST_TIMEOUT_MS);
 
     it.each([
@@ -2746,6 +2753,53 @@ describe('NpcInstanceManager depth-enabled transparent ordering', () => {
         manager.updateAnimations(0, 1, []);
         expect(pose('after')).toMatchObject({ seqId: 7561, currentFrameIndex: lastFrame });
         expect(meanHeight('after')).toBeCloseTo(rubble);
+      },
+      REAL_CACHE_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "sinks Vardorvis's leftover axe tendril (NPC 12229, skeletal seq 10336) into the ground from its spawn tick and holds it there",
+      async () => {
+        const manager = new NpcInstanceManager();
+        // As VARDORVIS_RENDER_CONFIG declares it.
+        await manager.loadNpcType(12229, loader, animation, {
+          idleSeqId: -1,
+          spawnSeqId: 10336,
+          holdFinishedClips: true,
+        });
+        const type = manager['typeRegistry'].get(12229)!;
+        expect(loader.loadNpcType(12229)?.idleSeqId).toBe(10334);
+        expect(type.animationSet?.idle).toBeUndefined();
+        expect(type.animationSet?.spawn).toMatchObject({ kind: 'skeletal', seqId: 10336 });
+
+        const spawnTick = 100;
+        const axe = { ...makeSnapshot({ id: 'axe', npcTypeId: 12229, position: [10, 10], size: 3 }), spawnTick };
+        const pose = () => manager['instanceRegistry'].get('axe')?.animController?.getFrameState();
+        const meanHeight = () => {
+          const instance = manager['instanceRegistry'].get('axe')!;
+          const heights = instance.posedVerticesY ?? instance.originalVerticesY!;
+          return heights.reduce((sum, y) => sum + y, 0) / heights.length;
+        };
+        manager.syncInstances([axe], 0, spawnTick * 30, spawnTick);
+        manager.updateAnimations(0, 1, []);
+        expect(pose()).toMatchObject({ seqId: 10336, currentFrameIndex: 0 });
+        const risen = meanHeight();
+        // 30 cycles (cache 2772), then 30 more past the tick its removal is due.
+        for (let cycle = 0; cycle < 60; cycle++) manager.updateAnimations(CLIENT_TICK_MS, 1, []);
+        expect(pose()).toMatchObject({ seqId: 10336, currentFrameIndex: 29 });
+        // Model Y grows downward: the sink takes the tendril's mass down into the floor.
+        expect(meanHeight() - risen).toBeGreaterThan(50);
+
+        // `holdFinishedClips` holds the finished spawn clip over the cache idle (10334) too.
+        const overIdle = new NpcInstanceManager();
+        await overIdle.loadNpcType(12229, loader, animation, { spawnSeqId: 10336, holdFinishedClips: true });
+        expect(overIdle['typeRegistry'].get(12229)?.animationSet?.idle?.seqId).toBe(10334);
+        overIdle.syncInstances([axe], 0, spawnTick * 30 + 45, spawnTick);
+        overIdle.updateAnimations(0, 1, []);
+        expect(overIdle['instanceRegistry'].get('axe')?.animController?.getFrameState()).toMatchObject({
+          seqId: 10336,
+          currentFrameIndex: 29,
+        });
       },
       REAL_CACHE_TEST_TIMEOUT_MS,
     );

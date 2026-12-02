@@ -284,6 +284,8 @@ const MALFORMED_SETTINGS = {
   },
   colosseumAdditionsEnabled: null,
   colosseumAdditions: 'pillars',
+  vardorvisAdditionsEnabled: 'yes',
+  vardorvisAdditions: { hidePillars: 'true', headProjectileStyle: 'zuk' },
   zukSetTimerPosition: { x: 'left', y: 0 },
   compactOrbsEnabled: 'false',
   compactOrbsLayout: 'diagonal',
@@ -1125,6 +1127,14 @@ describe('usePersistedSettings Zuk safe region mechanic', () => {
     const { result } = renderHook(() => usePersistedSettings());
 
     expect(result.current[0].mechanicsConfigPerEncounter.inferno?.zukShieldSafeTiles).toBe(true);
+  });
+
+  it('keeps the Vardorvis axe true tiles choice across a reload', () => {
+    writeSettings({ mechanicsConfigPerEncounter: { vardorvis: { vardorvisAxeTrueTiles: false } } });
+
+    const { result } = renderHook(() => usePersistedSettings());
+
+    expect(result.current[0].mechanicsConfigPerEncounter.vardorvis?.vardorvisAxeTrueTiles).toBe(false);
   });
 
   it('keeps Duke settings after the rename', () => {

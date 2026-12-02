@@ -1,5 +1,6 @@
 import type { NpcActor } from '../../actors/NpcActor';
 import type { PlayerActor } from '../../actors/PlayerActor';
+import { exactBearing } from '../../coordinates';
 
 export function facePlayerTowardNpc(player: PlayerActor, npc: NpcActor): void {
   const npcCenterX = npc.position[0] + npc.size / 2;
@@ -9,7 +10,5 @@ export function facePlayerTowardNpc(player: PlayerActor, npc: NpcActor): void {
   const faceDx = npcCenterX - playerCenterX;
   const faceDy = npcCenterY - playerCenterY;
   if (faceDx === 0 && faceDy === 0) return;
-
-  const radians = Math.atan2(-faceDx, -faceDy);
-  player.facing = ((Math.round(radians * (2048 / (2 * Math.PI))) % 2048) + 2048) % 2048;
+  player.facing = exactBearing(faceDx, faceDy);
 }

@@ -51,6 +51,11 @@ import {
   parseTzhaarHpTrackerOptions,
   type TzhaarHpTrackerOptions,
 } from '../types/tzhaarHpTracker';
+import {
+  DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
+  parseVardorvisAdditionsOptions,
+  type VardorvisAdditionsOptions,
+} from '../types/vardorvisAdditions';
 import type { GpuStatus } from '../util/gpuDetection';
 import { isAppleTouchDevice } from '../util/mobileDetection';
 import { isStorageNamespaced, loadSetting, saveSetting } from '../util/storage';
@@ -539,6 +544,10 @@ export interface PersistedSettings {
   /** Colosseum Additions plugin: the same options for the Colosseum's pillars. Presentation only. */
   colosseumAdditionsEnabled: boolean;
   colosseumAdditions: PillarAdditionsOptions;
+  /** Vardorvis Additions plugin: DT2 Boss Utilities' pillar hiding and Vardorvis Projectiles' swap, at Vardorvis. Presentation only. */
+  vardorvisAdditionsEnabled: boolean;
+  /** Its options: pillars, head projectiles and ground clutter. */
+  vardorvisAdditions: VardorvisAdditionsOptions;
   /**
    * Zuk set timer overlay position. `null` = never dragged, so the overlay's own
    * default slot applies. Replay presentation frames carry it as `panels.zukSetTimer` on a strict
@@ -835,6 +844,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   infernoAdditions: DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   colosseumAdditionsEnabled: false,
   colosseumAdditions: DEFAULT_PILLAR_ADDITIONS_OPTIONS,
+  vardorvisAdditionsEnabled: false,
+  vardorvisAdditions: DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
   zukSetTimerPosition: DEFAULT_ZUK_SET_TIMER_POSITION,
   compactOrbsEnabled: false,
   compactOrbsLayout: DEFAULT_COMPACT_ORBS_LAYOUT,
@@ -1360,6 +1371,8 @@ const PersistedSettingsShape = {
   infernoAdditions: z.unknown().transform(parsePillarAdditionsOptions),
   colosseumAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.colosseumAdditionsEnabled),
   colosseumAdditions: z.unknown().transform(parsePillarAdditionsOptions),
+  vardorvisAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled),
+  vardorvisAdditions: z.unknown().transform(parseVardorvisAdditionsOptions),
   zukSetTimerPosition: z.unknown().transform(parseStoredPosition),
   compactOrbsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.compactOrbsEnabled),
   compactOrbsLayout: z.unknown().transform(normalizeCompactOrbsLayout),

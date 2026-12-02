@@ -1,8 +1,8 @@
 import type { NpcMeshData, NpcModelLoader } from '../../rs/model/NpcModelLoader';
 import { modelDataToMesh } from '../../rs/model/NpcModelLoader';
-import type { SkeletalSeq } from '../../rs/model/skeletal/SkeletalSeq';
 import type { TextureLayerResolver } from '../../rs/model/textureUv';
 import { type AnimationSystem, CLIENT_TICK_MS } from '../core/animation';
+import { applyModelClipPose, loadModelClip, modelClipCycles, modelClipPose } from '../core/modelClip';
 
 /** OSRS model units per world tile, as every NPC model matrix scales them. */
 const MODEL_UNITS_PER_TILE = 128;
@@ -28,41 +28,6 @@ export interface BossPortraitPoser {
    * when the pose changes; a caller must not keep them across calls.
    */
   poseAt(ms: number): NpcMeshData;
-}
-
-type StandClip =
-  | { readonly kind: 'frames'; readonly frameIds: readonly number[]; readonly frameTicks: readonly number[] }
-  | { readonly kind: 'skeletal'; readonly seq: SkeletalSeq; readonly start: number; readonly ticks: number };
-
-/** Frame lengths count client ticks; a missing, zero or non-finite length still shows its frame for one. */
-function frameTicks(lengths: readonly number[], count: number): number[] {
-  return Array.from({ length: count }, (_, i) => {
-    const length = lengths[i];
-    return Number.isFinite(length) ? Math.max(1, Math.floor(length)) : 1;
-  });
-}
-
-function loadStandClip(animationSystem: AnimationSystem, seqId: number): StandClip | null {
-  if (seqId < 0) return null;
-  const seqType = animationSystem.loadSeqType(seqId);
-  if (!seqType) return null;
-  if (seqType.isSkeletalSeq()) {
-    const seq = animationSystem.loadSkeletalSeq(seqType.skeletalId);
-    if (!seq) return null;
-    return {
-      kind: 'skeletal',
-      seq,
-      start: seqType.skeletalStart,
-      ticks: Math.max(1, seqType.skeletalEnd - seqType.skeletalStart),
-    };
-  }
-  const frameIds = seqType.frameIds ?? [];
-  if (frameIds.length === 0) return null;
-  return { kind: 'frames', frameIds, frameTicks: frameTicks(seqType.frameLengths ?? [], frameIds.length) };
-}
-
-function clipTicks(clip: StandClip): number {
-  return clip.kind === 'skeletal' ? clip.ticks : clip.frameTicks.reduce((total, ticks) => total + ticks, 0);
 }
 
 /**
@@ -91,26 +56,15 @@ export function createBossPortraitPoser(
   const { widthScale, heightScale } = modelData;
 
   const seqId = subject.idleSeqId ?? npcModelLoader.loadNpcType(subject.npcTypeId)?.idleSeqId ?? -1;
-  const clip = animationSystem.isInitialized() ? loadStandClip(animationSystem, seqId) : null;
-  const totalTicks = clip ? clipTicks(clip) : 0;
+  const clip = animationSystem.isInitialized() ? loadModelClip(animationSystem, seqId) : null;
+  const totalTicks = clip ? modelClipCycles(clip) : 0;
 
   const applyTick = (tick: number): void => {
     model.verticesX.set(restX);
     model.verticesY.set(restY);
     model.verticesZ.set(restZ);
     if (restAlphas && model.faceAlphas) model.faceAlphas.set(restAlphas);
-    if (clip?.kind === 'skeletal') {
-      model.animateSkeletal(clip.seq, clip.start + tick);
-    } else if (clip) {
-      let remaining = tick;
-      let index = 0;
-      while (index < clip.frameIds.length - 1 && remaining >= clip.frameTicks[index]) {
-        remaining -= clip.frameTicks[index];
-        index++;
-      }
-      const frame = animationSystem.loadFrame(clip.frameIds[index]);
-      if (frame) model.animate(frame);
-    }
+    if (clip) applyModelClipPose(model, animationSystem, clip, modelClipPose(clip, tick));
     if (widthScale !== 128 || heightScale !== 128) model.resize(widthScale, heightScale, widthScale);
   };
 

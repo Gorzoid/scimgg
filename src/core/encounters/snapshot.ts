@@ -2,6 +2,7 @@ import type { DukeState, DukeVisuals } from '../../encounters/duke/snapshot';
 import type { GreatOlmPublicState, GreatOlmVisuals } from '../../encounters/greatOlm/snapshot';
 import type { InfernoPublicState, InfernoVisuals } from '../../encounters/inferno/snapshot';
 import type { SolHereditPublicState, SolHereditVisuals } from '../../encounters/solHeredit/snapshot';
+import type { VardorvisState, VardorvisVisuals } from '../../encounters/vardorvis/snapshot';
 import type { YamaEncounterKind } from '../../encounters/yamaP3/contracts';
 import type { YamaPublicState, YamaVisuals } from '../../encounters/yamaP3/snapshot';
 import type { ZukPublicState, ZukVisuals } from '../../encounters/zuk/snapshot';
@@ -46,6 +47,11 @@ export type EncounterSnapshot =
       readonly visuals: DukeVisuals;
     }
   | { readonly kind: 'zulrah'; readonly state: ZulrahPublicState; readonly visuals: ZulrahVisuals }
+  | {
+      readonly kind: 'vardorvis';
+      readonly state: VardorvisState;
+      readonly visuals: VardorvisVisuals;
+    }
   | {
       readonly kind: 'great_olm';
       readonly state: GreatOlmPublicState;

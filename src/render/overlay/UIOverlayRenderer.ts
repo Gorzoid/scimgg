@@ -31,7 +31,7 @@ export const PRAYER_OVERHEAD_ICON_PATHS: Readonly<Partial<Record<string, string>
 
 interface HitsplatEntry {
   amount: number;
-  type: 'damage' | 'block' | 'poison' | 'venom' | 'heal' | 'doom' | 'burn';
+  type: 'damage' | 'block' | 'poison' | 'venom' | 'heal' | 'doom' | 'burn' | 'bleed';
   spawnTick: number;
   expiryTick: number;
 }
@@ -44,6 +44,7 @@ const OVERLAY_TYPE_BY_HITSPLAT_TYPE: Partial<Record<HitsplatType, HitsplatEntry[
   doom: 'doom',
   heal: 'heal',
   burn: 'burn',
+  bleed: 'bleed',
 };
 
 interface ActorHitsplatState {
@@ -654,7 +655,7 @@ export class UIOverlayRenderer {
   private assignHitsplatSlot(
     actorState: ActorHitsplatState,
     amount: number,
-    type: 'damage' | 'block' | 'poison' | 'venom' | 'heal' | 'doom' | 'burn',
+    type: 'damage' | 'block' | 'poison' | 'venom' | 'heal' | 'doom' | 'burn' | 'bleed',
     spawnTick: number,
   ): void {
     const expiryTick = spawnTick + UIOverlayRenderer.HITSPLAT_DURATION_TICKS;

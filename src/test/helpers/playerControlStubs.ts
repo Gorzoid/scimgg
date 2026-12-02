@@ -1,6 +1,9 @@
 import type { EncounterContext } from '../../core/encounters/types';
 
-type PlayerControlOps = Pick<EncounterContext, 'teleportPlayer' | 'lockPlayerActionsUntil' | 'bindPlayerMovementUntil'>;
+type PlayerControlOps = Pick<
+  EncounterContext,
+  'teleportPlayer' | 'lockPlayerActionsUntil' | 'bindPlayerMovementUntil' | 'releasePlayerMovementBind'
+>;
 
 function unexpected(name: keyof PlayerControlOps): never {
   throw new Error(`${name} was called on a hand-built context; drive a real SimulationEngine to test player control`);
@@ -16,5 +19,6 @@ export function createUnusedPlayerControlOps(): PlayerControlOps {
     teleportPlayer: () => unexpected('teleportPlayer'),
     lockPlayerActionsUntil: () => unexpected('lockPlayerActionsUntil'),
     bindPlayerMovementUntil: () => unexpected('bindPlayerMovementUntil'),
+    releasePlayerMovementBind: () => unexpected('releasePlayerMovementBind'),
   };
 }

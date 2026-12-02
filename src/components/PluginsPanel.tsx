@@ -66,6 +66,11 @@ import {
   type TzhaarHpTrackerOptions,
 } from '../types/tzhaarHpTracker';
 import {
+  DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
+  HEAD_PROJECTILE_STYLES,
+  type VardorvisAdditionsOptions,
+} from '../types/vardorvisAdditions';
+import {
   TICK_CYCLE_MAX,
   TICK_CYCLE_MIN,
   TICK_FONT_SIZE_MAX,
@@ -356,6 +361,10 @@ interface PluginsPanelProps {
   onColosseumAdditionsToggle: () => void;
   colosseumAdditions: PillarAdditionsOptions;
   onColosseumAdditionsChange: (options: PillarAdditionsOptions) => void;
+  vardorvisAdditionsEnabled: boolean;
+  onVardorvisAdditionsToggle: () => void;
+  vardorvisAdditions: VardorvisAdditionsOptions;
+  onVardorvisAdditionsChange: (options: VardorvisAdditionsOptions) => void;
   uiScale: number;
   onUiScaleChange: (scale: number) => void;
   /** Stretched Mode's size for the Fixed layout, shown in place of the UI scale there. */
@@ -726,6 +735,71 @@ function PillarAdditionsSettings({
   );
 }
 
+/** Vardorvis Additions' options: each changes only what is drawn. */
+function VardorvisAdditionsSettings({
+  options,
+  onChange,
+}: {
+  options: VardorvisAdditionsOptions;
+  onChange: (options: VardorvisAdditionsOptions) => void;
+}) {
+  const defaults = DEFAULT_VARDORVIS_ADDITIONS_OPTIONS;
+  const checkbox = (
+    key: 'hidePillars' | 'drawPillars' | 'replaceHeadProjectiles' | 'hideGroundClutter',
+    label: string,
+    disabled = false,
+  ) => (
+    <SettingRow
+      isModified={options[key] !== defaults[key]}
+      onReset={() => onChange({ ...options, [key]: defaults[key] })}
+      searchId={pluginSearchId('vardorvisAdditions', label)}
+    >
+      <OsrsCheckbox
+        label={label}
+        checked={options[key]}
+        disabled={disabled}
+        onChange={() => onChange({ ...options, [key]: !options[key] })}
+      />
+    </SettingRow>
+  );
+  return (
+    <>
+      {checkbox('hidePillars', 'Hide pillars')}
+      {checkbox('drawPillars', 'Draw pillars', !options.hidePillars)}
+      {checkbox('replaceHeadProjectiles', 'Replace head projectiles')}
+      <div className="plugin-group" data-search-id={pluginSearchId('vardorvisAdditions', 'Projectile style')}>
+        <div className="plugin-group-label">Projectile style</div>
+        <SettingRow
+          // Anchored on its group, so a reveal marks the title with it.
+          searchId={null}
+          isModified={options.headProjectileStyle !== defaults.headProjectileStyle}
+          onReset={() => onChange({ ...options, headProjectileStyle: defaults.headProjectileStyle })}
+        >
+          <select
+            value={options.headProjectileStyle}
+            disabled={!options.replaceHeadProjectiles}
+            onChange={(event) => {
+              const headProjectileStyle = HEAD_PROJECTILE_STYLES.find(
+                (option) => option.value === event.target.value,
+              )?.value;
+              if (headProjectileStyle) onChange({ ...options, headProjectileStyle });
+            }}
+            className="select-input"
+            aria-label="Projectile style"
+          >
+            {HEAD_PROJECTILE_STYLES.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+      </div>
+      {checkbox('hideGroundClutter', 'Hide ground clutter')}
+    </>
+  );
+}
+
 function CompactOrbsLayoutGlyph({ layout }: { layout: CompactOrbsLayout }) {
   const dots: readonly (readonly [number, number])[] =
     layout === 'vertical'
@@ -963,6 +1037,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onColosseumAdditionsToggle,
   colosseumAdditions,
   onColosseumAdditionsChange,
+  vardorvisAdditionsEnabled,
+  onVardorvisAdditionsToggle,
+  vardorvisAdditions,
+  onVardorvisAdditionsChange,
   uiScale,
   onUiScaleChange,
   fixedLayoutScale,
@@ -1006,7 +1084,9 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showInfernoAdditions = isEncounterPluginShown('infernoAdditions', encounterKind);
   const showColosseumAdditions = isEncounterPluginShown('colosseumAdditions', encounterKind);
   const showSetTimer = !!setTimer && isEncounterPluginShown('setTimer', encounterKind);
-  const hasEncounterPlugins = showHpTracker || showInfernoAdditions || showColosseumAdditions || showSetTimer;
+  const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
+  const hasEncounterPlugins =
+    showHpTracker || showInfernoAdditions || showColosseumAdditions || showSetTimer || showVardorvisAdditions;
   const encounterSectionName = hasEncounterPlugins ? encounterPluginSectionName(encounterKind) : null;
   // A pick made before the layout changed would otherwise sit armed behind the disabled slots and
   // complete a swap on the first click after switching back.
@@ -1289,6 +1369,21 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 <div data-search-id={pluginSearchId('setTimer', 'Shortcuts')}>
                   <KeybindingsContent group={PLUGIN_KEYBINDS.zukSetTimerAdvance.group} readOnly={setTimer.readOnly} />
                 </div>
+              </PluginRow>
+            )}
+
+            {showVardorvisAdditions && (
+              <PluginRow
+                label="Vardorvis Additions"
+                pluginKey="vardorvisAdditions"
+                scope={ENCOUNTER_PLUGINS.vardorvisAdditions.label}
+                isOn={vardorvisAdditionsEnabled}
+                onToggle={onVardorvisAdditionsToggle}
+                hasSettings={true}
+                expanded={expandedPlugins.vardorvisAdditions}
+                onToggleExpand={() => toggleExpand('vardorvisAdditions')}
+              >
+                <VardorvisAdditionsSettings options={vardorvisAdditions} onChange={onVardorvisAdditionsChange} />
               </PluginRow>
             )}
 

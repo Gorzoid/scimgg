@@ -987,6 +987,32 @@ describe('App remembered encounter setup', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   }, 30000);
 
+  it('starts Vardorvis in the phase a ?phase= address asks for and keeps it in the address', async () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/awakened-vardorvis/?phase=enrage');
+    const harness = renderHarness();
+    await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+    const boss = harness()
+      .engine.getState()
+      .npcs.find(({ id }) => id === 'vardorvis');
+    expect(boss?.hp).toBe(279);
+    expect(storedMechanics()).toMatchObject({ vardorvis: { vardorvisStartPhase: 'enrage' } });
+    expect(window.location.pathname).toBe('/awakened-vardorvis/');
+    expect(window.location.search).toBe('?phase=enrage');
+  }, 30000);
+
+  it('mirrors the Vardorvis start picked on his setup card in the address', async () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/');
+    const harness = renderHarness();
+    await waitFor(() => expect(harness().sceneKind).toBe('lobby'));
+    act(() => harness().ui.configureEncounter('vardorvis', 'Vardorvis', ''));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Enrage' }));
+    await waitFor(() => expect(window.location.search).toBe('?phase=enrage'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Full' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+  }, 30000);
+
   it('opens the Zuk statue on wave 69 without wiping the rest of the saved Inferno options', async () => {
     cacheBootstrapTestState.isFullyLoaded = true;
     window.history.replaceState(null, '', '/');

@@ -13,12 +13,18 @@
  * registered in `ENCOUNTER_RENDER_CONFIGS`, not here.
  *
  */
+import type { ComponentType } from 'react';
 import { dukeAudioRules } from '../audio/dukeAudio';
 import type { SoundRules } from '../audio/EventAudioPlayer';
 import { olmAudioRules } from '../audio/olmAudioRules';
 import { solHereditAudioRules } from '../audio/solHereditAudioRules';
+import { vardorvisAudioRules } from '../audio/vardorvisAudioRules';
 import { yamaAudioRules } from '../audio/yamaAudioRules';
 import { zukAudioRules } from '../audio/zukAudioRules';
+import type { EncounterSnapshot } from '../core/encounters/snapshot';
+import type { InterfacePress } from '../core/encounters/types';
+import type { EmittableGameEvent } from '../core/events/TickEvents';
+import type { InterfaceClearArea } from '../layout/interfaceClearArea';
 import { SOL_NPC_ID } from '../npcs/colosseum/constants';
 import { DUKE_NPC_ID } from '../npcs/duke/duke';
 import { ZUK_NPC_ID, ZUK_SEQS } from '../npcs/inferno/constants';
@@ -33,10 +39,12 @@ import type { SceneBuilderFactory } from '../render/scene/sceneBuilderFactory';
 import { createSolHereditSceneBuilder } from '../render/scene/solHereditSceneBuilder';
 import { createYamaSceneBuilder } from '../render/scene/yamaSceneBuilder';
 import { createZukSceneBuilder } from '../render/scene/zukSceneBuilder';
+import type { WidgetModelSource } from '../render/widgetModel/widgetModelPoser';
 import type { NpcType } from '../rs/config/npctype/NpcType';
 import { YAMA_NPC_ID } from '../rs/model/NpcModelLoader';
+import type { NpcHighlightEntry } from '../types/npcHighlight';
 import type { Coordinate, MechanicsConfig } from '../types/simulation';
-import { DUKE_KIND } from './catalog';
+import { DUKE_KIND, VARDORVIS_KIND } from './catalog';
 import { FIRST_COLOSSEUM_WAVE, LAST_COLOSSEUM_WAVE } from './colosseum/waves/waveTable';
 import { DUKE_SEQS } from './duke/constants';
 import { OLM_SIDE_KEY } from './greatOlm/controls';
@@ -44,6 +52,9 @@ import { FIRST_INFERNO_WAVE, INFERNO_PRACTICE_START_TILE, WAVE_67_JAD_TILE, ZUK_
 import { INFERNO_START_WAVE_KEY } from './inferno/controls';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
+import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
+import { StrangleOverlay } from './vardorvis/StrangleOverlay';
+import { strangleBlocksGameView } from './vardorvis/strangleInterface';
 
 /** Orbit camera the scene opens on. Omit to accept the default south-facing view. */
 export interface EncounterCameraConfig {
@@ -92,6 +103,45 @@ export interface EncounterSetupCamera {
   readonly camera: EncounterCameraConfig;
 }
 
+/**
+ * What an encounter's on-screen interface ({@link EncounterPresentationModule.interfaceOverlay}) receives.
+ * Grid mounts it once over the visible game viewport, above the scene and below the HUD panels, menus and tooltips.
+ */
+export interface EncounterInterfaceOverlayProps {
+  /** The displayed encounter's snapshot, the replayed one while replaying. */
+  readonly snapshot: EncounterSnapshot;
+  /**
+   * Client cycles (20 ms, 30 per tick) since tick 0, fractional: the render loop's interpolated tick times 30, never behind the committed tick. It advances every animation frame, freezes while paused and follows the speed multiplier, so fades timed in client cycles run smoothly. It is not monotonic across a backward replay seek, and right after one it can briefly show a stale larger value (the render loop's last interpolated tick) until the loop catches up, so a fade must derive its progress from the cycle and the snapshot, never from cycles it remembered.
+   */
+  readonly cycle: number;
+  /**
+   * The engine's committed tick, which can trail `cycle` by up to a tick while the tick timer runs late. Gate anything the engine also gates (a click it will accept or refuse) on this, not on `cycle`. When it is left out, the tick `cycle` shows is used.
+   */
+  readonly currentTick?: number;
+  /**
+   * The visible game view the overlay is centred in, in the overlay's own layout pixels (interface pixels: the slot's box divided by the game interface scale), so an interface can cover the share of the view it does in the client. Null when the host gives no size; draw at the overlay's own size then.
+   */
+  readonly viewSize?: { readonly width: number; readonly height: number } | null;
+  /**
+   * The part of the view the client's chrome leaves clear, in the same pixels and view-local (`InterfaceClearArea`): the whole view on desktop, the gameframe less the native chrome in the Mobile layout. Decoration may cover the whole view; interactive content goes where `placeInterfaceContent` puts it in this area, so every part of it can be pressed. Null when the host gives none; centre on the view then.
+   */
+  readonly clearArea?: InterfaceClearArea | null;
+  /** The cache loaders to draw interface models from, null until the cache has loaded (and always in the UI harness). */
+  readonly models?: WidgetModelSource | null;
+  /**
+   * The player's presses on the interface, each at the client cycle it was made on: this session's while playing, the recording's while replaying (`InterfacePress`). The client answers a press itself from the next cycle, before the server sees the click, so an overlay draws that answer from these rather than from the snapshot, which learns of the click only when it lands. Empty when the host keeps none.
+   */
+  readonly presses?: readonly InterfacePress[];
+  /**
+   * Clicks component `component` of interface `interfaceId`: the host keeps the press at the cycle shown and sends the click through the input lag. False when the engine refuses the click, or while replaying.
+   */
+  readonly onClick: (interfaceId: string, component: number) => boolean;
+  /**
+   * Plays sounds the client makes on its own, such as a press's, as events the displayed encounter's audio rules resolve. The overlay calls it as the cycle shown reaches the sound, live and in replay, and not again for the same press.
+   */
+  readonly onSounds?: (events: readonly EmittableGameEvent[]) => void;
+}
+
 export interface EncounterPresentationModule {
   readonly kind: string;
   /** A scene of its own, for presentation the common `SceneCompositor` lacks. Omit for that scene. */
@@ -110,6 +160,18 @@ export interface EncounterPresentationModule {
   /** Sounds for the encounter's own events, dispatched only while it is displayed (before core's). */
   readonly audioRules?: SoundRules;
   readonly presentation?: EncounterPresentation;
+  /**
+   * The encounter's clickable on-screen interface, drawn from its snapshot. The slot around it is always click-through, so the overlay sets `pointer-events: auto` on its own hit targets only; presses elsewhere reach the viewport, which refuses them as scene input while {@link interfaceBlocksGameView} says the interface blocks the game view. Pointer and touch only: no tab stops, focus moves or key handlers (AGENTS.md, UI Safeguards); the slot already keeps clicks from focusing its buttons.
+   */
+  readonly interfaceOverlay?: ComponentType<EncounterInterfaceOverlayProps>;
+  /**
+   * Whether {@link interfaceOverlay} is open over the game view in `snapshot` and blocks the game behind it, as a full-view game interface does: while true the scene takes no left click (no walk, attack or click cross), no right-click menu or long press, and no hover. The side panels, the minimap, the camera and a menu opened before it stay usable. Omit for an interface the scene can be clicked through.
+   */
+  readonly interfaceBlocksGameView?: (snapshot: EncounterSnapshot) => boolean;
+  /**
+   * NPC highlights the encounter's own display options call for, from the saved setup. The scene draws them beside the player's NPC Highlights entries without storing them, so the player's tags are never added to or removed (`sceneNpcHighlights`).
+   */
+  readonly npcHighlights?: (mechanics: Readonly<Partial<MechanicsConfig>>) => readonly NpcHighlightEntry[];
 }
 
 /**
@@ -297,6 +359,27 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
         framing: { yaw: -30, pitch: -12, focusHeight: 0.88, span: 0.36 },
       },
     },
+  },
+  {
+    kind: VARDORVIS_KIND,
+    audioRules: vardorvisAudioRules,
+    // Looking south, toward him from the run's start north-west of him (`RUN_START_TILE`).
+    defaultCamera: { yaw: 180, pitch: -57, zoom: 235 },
+    presentation: {
+      title: 'Vardorvis',
+      tagline: 'Vardorvis · Awakened',
+      // Awakened is the only mode the simulator plays, so it names the picker's one row and the
+      // configurer's context, where the other modes would be offered beside it.
+      setupContext: 'Awakened',
+      entryName: 'Awakened',
+      blurb: 'Start at full health or jump straight to heads, head pairs, or enrage.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Vardorvis/Strategies#Awakened_mode',
+    },
+    // The Strangle's spores (interface 833), which block the game view while open.
+    interfaceOverlay: StrangleOverlay,
+    interfaceBlocksGameView: strangleBlocksGameView,
+    // The Axe true tiles option.
+    npcHighlights: vardorvisNpcHighlights,
   },
   {
     kind: 'great_olm',

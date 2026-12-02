@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { deriveNpcRenderFacingIntent } from '../../../render/npc/npcFacingIntent';
 import { interpolateNpcPosition } from '../../../render/npc/npcRenderPosition';
 import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
 import type { Coordinate, MechanicsConfig } from '../../../types/simulation';
@@ -487,6 +488,55 @@ describe('SimulationEngine NPC movement dispatch', () => {
     advance();
     expect(actor.position).toEqual([0, 0]);
     expect(snapshot().crawlMovement).toBeUndefined();
+  });
+
+  it('takes a leap as one straight move to its last tile, facing its exact bearing, published only on its tick', () => {
+    const { actor, commands, advance, snapshot, engine } = crawlFixture();
+    commands.set(1, {
+      path: [
+        [1, 1],
+        [1, 2],
+        [1, 3],
+      ],
+      movementSpeed: 'leap',
+    });
+    advance();
+    const leap = snapshot();
+    expect(actor.position).toEqual([1, 3]);
+    expect(actor.isRunning).toBe(false);
+    // No steps between: the renderer slides it straight over the tick.
+    expect(leap.movementPath).toBeUndefined();
+    expect(leap.leapMovement).toEqual({ from: [0, 0], to: [1, 3], startTick: 1 });
+    expect(interpolateNpcPosition(leap, 0.5, 1)).toEqual([0.5, 1.5]);
+    // atan2 of (+1, +3): 1129, where a step would face north-east (1280).
+    expect(leap.facingAngle).toBe(1129);
+    expect(deriveNpcRenderFacingIntent(leap)).toEqual({ kind: 'turn-to-angle', angle: 1129 });
+    leap.leapMovement!.from[0] = 99;
+    expect(actor.leapMovement?.from).toEqual([0, 0]);
+    advance();
+    expect(actor.leapMovement).toBeUndefined();
+    expect(snapshot().leapMovement).toBeUndefined();
+    commands.set(3, { path: [[1, 5]], movementSpeed: 'leap' });
+    advance();
+    expect(snapshot().leapMovement).toEqual({ from: [1, 3], to: [1, 5], startTick: 3 });
+    engine.reset([5, 0]);
+    expect(actor.leapMovement).toBeUndefined();
+    expect(snapshot().leapMovement).toBeUndefined();
+  });
+
+  it('does not publish a leap that was suppressed or relocated', () => {
+    const { actor, commands, advance, snapshot } = crawlFixture();
+    commands.set(1, { path: [[0, 3]], movementSpeed: 'leap' });
+    actor.debuffs = { boundFromTick: 1, boundUntilTick: 2 };
+    advance();
+    expect(actor.position).toEqual([0, 0]);
+    expect(snapshot().leapMovement).toBeUndefined();
+    delete actor.debuffs;
+    commands.set(2, { path: [[0, 3]], movementSpeed: 'leap' });
+    advance();
+    expect(snapshot().leapMovement?.to).toEqual([0, 3]);
+    actor.position = [8, 8];
+    expect(snapshot().leapMovement).toBeUndefined();
   });
 
   it.each(['default', 'custom'] as const)('enforces the half-open bind window for %s movement', (policy) => {

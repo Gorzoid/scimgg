@@ -119,6 +119,12 @@ to `position` over one tick, or walks its published `movementPath`
 takeover comparison (`src/replay/resumableState.ts`), like other render history; actual
 position, HP and damage state still have to match.
 
+## NPC leaps (forced moves)
+
+An NPC movement request may set `movementSpeed: 'leap'` for a forced move: the NPC goes straight to the path's last tile, any distance, with no tiles between, in the tick it is requested. Collision is not tested between, as for any NPC path. The engine sets `isRunning` false and faces the leap's exact bearing (`exactBearing` of the tile delta, not the 8-way step direction), unless a `lockedFacing` pins it.
+
+The actor carries `leapMovement: { from, to, startTick }` until its next move (of any speed), its death or its re-registration clears it; unlike the crawl, nothing clears it when its turn starts. The snapshot publishes it only while `tick === startTick` and the NPC still stands on `to`, which is what hides a stale one, so code that reads the actor rather than the snapshot must apply the same gate. With it the renderer slides the NPC straight from `previousPosition` to `position` over the tick (no `movementPath` is published), reports it not moving so the base track stays idle under any clip, and turns the NPC to `facingAngle` at the usual rotation speed rather than toward its target (`deriveNpcRenderFacingIntent` gives `turn-to-angle`). From the next snapshot the usual facing applies, so an NPC with a combat target turns to it. Vardorvis's Darting Spikes are the consumer ([vardorvis-policy.md](../encounters/vardorvis-policy.md#the-leap)).
+
 ## NPC-before-player tick phases
 
 `SimulationEngine.advanceTick` processes NPC movement and combat before player movement, so a

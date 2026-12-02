@@ -21,8 +21,12 @@ import type {
   EncounterCompletionOwnership,
   EncounterPracticeRestart,
   EquipmentClickSlot,
+  InterfacePress,
 } from '../core/encounters/types';
+import type { EmittableGameEvent } from '../core/events/TickEvents';
+import type { GameEvent } from '../core/events/types';
 import type { PendingInputOp } from '../core/inputOps';
+import { interfacePressesIn } from '../core/interfacePresses';
 import { type PrayerInputState, type QueuedPrayerAction, resolvePrayerActions } from '../core/prayerInput';
 import type { ReplayUiState, ReplayViewportState } from '../core/ReplayRecorder';
 import type { ReplayOverlays, ReplayPresentationState } from '../core/replayPresentation';
@@ -74,6 +78,8 @@ declare global {
     dumpInventory?: () => string;
   }
 }
+
+const NO_INTERFACE_PRESSES: readonly InterfacePress[] = [];
 
 export type SceneState =
   | { kind: 'lobby' }
@@ -391,6 +397,14 @@ export interface UseSimulationWiringReturn {
   handleSelectedSpellChange: (spellName: string) => void;
   handleEquipFromInventory: (inventoryIndex: number) => Inventory | null;
   handleEquipmentSlotClick: (slot: string) => boolean;
+  /**
+   * A press on an encounter's on-screen interface component, shown on client cycle `cycle`. The press is kept at once (`interfacePresses`) and recorded on the press, so the overlay and a replay answer it from the next cycle; the click itself mirrors `handleEquipmentSlotClick`, going through the input lag only when the encounter accepts it. False when the encounter refuses the click, and in replay, where nothing is kept.
+   */
+  handleInterfaceClick: (interfaceId: string, component: number, cycle: number) => boolean;
+  /** The player's interface presses the overlay answers: this run's while playing, the recording's in replay. */
+  interfacePresses: readonly InterfacePress[];
+  /** Plays an encounter overlay's own sounds through the event audio, at the displayed tick. */
+  handleInterfaceSounds: (events: readonly EmittableGameEvent[]) => void;
   handleIntroComplete: () => void;
   /** The start-of-fight countdown to show, or null; actual release follows the deadline and intro. */
   fightStartCountdown: FightStartCountdownDescriptor | null;
@@ -415,6 +429,7 @@ export interface UseSimulationWiringReturn {
   setTutorialPaused: (paused: boolean) => void;
   handleMarkOfDarknessCast: () => void;
   handleDeathChargeCast: () => void;
+  handleThrallCast: (spellName: string) => void;
   handleIndependentPrayerChange: (prayer: PrayerType) => void;
   handleBoostPrayerChange: (prayer: PrayerType | null) => void;
   handlePrayerChange: (prayer: PrayerType | null) => void;
@@ -610,11 +625,15 @@ export function useSimulationWiring({
   ]);
   const runPreview = useSentInputPreview<boolean>();
   const [sentSpecialAttackOps, setSentSpecialAttackOps] = useState<readonly PendingInputOp[]>([]);
+  // This run's interface presses, from the press, for the overlay to answer before the clicks land. Cleared with the rest of the input presentation (a reset, a new engine, entering or leaving a replay), so a press never outlives the client cycles it was made on.
+  const [liveInterfacePresses, setLiveInterfacePresses] = useState<readonly InterfacePress[]>(NO_INTERFACE_PRESSES);
   const sentSpecialAttackOpsRef = useRef<readonly PendingInputOp[]>([]);
   const attackStylePreview = useSentInputPreview<number>();
   const selectedSpellPreview = useSentInputPreview<string | null>();
   const targetTilePreview = useSentInputPreviewRef<Coordinate | null>();
   const takeOverEngineRef = useRef(false);
+  /** The presses a takeover's retained recording holds, seeded into this run's once its engine is adopted. */
+  const takeOverPressesRef = useRef<readonly InterfacePress[]>(NO_INTERFACE_PRESSES);
   /** A restart's fresh engine, which `resetRun` has already seeded and started recording. */
   const restartedEngineRef = useRef<SimulationEngine | null>(null);
   const prevEngineRef = useRef<SimulationEngine | null>(null);
@@ -754,6 +773,7 @@ export function useSimulationWiring({
   }, [clearLocalPrayerBits, resetInstantPrayerPreview]);
 
   const resetInputPresentation = useCallback(() => {
+    setLiveInterfacePresses(NO_INTERFACE_PRESSES);
     runPreview.reset();
     sentSpecialAttackOpsRef.current = [];
     setSentSpecialAttackOps([]);
@@ -970,8 +990,10 @@ export function useSimulationWiring({
     mechanicsConfig: activeMechanicsConfig,
     exportAction,
     objTypeLoader,
-    onTakeOver: (newEngine, newState, uiState, resumeTarget) => {
+    onTakeOver: (newEngine, newState, uiState, resumeTarget, history) => {
       takeOverEngineRef.current = true;
+      // An interface open across the takeover keeps answering the presses made before it, as the replay showed them.
+      takeOverPressesRef.current = interfacePressesIn(history);
       inputLagBufferRef.current.clear();
       carriedTickScheduleRef.current = null;
       tickTimingRef.current.reset();
@@ -1364,6 +1386,8 @@ export function useSimulationWiring({
 
     if (isNewEngine && takeOverEngineRef.current) {
       takeOverEngineRef.current = false;
+      setLiveInterfacePresses(takeOverPressesRef.current);
+      takeOverPressesRef.current = NO_INTERFACE_PRESSES;
       // handleTakeOver already reconstructed the engine and forked the recording onto the
       // resumed branch. Re-seeding the loadout or calling startRun here would overwrite the
       // reconstructed mid-fight state with the run's opening loadout, and throw away the prefix
@@ -2262,6 +2286,35 @@ export function useSimulationWiring({
     return true;
   };
 
+  const handleInterfaceClick = (interfaceId: string, component: number, cycle: number): boolean => {
+    if (replay.replayMode) return false;
+    // The client answers the press itself, whatever the server makes of the click, so the press is kept and recorded now, not after the lag.
+    const press: InterfacePress = { interfaceId, component, cycle };
+    setLiveInterfacePresses((presses) => [...presses, press]);
+    replay.recordAction({ type: 'interfacePress', ...press });
+    // Same contract as `handleEquipmentSlotClick`: accept now, then record and queue after input lag without re-checking.
+    if (!engineRef.current.acceptsEncounterInput({ kind: 'interfaceClick', interfaceId, component })) return false;
+    dispatchInput(() => {
+      replay.recordAction({ type: 'interfaceClick', interfaceId, component });
+      engineRef.current.queueInterfaceClick(interfaceId, component);
+    });
+    return true;
+  };
+
+  const recordedInterfacePresses = useMemo(
+    () => (replay.replayMode ? interfacePressesIn(replay.displayHistory) : null),
+    [replay.replayMode, replay.displayHistory],
+  );
+  const interfacePresses = recordedInterfacePresses ?? liveInterfacePresses;
+
+  const handleInterfaceSounds = (events: readonly EmittableGameEvent[]): void => {
+    const shown = replay.replayMode ? replay.displayState : simulationState;
+    eventAudioPlayerRef.current.onEvents(
+      events.map((event) => ({ ...event, tick: shown.currentTick, eventId: 0 }) as GameEvent),
+      shown.playerPosition,
+    );
+  };
+
   const handleEquipFromInventory = (inventoryIndex: number) => {
     if (replay.replayMode) return null;
     const currentEngine = engineRef.current;
@@ -2359,6 +2412,15 @@ export function useSimulationWiring({
     dispatchInput(() => {
       replay.recordAction({ type: 'castDeathCharge' });
       engineRef.current.applyAction({ type: 'castDeathCharge' });
+      setSimulationState(engineRef.current.getState());
+    });
+  };
+
+  const handleThrallCast = (spellName: string) => {
+    if (replay.replayMode) return;
+    dispatchInput(() => {
+      replay.recordAction({ type: 'castThrall', spellName });
+      engineRef.current.applyAction({ type: 'castThrall', spellName });
       setSimulationState(engineRef.current.getState());
     });
   };
@@ -2503,6 +2565,9 @@ export function useSimulationWiring({
     handleSelectedSpellChange,
     handleEquipFromInventory,
     handleEquipmentSlotClick,
+    handleInterfaceClick,
+    interfacePresses,
+    handleInterfaceSounds,
     handleIntroComplete,
     fightStartCountdown: fightStartCountdown.descriptor,
     fightStartCountdownActive: fightStartCountdown.active,
@@ -2514,6 +2579,7 @@ export function useSimulationWiring({
     setTutorialPaused,
     handleMarkOfDarknessCast,
     handleDeathChargeCast,
+    handleThrallCast,
     handleIndependentPrayerChange,
     handleBoostPrayerChange,
     handlePrayerChange,

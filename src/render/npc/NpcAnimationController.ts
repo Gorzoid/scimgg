@@ -32,14 +32,23 @@ interface ResolvedAnimation {
   clip: AnimClipRef;
 }
 
+/** A looping clip (`loops`) with no set duration holds the slot until it is replaced. */
 export function npcPrimarySpec(clip: AnimClipRef, options: TriggerAttackOptions = {}): PrimarySpec<AnimClipRef> {
   return {
     clip,
     priority: clip.seqType.forcedPriority,
-    duration: normalizeDurationTicks(options.durationClientTicks ?? clipDurationTicks(clip)),
+    duration:
+      options.durationClientTicks === undefined && clip.loops
+        ? Number.POSITIVE_INFINITY
+        : normalizeDurationTicks(options.durationClientTicks ?? clipDurationTicks(clip)),
     delay: Math.max(0, Math.floor(options.delayClientTicks ?? 0)),
     replaces: false,
   };
+}
+
+/** A looping clip plays on through its sequence's loop (`frameStep`); any other plays once. */
+function primaryMode(clip: AnimClipRef): AnimPlayMode {
+  return clip.loops ? 'loopFrameStep' : 'oneshot';
 }
 
 function normalizeDurationTicks(value: number): number {
@@ -129,7 +138,7 @@ export class NpcAnimationController {
     this.primaryTrack = primary
       ? {
           state: 'attack',
-          mode: 'oneshot',
+          mode: primaryMode(primary.clip),
           clip: primary.clip,
           elapsedTicks: primary.elapsedTicks,
           durationClientTicks: primary.duration,
@@ -186,12 +195,8 @@ export class NpcAnimationController {
     // Retire a finished one-shot attack; the base track continues seamlessly.
     // A clip still counting down its start delay has not begun playing, so it is
     // never retired here — it holds the slot until it has actually played out.
-    if (
-      this.primaryTrack &&
-      this.primaryTrack.state === 'attack' &&
-      this.primaryTrack.delayClientTicks === 0 &&
-      this.primaryTrack.elapsedTicks >= this.primaryTrack.durationClientTicks
-    ) {
+    // A set that holds its finished clips keeps the last frame instead, until a new clip replaces it.
+    if (this.isFinishedAttack(this.primaryTrack) && !this.animationSet.holdFinishedClips) {
       this.primaryTrack = null;
     }
 
@@ -294,7 +299,7 @@ export class NpcAnimationController {
     }
     const spec = npcPrimarySpec(clip, signal);
     this._turnReleaseCount = 0;
-    this.setPrimary('attack', clip, 'oneshot', spec.duration, spec.delay);
+    this.setPrimary('attack', clip, primaryMode(clip), spec.duration, spec.delay);
   }
 
   /**
@@ -322,7 +327,20 @@ export class NpcAnimationController {
     if (current.state === 'death') {
       return false;
     }
+    // A held finished clip (`holdFinishedClips`) has played out and no longer contends for the slot.
+    if (this.isFinishedAttack(current)) {
+      return true;
+    }
     return canReplacePrimary(current.clip.seqType.forcedPriority, clip.seqType.forcedPriority);
+  }
+
+  private isFinishedAttack(track: AnimTrack | null): boolean {
+    return (
+      track !== null &&
+      track.state === 'attack' &&
+      track.delayClientTicks === 0 &&
+      track.elapsedTicks >= track.durationClientTicks
+    );
   }
 
   /** The primary track only once its start delay elapsed; until then the base pose shows. */
@@ -421,7 +439,10 @@ export class NpcAnimationController {
       clip,
       mode,
       elapsedTicks: 0,
-      durationClientTicks: this.normalizeDurationTicks(durationClientTicks),
+      durationClientTicks:
+        durationClientTicks === Number.POSITIVE_INFINITY
+          ? durationClientTicks
+          : this.normalizeDurationTicks(durationClientTicks),
       delayClientTicks: Math.max(0, Math.floor(delayClientTicks)),
     };
   }

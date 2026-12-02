@@ -21,10 +21,14 @@ export type NpcRenderFacingIntent =
  * Resolve a snapshot's facing facts into this frame's aiming behavior.
  */
 export function deriveNpcRenderFacingIntent(
-  npc: Pick<NpcSnapshot, 'facingAngle' | 'lockedFacing' | 'actionFacing' | 'combatTargetId'>,
+  npc: Pick<NpcSnapshot, 'facingAngle' | 'lockedFacing' | 'actionFacing' | 'combatTargetId' | 'leapMovement'>,
 ): NpcRenderFacingIntent {
   if (npc.lockedFacing !== undefined) {
     return { kind: 'fixed', angle: npc.lockedFacing };
+  }
+  // A leap turns to its bearing at the usual rotation speed and holds it through the tick it moves, so an NPC that faced elsewhere shows the turn, then faces as usual. Evidence for the consumer: movement-and-facing.md#npc-leaps-forced-moves.
+  if (npc.leapMovement) {
+    return { kind: 'turn-to-angle', angle: npc.facingAngle };
   }
   if (npc.actionFacing !== undefined) {
     return { kind: 'turn-to-angle', angle: npc.actionFacing };

@@ -103,6 +103,10 @@ const IN_COLOSSEUM = {
   whenUnavailable: { reason: 'Available in the Colosseum.' },
   availability: 'In the Colosseum',
 } as const;
+const AT_VARDORVIS = {
+  whenUnavailable: { reason: 'Available at Vardorvis.' },
+  availability: 'At Vardorvis',
+} as const;
 
 /**
  * Inferno Additions' and Colosseum Additions' entries: the same options (PillarAdditionsSettings),
@@ -742,6 +746,53 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     availability: 'During Zuk',
   }),
 
+  plugin('vardorvisAdditions', 'Vardorvis Additions', {
+    ...AT_VARDORVIS,
+    description: "Hides Vardorvis' pillars and floor clutter, and draws his head's projectiles in another style.",
+    keywords: [
+      'vardorvis',
+      'dt2',
+      'desert treasure',
+      'dt2 boss utilities',
+      'vardorvis projectiles',
+      'hide pillars',
+      'pillars',
+      'head projectiles',
+      'ground objects',
+    ],
+  }),
+  pluginOption('vardorvisAdditions', 'Vardorvis Additions', 'Hide pillars', {
+    ...AT_VARDORVIS,
+    description: "Stops drawing the arena's eight pillars. They still block movement and line of sight.",
+    keywords: ['hide pillars', 'invisible pillars', 'dt2 boss utilities', 'vardorvis pillars'],
+  }),
+  pluginOption('vardorvisAdditions', 'Vardorvis Additions', 'Draw pillars', {
+    ...AT_VARDORVIS,
+    description: 'Outlines the eight pillar tiles while the pillars are hidden, so you can see what blocks you.',
+    keywords: ['draw pillars', 'pillar tiles', 'pillar outline', 'pillar location', 'dt2 boss utilities'],
+  }),
+  pluginOption('vardorvisAdditions', 'Vardorvis Additions', 'Replace head projectiles', {
+    ...AT_VARDORVIS,
+    description:
+      "Draws the head's projectiles as another boss's on the same flight: magic stays magic, ranged stays ranged.",
+    keywords: [
+      'vardorvis projectiles',
+      'head projectiles',
+      'clearer projectiles',
+      'swap projectiles',
+      'projectile swapper',
+    ],
+  }),
+  pluginOption('vardorvisAdditions', 'Vardorvis Additions', 'Projectile style', {
+    ...AT_VARDORVIS,
+    description: "Whose projectiles the head's are drawn as: the Inferno's, CoX's, ToB's or ToA's.",
+    keywords: ['cox', 'chambers of xeric', 'tob', 'theatre of blood', 'toa', 'tombs of amascut'],
+  }),
+  pluginOption('vardorvisAdditions', 'Vardorvis Additions', 'Hide ground clutter', {
+    ...AT_VARDORVIS,
+    description: "Stops drawing the unnamed decorations on the arena's floor. Tendrils, axes and cracks stay drawn.",
+    keywords: ['ground objects', 'floor clutter', 'decorations', 'clean floor', 'object hider'],
+  }),
   plugin('antiDrag', 'Anti Drag', {
     description: 'Holds an inventory item for a moment before it starts dragging, so a click does not become a drag.',
     keywords: ['drag', 'misclick', 'accidental drag', 'drag delay', 'inventory drag', 'antidrag', 'shift drag'],

@@ -49,8 +49,14 @@ import type { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
 import { packHsl } from '../../rs/util/ColorUtil';
 import type { LineMarker } from '../../types/lineMarkers';
 import { clampLineWidth, DEFAULT_LINE_MARKER_WIDTH, lineMarkerEndpoints } from '../../types/lineMarkers';
-import type { NpcHighlightEntry, NpcHighlightMode } from '../../types/npcHighlight';
-import { enabledPillarAdditions, hiddenPillarLocIds, type PillarAdditionsOptions } from '../../types/pillarAdditions';
+import { type NpcHighlightEntry, type NpcHighlightMode, npcTrueTileBounds } from '../../types/npcHighlight';
+import {
+  DEFAULT_PILLAR_ADDITIONS_OPTIONS,
+  enabledPillarAdditions,
+  hiddenPillarLocIds,
+  type PillarAdditionsOptions,
+} from '../../types/pillarAdditions';
+import { hiddenSceneLocIds, NO_SCENE_DISPLAY_EDITS } from '../../types/sceneDisplayEdits';
 import { type Coordinate, type NpcSnapshot, OSRS_TICK_MS, type SimulationState } from '../../types/simulation';
 import { clampTileGridWidth, type TileGridStyle } from '../../types/tileGrid';
 import type { TileIndicatorConfig, TileIndicatorStyle } from '../../types/tileIndicators';
@@ -93,6 +99,7 @@ import { describePlayerEffects } from '../effects/playerEffectDescriptors';
 import type { ActorVisualPositionResolver } from '../effects/projectileAim';
 import { ReplayProjectileWork } from '../effects/replayProjectileWork';
 import { SpotAnimRenderer } from '../effects/SpotAnimRenderer';
+import { FLOOR_EFFECT_DEPTH_BIAS } from '../effects/spotAnimRenderPolicy';
 import type { SpotAnimStyle, SpotAnimTransform } from '../effects/spotAnimTypes';
 import { createNpcCenterTransformSource } from '../effects/transforms/npcCenterTransform';
 import { LocRenderer, type LocRenderOptions } from '../environment/LocRenderer';
@@ -127,6 +134,7 @@ import {
   npcVisibilityFactsWithoutSnapshot,
 } from './npcPluginVisibility';
 import { SceneSurfaceHeightResolver, type SceneSurfaceTerrainSquare } from './SceneSurfaceHeightResolver';
+import { THRALL_NPC_RENDER_TYPES, THRALL_NPC_TYPE_IDS, THRALL_SPOT_ANIM_IDS } from './thrallRenderConfig';
 import { buildTileGridMesh, tileGridMeshId } from './tileGridMesh';
 
 export interface GroundItemLoaderSource {
@@ -189,6 +197,8 @@ const RUNELITE_POLYGON_FILL_ALPHA = 50 / 255;
 /** The pillar Additions plugins' Tile fill floor (`TILE_FILL_ALPHA`) and stroke width, in px. */
 const PILLAR_TILE_FILL_MIN_ALPHA = 40 / 255;
 const PILLAR_TILE_STROKE_WIDTH = 2;
+/** How a `SceneDisplayEdits.outlinedLocIds` footprint is drawn: the pillar Additions plugins' default Line mark. */
+const OUTLINED_LOC_MARK: PillarAdditionsOptions = { ...DEFAULT_PILLAR_ADDITIONS_OPTIONS, pillarMarkerStyle: 'line' };
 
 const PRIMARY_NPC_DEATH_SPOTANIM_GROUP = 'primary-npc-death';
 
@@ -480,8 +490,9 @@ export class SceneCompositor {
    * and when the history is left or reset.
    */
   private historicalCorpsesPending = false;
-  /** Each NPC type the render config declares, with the settings it loads with; see `setEncounterRenderConfig`. */
+  /** Each NPC type the scene loads, with the settings it loads with; see `setEncounterRenderConfig`. */
   private declaredNpcTypes: ReadonlyMap<number, NpcTypeLoadConfig> = new Map();
+  /** The render config's own NPC types, which replay readiness waits for: not the thralls. */
   private declaredNpcTypeIds: readonly number[] = [];
   /**
    * Every effect the render config declares, once each: its `spotAnimIds` and the primary NPC's death
@@ -653,7 +664,7 @@ export class SceneCompositor {
     this.encounterRenderConfig = renderConfig;
     this.arenaBlock = getMapSquareBlock(renderConfig?.arenaMapSquareOffsets);
     this.declaredNpcTypes = this.declaredNpcTypeConfigs(renderConfig);
-    this.declaredNpcTypeIds = [...this.declaredNpcTypes.keys()];
+    this.declaredNpcTypeIds = [...this.declaredNpcTypes.keys()].filter((id) => !THRALL_NPC_TYPE_IDS.has(id));
     const deathSpotAnimId = renderConfig?.primaryNpc?.deathSpotAnimId;
     this.declaredSpotAnimIds = [
       ...new Set([...(renderConfig?.spotAnimIds ?? []), ...(deathSpotAnimId === undefined ? [] : [deathSpotAnimId])]),
@@ -1223,9 +1234,12 @@ export class SceneCompositor {
     this.npcAnimationCycle = null;
   }
 
-  /** How the scene draws a cue graphic (depth bias, view culling); the default style unless overridden. */
-  protected encounterGraphicStyle(_cue: EncounterGraphicCue): SpotAnimStyle | undefined {
-    return undefined;
+  /** How the scene draws a cue graphic (depth bias, view culling): the floor bias for a tile cue the render config lists in `floorSpotAnimIds`, else the default style unless overridden. */
+  protected encounterGraphicStyle(cue: EncounterGraphicCue): SpotAnimStyle | undefined {
+    if (cue.target.kind !== 'tile') return undefined;
+    return this.encounterRenderConfig?.floorSpotAnimIds?.includes(cue.spotAnimId)
+      ? { depthBias: FLOOR_EFFECT_DEPTH_BIAS }
+      : undefined;
   }
 
   /** Snapshot ownership for effects that can be cancelled by encounter actions. */
@@ -1595,9 +1609,11 @@ export class SceneCompositor {
     _simulationState: SimulationState,
   ): void {}
 
+  /** Preloads the declared effects and the thralls' graphics; readiness waits only for the former. */
   private loadEncounterSpotAnims(spotAnimModelLoader: SpotAnimModelLoader): void {
-    if (this.declaredSpotAnimIds.length > 0)
-      this.spotAnimRenderer.preload(spotAnimModelLoader, [...this.declaredSpotAnimIds]);
+    this.spotAnimRenderer.preload(spotAnimModelLoader, [
+      ...new Set([...this.declaredSpotAnimIds, ...THRALL_SPOT_ANIM_IDS]),
+    ]);
   }
 
   /** Whether every effect the render config declares has settled, usable or not. */
@@ -1629,7 +1645,9 @@ export class SceneCompositor {
     await Promise.all(pending);
   }
 
-  /** Each NPC type `config` declares, with the settings it loads with. */
+  /**
+   * Each NPC type `config` declares, with the settings it loads with, then the player's thralls, which any scene can hold. A thrall type is never the primary NPC, so one that fails to load is only logged (`loadEncounterNpc`); replay readiness does not wait for thralls (`declaredNpcTypeIds`), so a thrall whose assets are still loading appears once they have.
+   */
   private declaredNpcTypeConfigs(config: EncounterRenderConfig | undefined): Map<number, NpcTypeLoadConfig> {
     const types = new Map<number, NpcTypeLoadConfig>();
     const primaryNpc = config?.primaryNpc;
@@ -1637,7 +1655,7 @@ export class SceneCompositor {
       const preload = config.preloadNpcTypes?.find((type) => type.npcTypeId === primaryNpc.npcTypeId);
       types.set(primaryNpc.npcTypeId, { ...preload, ...this.getPrimaryNpcDeathLoadConfig(primaryNpc) });
     }
-    for (const type of config?.preloadNpcTypes ?? []) {
+    for (const type of [...(config?.preloadNpcTypes ?? []), ...THRALL_NPC_RENDER_TYPES]) {
       if (!types.has(type.npcTypeId)) types.set(type.npcTypeId, type);
     }
     return types;
@@ -2329,7 +2347,11 @@ export class SceneCompositor {
     this.spotAnimRenderer.setHideProjectiles(hidingPlugins.entityHider?.hideProjectiles === true);
     this.isNpcRenderInstanceHidden = this.resolveHiddenNpcModels(simulationState.npcs, hidingPlugins);
     const pillarAdditions = enabledPillarAdditions(options.pillarAdditions);
-    const hiddenPillars = hiddenPillarLocIds(options.pillarAdditions);
+    // Pillars an Additions plugin hides, and whatever the loaded encounter's plugin hides.
+    const hiddenLocIds = hiddenSceneLocIds(hiddenPillarLocIds(options.pillarAdditions), options.displayEdits);
+    this.cues.setProjectileSubstitutes(
+      options.displayEdits?.projectileSpotAnims ?? NO_SCENE_DISPLAY_EDITS.projectileSpotAnims,
+    );
 
     queue.tick = interpolatedTick ?? currentTick;
     queue.brightness = options.brightness;
@@ -2409,7 +2431,7 @@ export class SceneCompositor {
       frameProfiler.beginPhase('locs');
       this.locRenderer.setTerrainHeights(this.terrainHeights);
       this.locRenderer.setSpeedMultiplier(this.speedMultiplier);
-      this.locRenderer.setHiddenLocIds(hiddenPillars);
+      this.locRenderer.setHiddenLocIds(hiddenLocIds);
       this.locRenderer.renderLocs(queue);
       frameProfiler.endPhase('locs');
 
@@ -2422,7 +2444,7 @@ export class SceneCompositor {
         interpolatedTick ?? currentTick,
         simulationState,
         unprocessedEvents,
-        hiddenPillars,
+        hiddenLocIds,
         ctx.fightStartCountdown,
       );
       frameProfiler.endPhase('sceneObjects');
@@ -2488,6 +2510,10 @@ export class SceneCompositor {
     if (!is2D) {
       for (const { locIds, options: pillarOptions } of pillarAdditions) {
         if (pillarOptions.markPillarTiles) this.buildPillarTileMarkers(queue, locIds, pillarOptions);
+      }
+      const outlinedLocIds = options.displayEdits?.outlinedLocIds;
+      if (outlinedLocIds && outlinedLocIds.size > 0) {
+        this.buildPillarTileMarkers(queue, outlinedLocIds, OUTLINED_LOC_MARK);
       }
     }
     this.renderEncounterNpc2D(queue, projection, simulationState);
@@ -3810,6 +3836,7 @@ export class SceneCompositor {
    * plugin's overlay draws them: one outline around the footprint in the tile color (line, and
    * bordered over RuneLite's black 50/255 polygon fill), or the footprint filled in that color at
    * an alpha of at least 40/255 (TzhaarColoAdditionsOverlay.java). 3D only, where pillars are drawn.
+   * Also outlines an encounter plugin's `SceneDisplayEdits.outlinedLocIds` in {@link OUTLINED_LOC_MARK}.
    */
   private buildPillarTileMarkers(
     queue: RenderQueue,
@@ -4287,16 +4314,9 @@ export class SceneCompositor {
           }
         } else {
           const packedHsl = this.hexToPackedHsl(color);
+          const { minX, minY, maxX, maxY } = npcTrueTileBounds(npc);
           queue.commands.push(
-            this.createOutlineMesh3D(
-              npc.position[0],
-              npc.position[1],
-              npc.position[0] + npc.size - 1,
-              npc.position[1] + npc.size - 1,
-              packedHsl,
-              0.04,
-              Z_LAYERS.TILE_MARKERS + 1,
-            ),
+            this.createOutlineMesh3D(minX, minY, maxX, maxY, packedHsl, 0.04, Z_LAYERS.TILE_MARKERS + 1),
           );
         }
         continue;

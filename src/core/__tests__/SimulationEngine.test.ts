@@ -3003,3 +3003,50 @@ describe('SimulationEngine target hit resolution', () => {
     expect(encounter.calls).toEqual(landed);
   });
 });
+
+describe('SimulationEngine environmental damage checked prayer', () => {
+  /** Lands one 40 melee hazard from `processPostTick` on tick 2, checked against `checkedPrayer` when given. */
+  class PostTickHazardEncounter extends LobbyEncounter {
+    constructor(private readonly checkedPrayer?: PrayerType | null) {
+      super();
+    }
+
+    override processPostTick(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
+      const damage = super.processPostTick(ctx, mechanics);
+      if (ctx.tick !== 2) return damage;
+      const hazard: EnvironmentalDamage = { baseDamage: 40, attackType: 'melee', source: 'TestHazard' };
+      if (this.checkedPrayer !== undefined) hazard.checkedPrayer = this.checkedPrayer;
+      return [...damage, hazard];
+    }
+  }
+
+  function landHazard(checkedPrayer: PrayerType | null | undefined, livePrayer: PrayerType | null) {
+    const start: Coordinate = [31, 37];
+    const engine = new SimulationEngine({ encounter: new PostTickHazardEncounter(checkedPrayer), startPos: start });
+    engine.advanceTick(start);
+    if (livePrayer) engine.applyAction({ type: 'protectionPrayer', prayer: livePrayer });
+    engine.advanceTick(start);
+    expect(engine.currentTick).toBe(2);
+    const hits = engine.getState().damageHistory.filter(({ source }) => source === 'TestHazard');
+    expect(hits).toHaveLength(1);
+    return hits[0];
+  }
+
+  it('checks the hit against the given overhead, not the live one', () => {
+    expect(landHazard(PrayerType.ProtectMelee, null)).toEqual(
+      expect.objectContaining({ activePrayer: PrayerType.ProtectMelee, prayedCorrectly: true, effectiveDamage: 0 }),
+    );
+    expect(landHazard(null, PrayerType.ProtectMelee)).toEqual(
+      expect.objectContaining({ activePrayer: null, prayedCorrectly: false, effectiveDamage: 40 }),
+    );
+  });
+
+  it('checks the hit against the live overhead when none is given', () => {
+    expect(landHazard(undefined, PrayerType.ProtectMelee)).toEqual(
+      expect.objectContaining({ activePrayer: PrayerType.ProtectMelee, prayedCorrectly: true, effectiveDamage: 0 }),
+    );
+    expect(landHazard(undefined, null)).toEqual(
+      expect.objectContaining({ activePrayer: null, prayedCorrectly: false, effectiveDamage: 40 }),
+    );
+  });
+});

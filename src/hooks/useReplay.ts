@@ -182,6 +182,8 @@ export interface UseReplayParams {
     state: SimulationState,
     uiState: ReplayUiState,
     resumeTarget: Coordinate | null,
+    /** The recording the resumed run keeps, through the frame taken over. */
+    history: readonly ReplayDisplayFrame[],
   ) => void;
   onEnterReplay?: () => void;
   onExitReplay?: () => void;
@@ -1237,7 +1239,7 @@ export function useReplay({
       setReplayPlaying(false);
       // The frame records the target its tick was given, even one that tick discarded.
       const resumeTarget = newEngine.didLastTickDiscardWalkTarget() ? null : targetFrame.input;
-      onTakeOver(newEngine, reconstructed, targetFrame.uiState, resumeTarget);
+      onTakeOver(newEngine, reconstructed, targetFrame.uiState, resumeTarget, recorder.getDisplayFrames());
       recordLivePresentationBaseline(forkTimeMs);
       return true;
     },
