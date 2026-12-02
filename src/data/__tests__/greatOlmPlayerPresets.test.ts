@@ -36,13 +36,14 @@ describe('Great Olm loadout presets and tile packs', () => {
     expect(shadowPreset?.equipment.weapon).toBe(27275); // Tumeken's shadow
   });
 
-  it('registers all four solo Great Olm tile packs and authentic 183-tile floor walkability', () => {
+  it('registers all five solo Great Olm tile packs and authentic 183-tile floor walkability', () => {
     const packs = getPresetsForEncounter(GREAT_OLM_KIND);
     expect(packs.map((pack) => pack.id)).toEqual([
       'great_olm_standard_east',
       'great_olm_standard_west',
       'great_olm_shadow_12_0_east',
       'great_olm_shadow_8_1_west',
+      'great_olm_mage_12_0_7_1',
     ]);
 
     const baseArena = buildOlmArenaConfig(null);
@@ -60,11 +61,17 @@ describe('Great Olm loadout presets and tile packs', () => {
     const westArena = buildOlmArenaConfig('west');
 
     for (const pack of packs) {
-      const walkable = pack.id.includes('west') ? westArena.walkableTiles : eastArena.walkableTiles;
+      // Packs named for one wall check that wall; a pack covering both walls checks either.
+      const sides = pack.id.includes('west')
+        ? [westArena]
+        : pack.id.includes('east')
+          ? [eastArena]
+          : [eastArena, westArena];
       expect(pack.markers.length).toBeGreaterThan(0);
       for (const marker of pack.markers) {
         const key = `${marker.x},${marker.y}`;
-        expect(walkable?.has(key), `${pack.id} marker (${key}) not walkable`).toBe(true);
+        const walkable = sides.some((arena) => arena.walkableTiles?.has(key) === true);
+        expect(walkable, `${pack.id} marker (${key}) not walkable`).toBe(true);
       }
     }
   });

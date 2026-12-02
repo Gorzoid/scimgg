@@ -259,6 +259,8 @@ export class GreatOlmEncounter implements Encounter {
   private sidePreference: OlmSidePreference = 'east';
   private elementPreference: OlmElement | 'random' = 'random';
   private startWithMageHandDead = false;
+  /** Unkillable Hands: claws refill every tick and a hit never takes them below 1 HP. */
+  private infiniteClawHp = false;
 
   // Encounter state
   private phase: OlmPhase = 1;
@@ -600,7 +602,7 @@ export class GreatOlmEncounter implements Encounter {
         return { damage: Math.abs(damage), invertToHeal: true, blockStatDrains: true };
       }
       const adjusted = style === 'melee' ? damage : Math.floor(damage / 3);
-      return { damage: adjusted };
+      return { damage: this.clampClawDamage(target, adjusted) };
     }
 
     if (target.id === OLM_RIGHT_CLAW_ACTOR_ID) {
@@ -608,10 +610,28 @@ export class GreatOlmEncounter implements Encounter {
         return { damage: 0, blockStatDrains: true };
       }
       const adjusted = style === 'magic' ? damage : Math.floor(damage / 3);
-      return { damage: adjusted, blockStatDrains: true };
+      return { damage: this.clampClawDamage(target, adjusted), blockStatDrains: true };
     }
 
     return { damage };
+  }
+
+  private clampClawDamage(target: Readonly<NpcActor>, damage: number): number {
+    if (!this.infiniteClawHp) return damage;
+    return Math.max(0, Math.min(damage, target.vitals.hp - 1));
+  }
+
+  /** Unkillable Hands: top living claws back up to full HP. */
+  private refillClaws(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): void {
+    this.infiniteClawHp = mechanics.olmInfiniteClawHp === true;
+    if (!this.infiniteClawHp) return;
+    for (const [id, state] of [
+      [OLM_LEFT_CLAW_ACTOR_ID, this.leftClawState],
+      [OLM_RIGHT_CLAW_ACTOR_ID, this.rightClawState],
+    ] as const) {
+      const npc = ctx.world.getNpc(id);
+      if (npc?.alive && state !== 'defeated') npc.vitals.hp = npc.vitals.maxHp;
+    }
   }
 
   onPlayerAttackResolved(info: EncounterPlayerAttackInfo, ctx: EncounterPlayerAttackResolvedContext): void {
@@ -685,6 +705,7 @@ export class GreatOlmEncounter implements Encounter {
 
     const damages: EnvironmentalDamage[] = [];
     const visuals = createVisualBatch();
+    this.refillClaws(ctx, mechanics);
 
     // Advance one-shot LOC animations back to idle when their window finishes.
     this.tickPartAnimReturn(this.headAnim, ctx.tick);
@@ -767,13 +788,15 @@ export class GreatOlmEncounter implements Encounter {
     return damages;
   }
 
-  processPostTick(ctx: EncounterContext, _mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
+  processPostTick(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
     if (this.isComplete) return [];
 
     const damages: EnvironmentalDamage[] = [];
     const visuals = createVisualBatch();
     const player = ctx.world.getPlayer();
     if (!player) return [];
+
+    this.refillClaws(ctx, mechanics);
 
     // Douse interaction: if player targeted a Fire Wall NPC and reached distance <= 1, extinguish it.
     this.checkFireWallDouse(player, ctx, visuals);

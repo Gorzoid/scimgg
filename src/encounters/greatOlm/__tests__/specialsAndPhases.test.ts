@@ -412,9 +412,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
   it('matches live OSRS 44t fall->firstAction cadence, 8t Deep Burn pulses, 2t Head crystals, 1352/1357 crystals, solo claw specs, and 41+5*dist auto delays', () => {
     // 1) Continuous auto impact delay: endDelayCycles = 41 + 5 * dist, hitsplat arrival = max(1, floor((endDelayCycles - 1) / 30)).
     for (const [playerPos, expectedEndCycles, expectedImpactDelay] of [
-      [[36, 44], 51, 1], // dist = 2 -> endDelay = 51 -> 1t
-      [[33, 44], 66, 2], // dist = 5 -> endDelay = 66 -> 2t
-      [[28, 44], 91, 3], // dist = 10 -> endDelay = 91 -> 3t
+      // The head sits one tile deeper than its wall loc (x = 39..43 on East).
+      [[36, 44], 56, 1], // dist = 3 -> endDelay = 56 -> 1t
+      [[33, 44], 71, 2], // dist = 6 -> endDelay = 71 -> 2t
+      [[28, 44], 96, 3], // dist = 11 -> endDelay = 96 -> 3t
     ] as const) {
       const autoEngine = makeEngine({ olmAttacks: true, olmSpecials: false }, [...playerPos], 81);
       let projEndCycles: number | null = null;

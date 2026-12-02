@@ -238,7 +238,52 @@ const OLM_SHADOW_8_1_WEST: TilePackPreset = {
   ],
 };
 
-const OLM_PRESETS: TilePackPreset[] = [OLM_STANDARD_EAST, OLM_STANDARD_WEST, OLM_SHADOW_12_0_EAST, OLM_SHADOW_8_1_WEST];
+const OLM_MAGE_12_0_7_1: TilePackPreset = {
+  id: 'great_olm_mage_12_0_7_1',
+  name: 'Mage 12:0 and 7:1',
+  description:
+    "Tumeken's shadow Mage-hand tiles for 12:0 (East wall) and 7:1 (West wall), with hand rows on both walls",
+  encounterKind: 'great_olm',
+  markers: [
+    // East wall 12:0: West alcove pull, far-side shadow tiles
+    rl(27, 40, '#FF007DFF', 'PULL - C - A - LR - B'),
+    rl(30, 39, '#FF3BA9FF', 'a'),
+    rl(31, 38, '#FF007DFF', 'LR'),
+    rl(31, 42, '#FF007DFF', 'tank'),
+    rl(31, 45, '#FF007DFF', 'fs'),
+    // West wall 7:1: East alcove, far-side shadow tiles
+    rl(38, 48, '#FF007DFF', 'A - LR - TANK - FS'),
+    rl(33, 50, '#FF007DFF'),
+    rl(35, 49, '#FF3BA9FF', 'a'),
+    rl(35, 47, '#FF007DFF', 'b'),
+    rl(35, 45, '#FF007DFF', 'c'),
+    // Hand rows on both walls
+    rl(28, 38, '#FFFFFF00'),
+    rl(28, 43, '#FFFFFF00'),
+    rl(28, 45, '#FFFFFF00'),
+    rl(28, 50, '#FFFFFF00'),
+    rl(29, 38, '#FFFFFF00'),
+    rl(29, 43, '#FFFFFF00'),
+    rl(29, 47, '#FFFFFF00'),
+    rl(29, 50, '#FFFFFF00'),
+    rl(36, 38, '#FFFFFF00'),
+    rl(36, 41, '#FFFFFF00'),
+    rl(36, 45, '#FFFFFF00'),
+    rl(36, 50, '#FFFFFF00'),
+    rl(37, 38, '#FFFFFF00'),
+    rl(37, 43, '#FFFFFF00'),
+    rl(37, 45, '#FFFFFF00'),
+    rl(37, 50, '#FFFFFF00'),
+  ],
+};
+
+const OLM_PRESETS: TilePackPreset[] = [
+  OLM_STANDARD_EAST,
+  OLM_STANDARD_WEST,
+  OLM_SHADOW_12_0_EAST,
+  OLM_SHADOW_8_1_WEST,
+  OLM_MAGE_12_0_7_1,
+];
 
 const PRESETS_BY_ENCOUNTER = new Map<string, TilePackPreset[]>();
 
