@@ -162,6 +162,36 @@ describe('LocModelLoader model selection and transforms', () => {
     expect(Array.from(model?.verticesX ?? [])).toEqual(Array.from(expected.verticesX));
     expect(Array.from(model?.verticesZ ?? [])).toEqual(Array.from(expected.verticesZ));
   });
+
+  it('selects one sub-model from the requested type and still applies the loc transforms', () => {
+    const locType = new LocType(1, TEST_CACHE_INFO);
+    locType.models = [[1000], [2000, 2001]];
+    locType.types = [LocModelType.WALL, LocModelType.NORMAL];
+    locType.isRotated = true;
+    locType.recolorFrom = [0x03bf];
+    locType.recolorTo = [0x1234];
+    locType.offsetX = 7;
+    const loader = createTestLoader();
+    const requestedIds: number[] = [];
+    loader['modelLoader'] = {
+      getModel: (id) => {
+        requestedIds.push(id);
+        return buildTestModel();
+      },
+    };
+    const expected = buildTestModel();
+    expected.mirror();
+    expected.rotate90();
+    expected.translate(7, 0, 0);
+
+    const model = loader.getLocModelData(locType, LocModelType.NORMAL, 1, 1);
+
+    expect(requestedIds).toEqual([2001]);
+    expect(model?.faceCount).toBe(1);
+    expect(trianglePositions(model as ModelData)).toEqual(trianglePositions(expected));
+    expect(model?.faceColors[0]).toBe(0x1234);
+    expect(loader.getLocModelData(locType, LocModelType.NORMAL, 1, 2)).toBeUndefined();
+  });
 });
 
 describe('LocModelLoader animated loc fallback', () => {

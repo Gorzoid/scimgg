@@ -839,4 +839,51 @@ describeWithCache('OlmSceneCompositor real-cache clickboxes', () => {
     },
     REAL_CACHE_TEST_TIMEOUT_MS,
   );
+
+  it(
+    "poses Head's clickbox sub-model exactly as its drawn frames pose it on both rotated walls",
+    async () => {
+      const { locModelLoader } = await openOlmRealCacheLoaders();
+      const seqId = OLM_SEQS.headNormal.attackLeft;
+
+      for (const side of ['east', 'west'] as const) {
+        const { rotation } = OLM_WALL_LOC_PLACEMENTS[side];
+        const pose = locModelLoader.loadAnimatedLocPartPoseFrames(OLM_HEAD_ACTIVE_LOC_ID, 0, rotation, seqId);
+        const drawn = locModelLoader.loadAnimatedLocMeshFrames(
+          OLM_HEAD_ACTIVE_LOC_ID,
+          LocModelType.NORMAL,
+          rotation,
+          seqId,
+        );
+        if (!pose || !drawn) throw new Error(`Missing Head frames for rotation ${rotation}`);
+        expect(pose.seqType?.id).toBe(seqId);
+        expect(pose.frames.length).toBeGreaterThan(1);
+        expect(pose.frames).toHaveLength(drawn.frames.length);
+
+        // Each drawn frame merges every sub-model in order and emits only non-textured faces, so its
+        // leading triangles are Head's (sub-model 0) visible faces, followed by the static cave wall.
+        const headSoups = pose.frames.map((frame, i) => {
+          const drawnPositions = drawn.frames[i]!.mesh.positions;
+          const soup: number[] = [];
+          for (let f = 0; f < frame.faceCount; f++) {
+            if (frame.faceColors3[f] === -2) continue;
+            for (const v of [frame.indices1[f]!, frame.indices2[f]!, frame.indices3[f]!]) {
+              soup.push(frame.verticesX[v]!, frame.verticesY[v]!, frame.verticesZ[v]!);
+            }
+          }
+          expect(drawnPositions.length).toBeGreaterThan(soup.length);
+          let mismatches = 0;
+          for (let k = 0; k < soup.length; k++) {
+            if (drawnPositions[k] !== soup[k]) mismatches++;
+          }
+          expect(mismatches, `rotation ${rotation} frame ${i}`).toBe(0);
+          return soup;
+        });
+
+        // The comparison only means something if the sequence actually moves the head.
+        expect(headSoups.some((soup) => soup.some((value, k) => value !== headSoups[0]![k]))).toBe(true);
+      }
+    },
+    REAL_CACHE_TEST_TIMEOUT_MS,
+  );
 });
