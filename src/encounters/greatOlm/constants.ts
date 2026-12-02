@@ -78,21 +78,23 @@ export function isOlmMainFloorTile(x: number, y: number): boolean {
 }
 
 /**
- * 5×5 NPC SW `[minX, minY]` placements flush against the East (`x = 38`) and West (`x = 23..27`) walls.
+ * 5×5 NPC SW `[minX, minY]` placements against the East and West walls.
+ * The Head and Right Claw (Mage Hand) sit one tile deeper than the wall pocket LOCs (`x = 39` East / `x = 22` West),
+ * while the Left Claw (Melee Hand) sits flush (`x = 38` East / `x = 23` West), matching live OSRS range checks.
  * OSRS facing angles: `512` = West, `1536` = East.
  */
 export const OLM_NPC_SPAWNS = {
   east: {
     facingAngle: 512,
-    rightClaw: [38, 47] as Coordinate, // Mage Hand (North: y = 47..51)
-    head: [38, 42] as Coordinate, // Head (Center: y = 42..46)
+    rightClaw: [39, 47] as Coordinate, // Mage Hand (North: y = 47..51); one tile deeper than the wall loc, as in the live game
+    head: [39, 42] as Coordinate, // Head (Center: y = 42..46); one tile deeper than the wall loc
     leftClaw: [38, 37] as Coordinate, // Melee Hand (South: y = 37..41)
   },
   west: {
     facingAngle: 1536,
     leftClaw: [23, 47] as Coordinate, // Melee Hand (North: y = 47..51)
-    head: [23, 42] as Coordinate, // Head (Center: y = 42..46)
-    rightClaw: [23, 37] as Coordinate, // Mage Hand (South: y = 37..41)
+    head: [22, 42] as Coordinate, // Head (Center: y = 42..46); one tile deeper than the wall loc
+    rightClaw: [22, 37] as Coordinate, // Mage Hand (South: y = 37..41); one tile deeper than the wall loc
   },
 } as const;
 

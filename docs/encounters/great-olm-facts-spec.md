@@ -14,9 +14,9 @@ normal-world captures (25 runs), and RSProx packet captures (`sub-843`, `sub-328
 - **Shadow alcoves**:
   - Olm on **East** wall: `[27, 40]` is walkable (used in 12:0 Shadow cycles); `[38, 48]` is blocked.
   - Olm on **West** wall: `[38, 48]` is walkable (used in 8:1 Shadow cycles); `[27, 40]` is blocked.
-- **5×5 NPC clickboxes** (cache 2772 model `32709`, invisible cube):
-  - East (`facingAngle = 512`, West): Right Claw (`7553`, Mage) `[38, 47]`, Head (`7554`) `[38, 42]`, Left Claw (`7555`, Melee) `[38, 37]`.
-  - West (`facingAngle = 1536`, East): Left Claw (`7555`, Melee) `[23, 47]`, Head (`7554`) `[23, 42]`, Right Claw (`7553`, Mage) `[23, 37]`.
+- **5×5 NPC clickboxes** (cache 2772 model `32709`, invisible cube; Head and Right Claw sit one tile deeper than the wall pocket LOCs):
+  - East (`facingAngle = 512`, West): Right Claw (`7553`, Mage) `[39, 47]`, Head (`7554`) `[39, 42]`, Left Claw (`7555`, Melee) `[38, 37]`.
+  - West (`facingAngle = 1536`, East): Left Claw (`7555`, Melee) `[23, 47]`, Head (`7554`) `[22, 42]`, Right Claw (`7553`, Mage) `[22, 37]`.
 - **Animated wall-pocket LOCs** (`sizeX = 5, sizeY = 8`):
   - East (`rotation = 1`): Head `[38, 42]`, Left Claw `[38, 37]`, Right Claw `[38, 47]`.
   - West (`rotation = 3`): Head `[20, 42]`, Left Claw `[20, 47]`, Right Claw `[20, 37]`.
