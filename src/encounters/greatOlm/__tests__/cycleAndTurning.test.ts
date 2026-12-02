@@ -232,8 +232,9 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(olmState(engine).shiftedAuto).toBe(false);
     expect(olmState(engine).head.seqStartTick).toBe(8);
     expect(olmState(engine).head.seqId).toBe(OLM_SEQS.headNormal.attackLeft);
-    // Advance projectile travel ticks so either a standard auto or Prayer Sphere lands.
-    for (let i = 0; i < 6; i++) engine.advanceTick([35, 50]);
+    // Advance projectile travel ticks so either a standard auto or Prayer Sphere lands (a sphere's
+    // damage comes a tick after its 6-tick flight).
+    for (let i = 0; i < 7; i++) engine.advanceTick([35, 50]);
     expect(engine.getState().damageHistory.some((h) => h.source === 'GreatOlm' || h.source === 'OlmPrayerSphere')).toBe(
       true,
     );
@@ -347,7 +348,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(olmState(auto2Shift).head.seqStartTick).toBe(16);
     expect(olmState(auto2Shift).head.seqId).toBe(OLM_SEQS.headNormal.attackRight);
 
-    // 6) Head phase: non-auto slot returns LEFT/RIGHT -> MIDDLE when |s| <= 2.
+    // 6) Head phase (as in every phase): non-auto slot returns LEFT/RIGHT -> MIDDLE when |s| <= 2.
     const headReturn = createOlmTestEngine([33, 50], { olmSide: 'east', olmStartPhase: 'head' }, 707);
     for (let t = 1; t <= 4; t++) headReturn.advanceTick([33, 50]); // AUTO_1 turns MIDDLE -> LEFT, sets shiftedAuto = true
     expect(olmState(headReturn).headDirection).toBe('LEFT');
@@ -355,6 +356,35 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     expect(olmState(headReturn).headDirection).toBe('LEFT');
     for (let t = 13; t <= 16; t++) headReturn.advanceTick([33, 46]); // t=16 unshifted NULL_2 at s=-2 returns LEFT -> MIDDLE
     expect(olmState(headReturn).headDirection).toBe('MIDDLE');
+  });
+
+  it('returns RIGHT -> MIDDLE on a free NULL slot in a claw phase when |s| <= 2 and the Melee Hand was not hit', () => {
+    const near = createOlmTestEngine([37, 38], { olmSide: 'east', olmStartPhase: '1' }, 707);
+    const far = createOlmTestEngine([37, 38], { olmSide: 'east', olmStartPhase: '1' }, 707);
+    // Tick 4 (AUTO_1): Pinky [37, 38] turns MIDDLE -> RIGHT and shifts the auto.
+    for (let t = 1; t <= 4; t++) {
+      near.advanceTick([37, 38]);
+      far.advanceTick([37, 38]);
+    }
+    expect(olmState(near).headDirection).toBe('RIGHT');
+
+    // Ticks 5..12: tick 8 (shifted NULL_1) and tick 12 (AUTO_2) attack, so the head stays RIGHT.
+    for (let t = 5; t <= 12; t++) {
+      near.advanceTick([37, 43]); // s = +1
+      far.advanceTick([37, 41]); // s = +3
+    }
+    expect(olmState(near).headDirection).toBe('RIGHT');
+    expect(olmState(far).headDirection).toBe('RIGHT');
+
+    // Tick 16 (NULL_2, free): |s| <= 2 returns to MIDDLE in phase 1 too; s = +3 stays RIGHT.
+    for (let t = 13; t <= 16; t++) {
+      near.advanceTick([37, 43]);
+      far.advanceTick([37, 41]);
+    }
+    expect(olmState(near).headDirection).toBe('MIDDLE');
+    expect(olmState(near).head.seqId).toBe(OLM_SEQS.headNormal.turnRightToMiddle);
+    expect(olmState(near).head.seqStartTick).toBe(16);
+    expect(olmState(far).headDirection).toBe('RIGHT');
   });
 
   it('snaps directly LEFT -> RIGHT (7344) when the player runs exclusively into the opposite outer zone', () => {

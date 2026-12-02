@@ -48,7 +48,22 @@ describe('olmAudioRules', () => {
       'event:encounter_visual',
     );
 
-    // Ranged auto (1340) and Prayer Spheres (1341/1343/1345) -> area sound 1784
+    // Ranged auto (1340) -> 1784 delayed 12 cycles (240ms).
+    playSpy.mockClear();
+    const rangedEvent: EncounterVisualEvent = {
+      ...magicEvent,
+      eventId: 3,
+      projectiles: [{ ...magicEvent.projectiles[0], spotAnimId: OLM_SPOTANIMS.rangeAuto }],
+    };
+    player.onEvents([rangedEvent], [35, 44]);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledWith(
+      1784,
+      expect.objectContaining({ channel: 'area', delayMs: 240 }),
+      'event:encounter_visual',
+    );
+
+    // Prayer Spheres (1341/1343/1345) -> 1784 delayed 10 cycles (200ms).
     playSpy.mockClear();
     const sphereEvent: EncounterVisualEvent = {
       type: 'encounter_visual',
@@ -71,10 +86,10 @@ describe('olmAudioRules', () => {
       ],
     };
     player.onEvents([sphereEvent], [35, 44]);
-    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel])).toEqual([[1784, 'area']]);
+    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[1784, 'area', 200]]);
   });
 
-  it('plays phase rise and fall sounds', () => {
+  it('plays phase rise and fall sounds, the rise delayed 15 cycles and without a 1021', () => {
     const { player, playSpy } = createPlayer();
 
     player.onEvents(
@@ -85,10 +100,9 @@ describe('olmAudioRules', () => {
       [33, 44],
     );
 
-    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel])).toEqual([
-      [3405, 'area'],
-      [3405, 'area'],
-      [1021, 'area'],
+    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([
+      [3405, 'area', undefined],
+      [3405, 'area', 300],
     ]);
   });
 });

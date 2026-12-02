@@ -3,8 +3,10 @@
 Authoritative simulation facts for the solo Great Olm encounter (`kind: 'great_olm'`, slug `/olm`),
 derived from OSRS Wiki (`/w/Great_Olm`, `/w/Great_Olm/Strategies`), We Do Raids solo guides,
 OpenRS2 cache 2772 (build 242, map square `50,89` / region `12889`), crowd-sourced RuneLogs
-normal-world captures (25 runs), and RSProx packet captures (`sub-843`, `sub-3282`, `sub-3285`,
-`sub-3389`, and `sub-820`).
+normal-world captures (25 runs), RSProx packet captures (`sub-843`, `sub-3282`, `sub-3285`,
+`sub-3389`, and `sub-820`), and outside.wiki encounter recordings (local archive, revisions 242/243;
+one solo raid covering P1 and group raids of 2-5 players covering every phase). Facts marked
+*(recordings)* come from the last.
 
 ## Arena & Coordinates (Direct OSRS Space)
 
@@ -40,7 +42,7 @@ normal-world captures (25 runs), and RSProx packet captures (`sub-843`, `sub-328
   - **Inside current LOS (`visible`) on non-auto slots** (unshifted `NULL_1` or `NULL_2`):
     - From `MIDDLE` (`s ∈ [-5, +5]`): non-splash Mage Hand damage with `s <= 0` turns `MIDDLE -> LEFT`; non-splash Melee Hand damage with `s >= 0` turns `MIDDLE -> RIGHT`; claw damage from strictly the opposite half (`s > 0` for Mage, `s < 0` for Melee) keeps `MIDDLE`.
     - On the center axis `s = 0` (`y = 44`): non-splash damage to the opposite claw snaps directly across (`RIGHT -> LEFT` on Mage hit, `LEFT -> RIGHT` on Melee hit).
-    - In Head Phase (after both claws fall): non-auto slots return `LEFT`/`RIGHT -> MIDDLE` when standing near center (`|s| <= 2` without fresh claw damage).
+    - In every phase: non-auto slots return `LEFT`/`RIGHT -> MIDDLE` when standing near center (`|s| <= 2`) without a fresh hit on the faced side's claw *(recordings: three solo P1 returns, no counter-example)*.
 - **Double Auto (`shiftedAuto` catchup)**: Turning while `!visible` on `AUTO_1` or `AUTO_2` sets `shiftedAuto = true`, deferring the skipped Head auto onto the following `NULL_1` or `NULL_2` slot; leaving LOS on that catchup slot skips the deferred auto.
 
 ## Combat & Attacks (Base)
@@ -49,16 +51,23 @@ normal-world captures (25 runs), and RSProx packet captures (`sub-843`, `sub-328
 - **Style damage rules**:
   - Right Claw (`7553`): full Magic damage; Melee/Ranged reduced to `floor(dmg / 3)`.
   - Left Claw (`7555`): full Melee damage; Magic/Ranged reduced to `floor(dmg / 3)`; `0` while clenched (`blockStatDrains: true`).
-  - Head (`7554`): invulnerable (`0`) until Head Phase; full Ranged damage in Head Phase; Melee/Magic reduced to `floor(dmg / 3)`.
-- **Left Claw Clench**: When the Right Claw is alive and the Left Claw takes ≥ 30 Melee damage within 8 ticks, it clenches for 44 ticks (immune to damage and defence/stat drains from DWH/Elder Maul).
-- **Standard Auto Timing & Projectiles (RSProx `MAP_PROJANIM`)**:
-  - Head autos (`1339` Magic / `1340` Ranged) launch with `startDelayCycles = 32`, `slope = 5`, `startOffset = 0`, `startHeight = 340` (`MIDDLE`) / `355` (`RIGHT`) / `360` (`LEFT`), `endHeight = 160`, and distance-scaled `endDelayCycles = 41 + 5 * dist` (Chebyshev distance to 5×5 Head); hitsplat impact lands at `max(1, floor((endDelayCycles - 1) / 30))` (`dist <= 3 -> 1t`, `dist 4..9 -> 2t`, `dist >= 10 -> 3t`).
-- **Prayer Spheres**:
-  - Magic (`1341`/`1342`), Ranged (`1343`/`1344`), and Melee (`1345`/`1346`): `startDelayCycles = 32`, `endDelayCycles = 180` (**6 ticks** in solo), `slope = 5`; drops active overhead prayer on launch, halves prayer points if matched on impact, or deals 50% current HP typeless damage if missed.
-- **Verified Audio (`src/audio/olmAudioRules.ts`, RSProx + cache 2772)**:
-  - Magic auto `3749` (12c delay, range 13), Ranged/Prayer Sphere launch `1784` (range 13), Rise `3405` + `1021`, Fall `3405`.
+  - Head (`7554`): full Ranged damage; Melee/Magic reduced to `floor(dmg / 3)`. Before Head Phase the hit lands and heals back in full on the next tick (a heal splat of the tick's total) *(recordings)*; no chat message.
+- **Left Claw Clench**: when the Right Claw is alive in P1/P2 and the Left Claw takes ≥ 30 Melee damage within a rolling 8 ticks (Wiki), it clenches for 44 ticks (immune to damage and defence/stat drains from DWH/Elder Maul). The clench takes effect on Olm's next `NULL` action step after the hit that met the threshold, never on the hit tick itself *(recordings: all 6 clenches on a NULL step, 2-6 ticks after the hit)*. The chat line is "The Great Olm's left claw clenches to protect itself temporarily."; the claw opens again silently. Whether the window is a rolling 8 ticks is open (open questions).
+- **Unattackable windows**: after a rise every part is unattackable for 6 ticks, and so is a P3 claw for 6 ticks after it is regained; a hit landing on a part in such a window, or between the last claw's death and the rise, deals `0` *(recordings: 25/25 rises, 3/3 regains)*.
+- **Standard Auto Timing & Projectiles (RSProx `MAP_PROJANIM`, recordings)**:
+  - Head projectiles launch from the **mouth tile**, on the floor-side column in front of the head, offset two rows toward the faced side: East `MIDDLE [38, 44]`, `RIGHT [38, 42]`, `LEFT [38, 46]`; West `MIDDLE [27, 44]`, `RIGHT [27, 46]`, `LEFT [27, 42]`.
+  - Head autos (`1339` Magic / `1340` Ranged) launch with `startDelayCycles = 32`, `slope = 5`, `startOffset = 0`, `startHeight = 340` (`MIDDLE`) / `355` (`RIGHT`) / `360` (`LEFT`), `endHeight = 160`, and `endDelayCycles = 46 + 5 * dist`, `dist` being the Chebyshev distance from the mouth tile to the player's tile *(recordings: exact on 1555/1555 autos)*; the hitsplat lands `max(1, floor((endDelayCycles - 1) / 30))` ticks after launch (`dist <= 2 -> 1t`, `dist 3..8 -> 2t`, `dist >= 9 -> 3t`).
+  - The prayer is checked at launch *(recordings)*. The matching protection prayer lets `floor(raw * 0.2)` through (80% reduction), and the solo max hit is `33` (Wiki); both are open questions.
+- **Head attack roll**: each head attack (an `AUTO` slot or a catch-up) fires a Prayer Sphere with a 1/3 chance (1/2 in Head Phase) unless one fired in the last 20 ticks (simulator policy); otherwise it fires a standard auto, which keeps the previous auto's style with an 80% chance. Both the sphere frequency and the style-switch rule are open questions.
+- **Prayer Spheres** *(recordings)*:
+  - Magic (`1341`/`1342`), Ranged (`1343`/`1344`), and Melee (`1345`/`1346`): `startDelayCycles = 32`, `endDelayCycles = 180` (**6 ticks** in solo), `slope = 5`.
+  - At launch, only if a protection prayer is on: it is switched off and prayer points are halved; other prayers stay on.
+  - At impact the prayer then on is checked. The matching protection prayer blocks the sphere with no other effect; otherwise it deals `floor(HP / 2)` typeless, judged on the HP at the impact tick before that tick's other damage, with the hitsplat one tick after the impact graphic.
+  - Chat (colour tags as sent): `@mes_hl_blu@The Great Olm fires a sphere of magical power your way.`, `@mes_hl_gre@...accuracy and dexterity your way.`, `@mes_hl_red@...aggression your way.`, each followed by ` Your prayers have been sapped.` only when a protection prayer was on.
+- **Audio (`src/audio/olmAudioRules.ts`, recordings)**:
+  - Magic auto `3749` (12-cycle delay, range 13), Ranged auto `1784` (12, range 15), Prayer Sphere launch `1784` (10, range 15), Rise `3405` (15, range 15; the `1021` sometimes heard at a rise is a coincident falling-crystal shatter), Fall `3405` (0, range 15).
 - **Phase Progression**:
   - `P1 -> P2 -> P3 -> Head -> Victory`.
-  - In `P1`/`P2`, killing both hands triggers a **35-tick** fall-to-rise transition (`44t` invariant `headFall -> firstAction` across `16/16` RSProx transitions), after which Olm re-emerges on the opposite wall (`east` ↔ `west`).
-  - In `P3`, killing one hand cripples it for **34 ticks (20.4 s)** (`2/2` RuneLogs); if the other hand is not killed within 34 ticks, the crippled hand revives at full HP. Killing both within the window enters **Head Phase**.
-  - Defeating the Head (`7554`) in Head Phase completes the encounter (`GREAT OLM DEFEATED`).
+  - In `P1`/`P2` *(recordings, 16 transitions)*: Olm stops acting when the last claw dies; the head falls **4 ticks** later and the parts rise on the opposite wall (`east` ↔ `west`) **34 ticks** after the fall. They are unattackable for **6 ticks**, the rise animations start a tick after the rise, and the first head action comes **10 ticks** after the rise (48 after the death).
+  - In `P3`, killing one hand cripples it for **34 ticks (20.4 s)** (`2/2` RuneLogs, `3/3` recordings); if the other hand is not killed within 34 ticks, the crippled hand revives at full HP ("The Great Olm regains control of its right claw!" / "...left claw!") and is unattackable for 6 ticks. Killing both within the window enters **Head Phase** ("The Great Olm is giving its all. This is its final stand."), with no pause in the action cycle.
+  - Defeating the Head (`7554`) in Head Phase completes the encounter ("As the Great Olm collapses, the crystal blocking your exit has been shattered.").

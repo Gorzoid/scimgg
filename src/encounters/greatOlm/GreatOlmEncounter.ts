@@ -1,13 +1,14 @@
 import { z } from 'zod';
-import type { NpcActor } from '../../core/actors/NpcActor';
+import { isNpcTargetable, type NpcActor } from '../../core/actors/NpcActor';
 import type { PlayerActor } from '../../core/actors/PlayerActor';
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
 import type { TargetHitParams, TargetHitResolution } from '../../core/combat/CombatSystem';
-import { chebyshevDistanceToRect } from '../../core/combat/distance';
 import { lookupPrayerMultipliersFromState } from '../../core/combat/formulaInputs';
 import { npcFormulaActor, playerFormulaActor } from '../../core/combat/npcAttackRequest';
 import { resolveNpcAttack } from '../../core/combat/npcAttackResolution';
+import { applyNpcHealing } from '../../core/combat/npcHealing';
 import { getArenaAllowUnboundedFallback, setArenaConfig } from '../../core/constants';
+import { chebyshevDistance } from '../../core/coordinates';
 import type { EncounterCommand } from '../../core/encounters/commands';
 import type { EncounterOutcome } from '../../core/encounters/outcome';
 import type { EncounterSnapshotContext, GreatOlmSnapshot } from '../../core/encounters/snapshot';
@@ -30,10 +31,10 @@ import {
   type EncounterClipCue,
   type EncounterGraphicCue,
   emitEncounterVisual,
-  encounterVisual,
   type NpcProjectileCue,
   type NpcVisualTarget,
 } from '../../core/events/encounterVisual';
+import { CHAT_HIGHLIGHT_COLORS } from '../../core/events/gameMessages';
 import type { TickEvents } from '../../core/events/TickEvents';
 import { NpcDefinitionCollection } from '../../core/npcs';
 import { mulberry32 } from '../../core/rng';
@@ -53,7 +54,7 @@ import {
   OLM_SEQS,
   OLM_SPOTANIMS,
 } from '../../npcs/olm/constants';
-import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue';
+import { actorVisualTarget } from '../../npcs/projectileCue';
 import { type Coordinate, type MechanicsConfig, PrayerType } from '../../types/simulation';
 import type { GreatOlmEncounterCommand } from './commands';
 import {
@@ -74,6 +75,7 @@ import {
   olmHeadAttackSeq,
   olmHeadIdleSeq,
   olmHeadTurnSeq,
+  olmMouthTile,
   type PrayerSphereType,
 } from './constants';
 import { buildGreatOlmControls, OLM_SIDE_KEY, OLM_START_PHASE_KEY } from './controls';
@@ -83,28 +85,53 @@ const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffff
 
 const ALL_SPHERES: readonly PrayerSphereType[] = ['magic', 'range', 'melee'];
 
-/** Solo standard auto max hit (33 unprayed, 80% reduced on correct prayer; https://oldschool.runescape.wiki/w/Great_Olm#Standard_Attacks). */
+/** Solo standard auto max hit (33 unprayed; https://oldschool.runescape.wiki/w/Great_Olm#Standard_Attacks). */
 const OLM_AUTO_MAX_HIT = 33;
+/** Share of a standard auto that gets through the matching protection prayer: floor(raw * 0.2), an 80% reduction. */
+const OLM_AUTO_PROTECTED_SHARE = 0.2;
+/** Auto flight: `endDelayCycles = 46 + 5 * chebyshev(mouth tile, player tile)` (great-olm-facts-spec.md). */
+const OLM_AUTO_BASE_END_CYCLES = 46;
+const OLM_AUTO_CYCLES_PER_TILE = 5;
+/** A standard auto keeps the previous auto's style with this chance. */
+const OLM_AUTO_STYLE_KEEP_CHANCE = 0.8;
 /** Left Claw clenches after taking >= 30 melee damage within 8 ticks while Right Claw lives (https://oldschool.runescape.wiki/w/Great_Olm#Claw_mechanics). */
 const OLM_CLENCH_DAMAGE_THRESHOLD = 30;
 const OLM_CLENCH_WINDOW_TICKS = 8;
 /** Left Claw clench duration (44 ticks / 26.4 s; https://oldschool.runescape.wiki/w/Great_Olm#Claw_mechanics). */
 const OLM_CLENCH_DURATION_TICKS = 44;
-/** Phase 3 single-claw revive window (34 ticks / 20.4 s; corroborated by RuneLogs captures). */
+/** Phase 3 single-claw revive window (34 ticks / 20.4 s). */
 const OLM_CRIPPLE_DURATION_TICKS = 34;
-/** Fall-to-rise gap (35 ticks; 44t invariant fall -> firstAction across RSProx captures). */
-const OLM_TRANSITION_DURATION_TICKS = 35;
-/** Rise animation lock duration (5 ticks; RSProx captures + cache 2772 seqs 7335/7383). */
-const OLM_RISING_DURATION_TICKS = 5;
-/** Prayer Sphere flight time in solo (6 ticks / 180 cycles; RSProx captures + https://oldschool.runescape.wiki/w/Great_Olm#Standard_Attacks). */
+/** A regained claw, and every part after a rise, cannot be attacked for this many ticks. */
+const OLM_PART_UNATTACKABLE_TICKS = 6;
+/** Last claw death to the head's fall (P1/P2). */
+const OLM_FALL_DELAY_TICKS = 4;
+/** Head fall to the next phase's rise. */
+const OLM_FALL_TO_RISE_TICKS = 34;
+/** Length of the rise LOC animations (cache 2772 seqs 7335/7383/7350/7354), which start one tick after the rise. */
+const OLM_RISE_ANIM_TICKS = 5;
+/** Ticks between head actions; the first action after a rise follows the unattackable window by one action gap. */
+const OLM_ACTION_INTERVAL_TICKS = 4;
+/** Prayer Sphere flight time in solo (6 ticks / 180 cycles; https://oldschool.runescape.wiki/w/Great_Olm#Standard_Attacks). */
 const OLM_PRAYER_SPHERE_DELAY_TICKS = 6;
 /** Minimum cooldown between Prayer Sphere rolls (simulator policy: exact server CD is not documented on the Wiki). */
 const OLM_PRAYER_SPHERE_COOLDOWN_TICKS = 20;
 const CYCLES_PER_TICK = 30;
 
+const PROTECTION_PRAYERS: ReadonlySet<PrayerType> = new Set([
+  PrayerType.ProtectMagic,
+  PrayerType.ProtectRange,
+  PrayerType.ProtectMelee,
+]);
+
 interface PendingPrayerSphere {
   readonly sphere: PrayerSphereType;
   readonly impactTick: number;
+}
+
+/** An unprotected sphere's damage, fixed at impact and landing the tick after. */
+interface PendingSphereDamage {
+  readonly tick: number;
+  readonly damage: number;
 }
 
 interface VisualBatch {
@@ -170,7 +197,7 @@ export class GreatOlmEncounter implements Encounter {
   private headDirection: OlmHeadDirection = 'MIDDLE';
   private cycleStep: OlmCycleStep = OLM_CYCLE_STEP.AUTO_1;
   private shiftedAuto = false;
-  private headActionTimer = 4;
+  private headActionTimer = OLM_ACTION_INTERVAL_TICKS;
   /** Non-splash hit registered on Olm's LEFT side (Right Claw / Mage hand) since the last 4-tick check. */
   private leftSideHit = false;
   /** Non-splash hit registered on Olm's RIGHT side (Left Claw / Melee hand) since the last 4-tick check. */
@@ -188,16 +215,24 @@ export class GreatOlmEncounter implements Encounter {
   private leftClawState: 'active' | 'clenched' | 'crippled' | 'defeated' | 'hidden' = 'active';
   private leftClawClenchTicks = 0;
   private leftClawCrippleTicks = 0;
+  /** Melee damage on the Left Claw per tick over the last {@link OLM_CLENCH_WINDOW_TICKS} ticks. */
   private leftClawRecentMeleeDamage: number[] = [];
+  /** Tick of the hit that brought the window to the clench threshold; the clench waits for the next NULL step. */
+  private leftClawClenchDueSinceTick: number | null = null;
   private leftClawAnim: PartAnimState = createPartAnim(OLM_SEQS.leftClaw.idle);
 
   private rightClawState: 'active' | 'crippled' | 'defeated' | 'hidden' = 'active';
   private rightClawCrippleTicks = 0;
   private rightClawAnim: PartAnimState = createPartAnim(OLM_SEQS.rightClaw.idle);
 
-  // Cooldowns & pending prayer spheres
+  /** Hits the head took outside the head phase, each healed back in full on the tick after it landed. */
+  private pendingHeadHeals: { readonly tick: number; readonly amount: number }[] = [];
+
   private prayerSphereCooldown = 0;
   private pendingSpheres: PendingPrayerSphere[] = [];
+  private pendingSphereDamage: PendingSphereDamage[] = [];
+  /** Spheres requested by the practice trigger, launched in the next NPC band. */
+  private queuedDebugSpheres: PrayerSphereType[] = [];
 
   constructor(encounterSeed = Math.floor(Math.random() * 0x100000000)) {
     this.encounterSeed = seedsSchema.parse({ encounterSeed }).encounterSeed;
@@ -295,7 +330,7 @@ export class GreatOlmEncounter implements Encounter {
     this.headDirection = 'MIDDLE';
     this.cycleStep = OLM_CYCLE_STEP.AUTO_1;
     this.shiftedAuto = false;
-    this.headActionTimer = 4;
+    this.headActionTimer = OLM_ACTION_INTERVAL_TICKS;
     this.leftSideHit = false;
     this.rightSideHit = false;
   }
@@ -304,6 +339,7 @@ export class GreatOlmEncounter implements Encounter {
     this.leftClawClenchTicks = 0;
     this.leftClawCrippleTicks = 0;
     this.leftClawRecentMeleeDamage = [];
+    this.leftClawClenchDueSinceTick = null;
     this.rightClawCrippleTicks = 0;
   }
 
@@ -336,17 +372,9 @@ export class GreatOlmEncounter implements Encounter {
     this.risingTicks = 0;
     this.isComplete = false;
 
-    this.resetCooldowns();
-    this.clearAllHazardState();
-    this.initPartStatesForPhase(tick, this.startWithMageHandDead);
-  }
-
-  private resetCooldowns(): void {
     this.prayerSphereCooldown = 0;
-  }
-
-  private clearAllHazardState(): void {
-    this.pendingSpheres = [];
+    this.clearTemporaryEffects();
+    this.initPartStatesForPhase(tick, this.startWithMageHandDead);
   }
 
   private isEmpowered(): boolean {
@@ -399,29 +427,26 @@ export class GreatOlmEncounter implements Encounter {
         if (this.transitionTicks > 0 || this.isComplete) return false;
         return null;
       },
-      resolveTargetHitDamage: (params, _ctx) => this.resolvePlayerHitOnOlm(params),
+      resolveTargetHitDamage: (params, ctx) => this.resolvePlayerHitOnOlm(params, ctx.tick),
     };
   }
 
-  private resolvePlayerHitOnOlm(params: TargetHitParams): TargetHitResolution {
-    if (this.transitionTicks > 0 || this.isComplete) {
+  private resolvePlayerHitOnOlm(params: TargetHitParams, tick: number): TargetHitResolution {
+    const { target, style, damage } = params;
+    // Nothing lands between the last claw's death and the rise, nor while a risen or regained part
+    // is still unattackable (a hit launched before the window opened lands for 0).
+    if (this.transitionTicks > 0 || this.isComplete || !isNpcTargetable(target, tick)) {
       return { kind: 'damage', damage: 0, blockStatDrains: true };
     }
 
-    const { target, style, damage } = params;
-
     if (target.id === OLM_HEAD_ACTOR_ID) {
-      if (this.phase !== 'head') {
-        return { kind: 'damage', damage: 0, blockStatDrains: true };
-      }
       const adjusted = style === 'range' ? damage : Math.floor(damage / 3);
+      // Outside the head phase the hit lands and heals back in full on the next tick.
+      if (this.phase !== 'head') return { kind: 'damage', damage: adjusted, blockStatDrains: true };
       return { kind: 'damage', damage: adjusted };
     }
 
     if (target.id === OLM_LEFT_CLAW_ACTOR_ID) {
-      if (this.leftClawState === 'clenched') {
-        return { kind: 'damage', damage: 0, blockStatDrains: true };
-      }
       if (this.leftClawState !== 'active') {
         return { kind: 'damage', damage: 0, blockStatDrains: true };
       }
@@ -440,8 +465,13 @@ export class GreatOlmEncounter implements Encounter {
     return { kind: 'damage', damage };
   }
 
-  onPlayerAttackResolved(info: EncounterPlayerAttackInfo, ctx: EncounterPlayerAttackResolvedContext): void {
+  onPlayerAttackResolved(info: EncounterPlayerAttackInfo, _ctx: EncounterPlayerAttackResolvedContext): void {
     if (this.transitionTicks > 0 || this.isComplete || info.effectiveDamage <= 0) return;
+
+    if (info.targetId === OLM_HEAD_ACTOR_ID && this.phase !== 'head') {
+      this.pendingHeadHeals.push({ tick: info.tick, amount: info.effectiveDamage });
+      return;
+    }
 
     if (info.targetId === OLM_LEFT_CLAW_ACTOR_ID && this.leftClawState === 'active' && info.attackType === 'melee') {
       if (this.leftClawRecentMeleeDamage.length === 0) {
@@ -449,22 +479,18 @@ export class GreatOlmEncounter implements Encounter {
       }
       this.leftClawRecentMeleeDamage[this.leftClawRecentMeleeDamage.length - 1] += info.effectiveDamage;
 
-      // Clench check: Phases 1 & 2 only, while Right Claw is alive, >= 30 melee damage in 8 ticks.
+      // Phases 1 & 2 only, while Right Claw is alive, >= 30 melee damage in 8 ticks. The clench
+      // itself waits for Olm's next NULL step (`clenchLeftClawIfDue`).
       if ((this.phase === 1 || this.phase === 2) && this.rightClawState === 'active' && info.hpAfter > 0) {
         const rollingTotal = this.leftClawRecentMeleeDamage.reduce((sum, d) => sum + d, 0);
         if (rollingTotal >= OLM_CLENCH_DAMAGE_THRESHOLD) {
-          this.triggerLeftClawClench(info.tick, ctx.tickEvents);
+          this.leftClawClenchDueSinceTick ??= info.tick;
         }
       }
     }
   }
 
-  onPlayerAttackStarted(info: EncounterPlayerAttackStartedInfo, ctx: EncounterPlayerAttackContext): void {
-    if (info.targetId === OLM_HEAD_ACTOR_ID && this.phase !== 'head') {
-      emitGameMessage(ctx.tickEvents, "The Great Olm's head is protected while its claws remain!");
-      return;
-    }
-
+  onPlayerAttackStarted(info: EncounterPlayerAttackStartedInfo, _ctx: EncounterPlayerAttackContext): void {
     if (this.transitionTicks > 0 || this.isComplete) return;
 
     // Project Rebalance boosts an accurate player roll of 0 to 1 damage (CombatSystem.ts),
@@ -493,6 +519,7 @@ export class GreatOlmEncounter implements Encounter {
    * Run Olm's boss cycle in Band 3 (NPC band, before Band 4 player movement/drag and attacks),
    * matching live OSRS turn order: head turning and attacks on tick T evaluate the player's
    * start-of-tick position and prior-tick claw hits before any same-tick drag or step executes.
+   * Prayer Spheres resolve here too, so an impact reads the player's HP before the tick's queued hits.
    */
   completeNpcBand(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
     if (this.isComplete) return [];
@@ -508,6 +535,14 @@ export class GreatOlmEncounter implements Encounter {
     this.tickPartAnimReturn(this.leftClawAnim, ctx.tick);
     this.tickPartAnimReturn(this.rightClawAnim, ctx.tick);
 
+    // A hit on the head can land earlier in this band (on its own turn), so only earlier ticks heal now.
+    let dueHeal = 0;
+    for (const heal of this.pendingHeadHeals) if (heal.tick < ctx.tick) dueHeal += heal.amount;
+    if (dueHeal > 0) {
+      applyNpcHealing(ctx.world.getNpc(OLM_HEAD_ACTOR_ID), dueHeal, ctx.tickEvents);
+    }
+    this.pendingHeadHeals = this.pendingHeadHeals.filter((heal) => heal.tick >= ctx.tick);
+
     // Advance rolling 8-tick melee damage window for Left Claw clench detection.
     if (this.leftClawState === 'active') {
       this.leftClawRecentMeleeDamage.push(0);
@@ -516,48 +551,51 @@ export class GreatOlmEncounter implements Encounter {
       }
     }
 
-    // Step claw clench / cripple timers.
     this.stepClawTimers(ctx);
+    this.stepPendingSpheres(ctx, player, damages, visuals);
 
-    // Decrement prayer sphere cooldown.
     if (this.prayerSphereCooldown > 0) this.prayerSphereCooldown--;
 
-    // Step phase transitions, rising lock, or 4-tick action cycle.
+    // Step phase transitions, the rise, or the 4-tick action cycle.
     if (this.transitionTicks > 0) {
       this.transitionTicks--;
-      if (this.transitionTicks <= 0) {
+      if (this.transitionTicks === OLM_FALL_TO_RISE_TICKS) {
+        this.startHeadFall(ctx);
+      } else if (this.transitionTicks === 0) {
         this.completePhaseTransition(ctx);
       }
     } else if (this.risingTicks > 0) {
       this.risingTicks--;
-      if (this.risingTicks === 0) {
-        this.headActionTimer = 4;
+      if (this.risingTicks === OLM_PART_UNATTACKABLE_TICKS - 1) {
+        this.startRiseAnimations(ctx);
       }
-    } else if (mechanics.olmAttacks !== false) {
+      if (this.risingTicks === 0) {
+        this.headActionTimer = OLM_ACTION_INTERVAL_TICKS;
+      }
+    } else {
       this.headActionTimer--;
       if (this.headActionTimer <= 0) {
-        this.headActionTimer = 4;
-        this.performFourTickAction(ctx, visuals);
+        this.headActionTimer = OLM_ACTION_INTERVAL_TICKS;
+        const step = this.cycleStep;
+        this.cycleStep = ((this.cycleStep + 1) % 4) as OlmCycleStep;
+        if (step === OLM_CYCLE_STEP.NULL_1 || step === OLM_CYCLE_STEP.NULL_2) {
+          this.clenchLeftClawIfDue(ctx);
+        }
+        // "Olm Attacks" off keeps the cycle and claw mechanics running but holds the head still.
+        if (mechanics.olmAttacks !== false) {
+          this.performFourTickAction(ctx, mechanics, visuals, step);
+        }
       }
     }
+
+    this.launchQueuedDebugSpheres(ctx, mechanics, player, visuals);
 
     emitEncounterVisual(ctx.tickEvents, visuals);
     return damages;
   }
 
-  processPostTick(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
-    if (this.isComplete) return [];
-
-    const damages: EnvironmentalDamage[] = [];
-    const visuals = createVisualBatch();
-    const player = ctx.world.getPlayer();
-    if (!player) return [];
-
-    // Resolve delayed Prayer Spheres.
-    this.stepPendingSpheres(ctx, mechanics, damages, visuals);
-
-    emitEncounterVisual(ctx.tickEvents, visuals);
-    return damages;
+  processPostTick(): EnvironmentalDamage[] {
+    return [];
   }
 
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
@@ -578,17 +616,13 @@ export class GreatOlmEncounter implements Encounter {
   executeCommand(command: EncounterCommand, ctx: EncounterCommandContext): EncounterCommandResult | undefined {
     if (command.encounter !== GREAT_OLM_KIND) return undefined;
     const cmd = command as GreatOlmEncounterCommand;
-    const visuals = createVisualBatch();
-    const head = ctx.world.getNpc(OLM_HEAD_ACTOR_ID);
 
     switch (cmd.type) {
       case 'trigger-prayer-sphere': {
-        const player = ctx.world.getPlayer();
-        if (head && player) {
-          this.pendingSpheres.push({ sphere: cmd.sphere, impactTick: ctx.tick + 6 });
-          this.emitSphereProjectile(head, player, cmd.sphere, visuals);
-        }
-        return { gameEvents: this.buildVisualEvents(visuals) };
+        // Launched through the normal sphere path in the next NPC band, which owns the prayer sap
+        // and chat message.
+        this.queuedDebugSpheres.push(cmd.sphere);
+        return { gameEvents: [] };
       }
       case 'jump-phase': {
         this.jumpToPhase(cmd.phase, ctx);
@@ -599,16 +633,9 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
-  private buildVisualEvents(visuals: VisualBatch): NonNullable<EncounterCommandResult['gameEvents']> {
-    if (visuals.graphics.length === 0 && visuals.projectiles.length === 0 && visuals.animations.length === 0) {
-      return [];
-    }
-    return [encounterVisual(visuals)];
-  }
-
   private jumpToPhase(targetPhase: OlmPhase, ctx: EncounterCommandContext): void {
-    this.clearAllHazardState();
-    this.resetCooldowns();
+    this.clearTemporaryEffects();
+    this.prayerSphereCooldown = 0;
     this.transitionTicks = 0;
     this.risingTicks = 0;
     this.isComplete = false;
@@ -628,7 +655,12 @@ export class GreatOlmEncounter implements Encounter {
     this.reinstallArenaConfig();
   }
 
-  private performFourTickAction(ctx: EncounterContext, visuals: VisualBatch): void {
+  private performFourTickAction(
+    ctx: EncounterContext,
+    mechanics: Partial<MechanicsConfig>,
+    visuals: VisualBatch,
+    step: OlmCycleStep,
+  ): void {
     const head = ctx.world.getNpc(OLM_HEAD_ACTOR_ID);
     const player = ctx.world.getPlayer();
     if (!head || !head.alive || !player || !player.alive) return;
@@ -638,9 +670,6 @@ export class GreatOlmEncounter implements Encounter {
     const empowered = this.isEmpowered();
     const leftHit = this.leftSideHit;
     const rightHit = this.rightSideHit;
-
-    const step = this.cycleStep;
-    this.cycleStep = ((this.cycleStep + 1) % 4) as OlmCycleStep;
 
     // Case A: Player outside current LOS -> turn toward player (no attack).
     // Turning on AUTO_1 or AUTO_2 sets shiftedAuto = true for catchup on the following NULL slot.
@@ -686,13 +715,15 @@ export class GreatOlmEncounter implements Encounter {
         2,
         olmHeadIdleSeq(this.headDirection, empowered),
       );
-      if (!this.tryFirePrayerSphere(head, player, ctx, visuals)) {
+      if (!this.tryFirePrayerSphere(player, ctx, mechanics, visuals)) {
         this.fireStandardAutoAttack(head, player, ctx, visuals);
       }
       return;
     }
 
-    // Non-auto visible NULL slot: apply free-slot claw-hit turning (from MIDDLE or center s = 0) and Head-phase return.
+    // Non-auto visible NULL slot: free-slot claw-hit turning (from MIDDLE or center s = 0), and the
+    // return to MIDDLE from a side when the player stands near the centre without a fresh hit on
+    // that side's claw. The return applies in every phase.
     this.leftSideHit = false;
     this.rightSideHit = false;
 
@@ -707,13 +738,13 @@ export class GreatOlmEncounter implements Encounter {
     } else if (oldDir === 'RIGHT') {
       if (leftHit && s === 0) {
         newDir = 'LEFT';
-      } else if (this.phase === 'head' && !rightHit && Math.abs(s) <= 2) {
+      } else if (!rightHit && Math.abs(s) <= 2) {
         newDir = 'MIDDLE';
       }
     } else if (oldDir === 'LEFT') {
       if (rightHit && s === 0) {
         newDir = 'RIGHT';
-      } else if (this.phase === 'head' && !leftHit && Math.abs(s) <= 2) {
+      } else if (!leftHit && Math.abs(s) <= 2) {
         newDir = 'MIDDLE';
       }
     }
@@ -739,26 +770,23 @@ export class GreatOlmEncounter implements Encounter {
     return 340;
   }
 
-  private computeAutoEndDelayCycles(dist: number): number {
-    return 41 + 5 * Math.max(0, dist);
-  }
-
+  /** Game ticks from launch to the hitsplat for a flight of `endDelayCycles` client cycles. */
   private impactTicksFromEndDelayCycles(endDelayCycles: number): number {
     return Math.max(1, Math.floor((endDelayCycles - 1) / CYCLES_PER_TICK));
   }
 
   private pushHeadProjectile(
     visuals: VisualBatch,
-    head: NpcActor,
     spotAnimId: number,
     target: NpcVisualTarget,
     endDelayCycles: number,
     endHeight = 0,
     slope = 5,
   ): void {
+    const mouth = olmMouthTile(this.side, this.headDirection);
     visuals.projectiles.push({
       spotAnimId,
-      sourcePosition: npcProjectileSource(head),
+      sourcePosition: [mouth[0] + 0.5, mouth[1] + 0.5],
       target,
       startDelayCycles: 32,
       endDelayCycles,
@@ -776,7 +804,11 @@ export class GreatOlmEncounter implements Encounter {
     visuals: VisualBatch,
   ): void {
     const style: 'magic' | 'range' =
-      this.random() < 0.8 ? this.lastAutoStyle : this.lastAutoStyle === 'magic' ? 'range' : 'magic';
+      this.random() < OLM_AUTO_STYLE_KEEP_CHANCE
+        ? this.lastAutoStyle
+        : this.lastAutoStyle === 'magic'
+          ? 'range'
+          : 'magic';
     this.lastAutoStyle = style;
 
     const formulaAttacker = npcFormulaActor(head);
@@ -792,14 +824,8 @@ export class GreatOlmEncounter implements Encounter {
         })
       : { accuracySucceeded: false, rolledDamage: 0 };
 
-    const dist = chebyshevDistanceToRect(
-      ctx.playerPos[0],
-      ctx.playerPos[1],
-      head.position[0],
-      head.position[1],
-      head.size,
-    );
-    const endDelayCycles = this.computeAutoEndDelayCycles(dist);
+    const dist = chebyshevDistance(olmMouthTile(this.side, this.headDirection), ctx.playerPos);
+    const endDelayCycles = OLM_AUTO_BASE_END_CYCLES + OLM_AUTO_CYCLES_PER_TILE * dist;
     const impactDelayTicks = this.impactTicksFromEndDelayCycles(endDelayCycles);
 
     ctx.queueNpcHit?.({
@@ -810,15 +836,13 @@ export class GreatOlmEncounter implements Encounter {
       rolledDamage: roll.rolledDamage,
       accuracySucceeded: roll.accuracySucceeded,
       impactDelayTicks,
-      // Protect from Magic / Missiles reduces Great Olm's standard auto to floor(raw * 0.20) = floor(raw / 5).
-      prayerReduction: { type: 'reduce', value: 0.2 },
+      prayerReduction: { type: 'reduce', value: OLM_AUTO_PROTECTED_SHARE },
       prayerCheckAt: 'launch',
       sourceDeathPolicy: 'persist',
     });
 
     this.pushHeadProjectile(
       visuals,
-      head,
       style === 'magic' ? OLM_SPOTANIMS.magicAuto : OLM_SPOTANIMS.rangeAuto,
       actorVisualTarget(player),
       endDelayCycles,
@@ -826,10 +850,11 @@ export class GreatOlmEncounter implements Encounter {
     );
   }
 
+  /** Head attacks roll a Prayer Sphere (1/3, 1/2 in Head Phase) unless one fired in the last 20 ticks. */
   private tryFirePrayerSphere(
-    head: NpcActor,
     player: PlayerActor,
     ctx: EncounterContext,
+    mechanics: Partial<MechanicsConfig>,
     visuals: VisualBatch,
   ): boolean {
     const chance = this.phase === 'head' ? 0.5 : 1 / 3;
@@ -837,40 +862,47 @@ export class GreatOlmEncounter implements Encounter {
     if (this.prayerSphereCooldown > 0) return false;
 
     const sphere = ALL_SPHERES[Math.floor(this.random() * ALL_SPHERES.length)];
-    this.firePrayerSphere(head, player, sphere, ctx, visuals);
+    this.firePrayerSphere(player, sphere, ctx, mechanics, visuals);
     return true;
   }
 
+  private launchQueuedDebugSpheres(
+    ctx: EncounterContext,
+    mechanics: Partial<MechanicsConfig>,
+    player: PlayerActor,
+    visuals: VisualBatch,
+  ): void {
+    const queued = this.queuedDebugSpheres;
+    this.queuedDebugSpheres = [];
+    if (!ctx.world.getNpc(OLM_HEAD_ACTOR_ID)?.alive) return;
+    for (const sphere of queued) this.firePrayerSphere(player, sphere, ctx, mechanics, visuals);
+  }
+
+  /**
+   * Launch a Prayer Sphere. A protection prayer on at launch is switched off and prayer points are
+   * halved ("Your prayers have been sapped."); other prayers stay on, and without a protection prayer
+   * nothing changes. The impact then only checks the prayer (`stepPendingSpheres`).
+   */
   private firePrayerSphere(
-    head: NpcActor,
     player: PlayerActor,
     sphere: PrayerSphereType,
     ctx: EncounterContext,
+    mechanics: Partial<MechanicsConfig>,
     visuals: VisualBatch,
   ): void {
     this.prayerSphereCooldown = OLM_PRAYER_SPHERE_COOLDOWN_TICKS;
-    // Immediately drop active protection prayer on launch tick (https://oldschool.runescape.wiki/w/Great_Olm#Standard_Attacks).
-    ctx.setProtectionPrayer?.(null);
+    const sapped = player.activePrayer !== null && PROTECTION_PRAYERS.has(player.activePrayer);
+    if (sapped) this.sapPrayers(player, ctx, mechanics);
 
-    const text =
+    const [text, color] =
       sphere === 'magic'
-        ? 'The Great Olm fires a sphere of magical power!'
+        ? ['The Great Olm fires a sphere of magical power your way.', CHAT_HIGHLIGHT_COLORS.blue]
         : sphere === 'range'
-          ? 'The Great Olm fires a sphere of accuracy and dexterity!'
-          : 'The Great Olm fires a sphere of aggression!';
-    const color = sphere === 'magic' ? '#a855f7' : sphere === 'range' ? '#22c55e' : '#ef4444';
-    emitGameMessage(ctx.tickEvents, text, color);
+          ? ['The Great Olm fires a sphere of accuracy and dexterity your way.', CHAT_HIGHLIGHT_COLORS.green]
+          : ['The Great Olm fires a sphere of aggression your way.', CHAT_HIGHLIGHT_COLORS.red];
+    emitGameMessage(ctx.tickEvents, sapped ? `${text} Your prayers have been sapped.` : text, color);
 
     this.pendingSpheres.push({ sphere, impactTick: ctx.tick + OLM_PRAYER_SPHERE_DELAY_TICKS });
-    this.emitSphereProjectile(head, player, sphere, visuals);
-  }
-
-  private emitSphereProjectile(
-    head: NpcActor,
-    player: PlayerActor,
-    sphere: PrayerSphereType,
-    visuals: VisualBatch,
-  ): void {
     const spotAnimId =
       sphere === 'magic'
         ? OLM_SPOTANIMS.magicSphere
@@ -879,7 +911,6 @@ export class GreatOlmEncounter implements Encounter {
           : OLM_SPOTANIMS.meleeSphere;
     this.pushHeadProjectile(
       visuals,
-      head,
       spotAnimId,
       actorVisualTarget(player),
       OLM_PRAYER_SPHERE_DELAY_TICKS * CYCLES_PER_TICK,
@@ -887,13 +918,47 @@ export class GreatOlmEncounter implements Encounter {
     );
   }
 
-  private triggerLeftClawClench(tick: number, tickEvents: TickEvents): void {
-    if (this.leftClawState !== 'active') return;
+  private sapPrayers(player: PlayerActor, ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): void {
+    ctx.setProtectionPrayer?.(null);
+    if (mechanics.infinitePrayer) return;
+    const previousPoints = player.prayerState.points;
+    const nextPoints = Math.floor(previousPoints / 2);
+    if (previousPoints > 0 && nextPoints === 0) {
+      player.prayerState = {
+        ...player.prayerState,
+        points: 0,
+        drainCounter: 0,
+        activePrayers: [],
+        prayerActivationTicks: {},
+      };
+      player.boostPrayers = [];
+      player.independentPrayers = [];
+      player.quickPrayersActive = false;
+      ctx.tickEvents.emit({ type: 'prayer_depleted', actorId: player.id });
+    } else {
+      player.prayerState = { ...player.prayerState, points: nextPoints };
+    }
+    player.stats = withStatCurrent(player.stats, 'prayer', nextPoints);
+  }
+
+  /**
+   * Run on Olm's NULL action steps: a clench whose threshold was met on an earlier tick takes effect
+   * now, never on the hit tick itself (the recordings show it 2-6 ticks after the hit). It still
+   * needs P1/P2 with both claws up.
+   */
+  private clenchLeftClawIfDue(ctx: EncounterContext): void {
+    const dueSince = this.leftClawClenchDueSinceTick;
+    if (dueSince === null || dueSince >= ctx.tick) return;
+    this.leftClawClenchDueSinceTick = null;
+    if (this.phase !== 1 && this.phase !== 2) return;
+    if (this.rightClawState !== 'active' || this.leftClawState !== 'active') return;
+    if (!ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)?.alive) return;
+
     this.leftClawState = 'clenched';
     this.leftClawClenchTicks = OLM_CLENCH_DURATION_TICKS;
     this.leftClawRecentMeleeDamage = [];
-    this.setPartOneShotAnim(this.leftClawAnim, OLM_SEQS.leftClaw.clench, tick, 2, OLM_SEQS.leftClaw.clenchedIdle);
-    emitGameMessage(tickEvents, "The Great Olm's left claw clenches to protect itself temporarily.", '#f59e0b');
+    this.setPartOneShotAnim(this.leftClawAnim, OLM_SEQS.leftClaw.clench, ctx.tick, 2, OLM_SEQS.leftClaw.clenchedIdle);
+    emitGameMessage(ctx.tickEvents, "The Great Olm's left claw clenches to protect itself temporarily.");
   }
 
   private stepClawTimers(ctx: EncounterContext): void {
@@ -904,7 +969,6 @@ export class GreatOlmEncounter implements Encounter {
         this.leftClawClenchTicks = 0;
         this.leftClawRecentMeleeDamage = [];
         this.setPartOneShotAnim(this.leftClawAnim, OLM_SEQS.leftClaw.unclench, ctx.tick, 2, OLM_SEQS.leftClaw.idle);
-        emitGameMessage(ctx.tickEvents, "The Great Olm's left claw unclenches.", '#22c55e');
       }
     }
 
@@ -923,8 +987,10 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
+  /** P3: a claw left down for the whole window comes back at full HP, unattackable for its first ticks. */
   private reviveClaw(hand: 'left' | 'right', ctx: EncounterContext): void {
     const spawns = OLM_NPC_SPAWNS[this.side];
+    const targetableFromTick = ctx.tick + OLM_PART_UNATTACKABLE_TICKS;
     if (hand === 'left') {
       this.leftClawState = 'active';
       this.leftClawCrippleTicks = 0;
@@ -936,6 +1002,7 @@ export class GreatOlmEncounter implements Encounter {
           position: spawns.leftClaw,
           facingAngle: spawns.facingAngle,
           addedTick: ctx.tick,
+          targetableFromTick,
         }),
       );
     } else {
@@ -955,10 +1022,11 @@ export class GreatOlmEncounter implements Encounter {
           position: spawns.rightClaw,
           facingAngle: spawns.facingAngle,
           addedTick: ctx.tick,
+          targetableFromTick,
         }),
       );
     }
-    emitGameMessage(ctx.tickEvents, 'The Great Olm restores its claw!', '#ef4444');
+    emitGameMessage(ctx.tickEvents, `The Great Olm regains control of its ${hand} claw!`);
   }
 
   private handleClawDefeated(hand: 'left' | 'right', tick: number, ctx: EncounterContext): void {
@@ -997,7 +1065,7 @@ export class GreatOlmEncounter implements Encounter {
       }
 
       if (this.leftClawState === 'defeated' && this.rightClawState === 'defeated') {
-        this.beginPhaseTransition(tick, ctx);
+        this.beginPhaseTransition(ctx);
       }
       return;
     }
@@ -1030,7 +1098,6 @@ export class GreatOlmEncounter implements Encounter {
           OLM_SEQS.leftClaw.crippledIdle,
         );
         ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
-        emitGameMessage(ctx.tickEvents, "The Great Olm's left claw is crippled!", '#38bdf8');
       } else {
         this.rightClawState = 'crippled';
         this.rightClawCrippleTicks = OLM_CRIPPLE_DURATION_TICKS;
@@ -1045,35 +1112,45 @@ export class GreatOlmEncounter implements Encounter {
             OLM_SEQS.leftClaw.crippledIdle,
           );
         }
-        emitGameMessage(ctx.tickEvents, "The Great Olm's right claw is crippled!", '#38bdf8');
       }
     }
   }
 
-  private beginPhaseTransition(tick: number, ctx: EncounterContext): void {
-    this.transitionTicks = OLM_TRANSITION_DURATION_TICKS;
-    this.headState = 'fallen';
-    this.setPartOneShotAnim(this.headAnim, OLM_SEQS.headNormal.fall, tick, 3, OLM_SEQS.headNormal.hidden);
-    ctx.tickEvents.emit({
-      type: OLM_PHASE_ANIM_EVENT,
-      kind: 'fall',
-      position: [...OLM_NPC_SPAWNS[this.side].head],
-    });
-
-    this.clearTemporaryEffects();
-    if (ctx.world.getNpc(OLM_HEAD_ACTOR_ID)) ctx.despawnNpc(OLM_HEAD_ACTOR_ID);
+  /**
+   * P1/P2 last claw death: Olm stops acting, the head falls {@link OLM_FALL_DELAY_TICKS} later and
+   * rises on the other wall {@link OLM_FALL_TO_RISE_TICKS} after that (`completeNpcBand` counts down).
+   */
+  private beginPhaseTransition(ctx: EncounterContext): void {
+    this.transitionTicks = OLM_FALL_DELAY_TICKS + OLM_FALL_TO_RISE_TICKS;
     if (ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
     if (ctx.world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_RIGHT_CLAW_ACTOR_ID);
     this.reinstallArenaConfig();
   }
 
+  private startHeadFall(ctx: EncounterContext): void {
+    this.headState = 'fallen';
+    this.setPartOneShotAnim(this.headAnim, OLM_SEQS.headNormal.fall, ctx.tick, 3, OLM_SEQS.headNormal.hidden);
+    ctx.tickEvents.emit({
+      type: OLM_PHASE_ANIM_EVENT,
+      kind: 'fall',
+      position: [...OLM_NPC_SPAWNS[this.side].head],
+    });
+    this.clearTemporaryEffects();
+    if (ctx.world.getNpc(OLM_HEAD_ACTOR_ID)) ctx.despawnNpc(OLM_HEAD_ACTOR_ID);
+  }
+
+  /**
+   * The rise: the next phase's parts appear on the other wall, unattackable for
+   * {@link OLM_PART_UNATTACKABLE_TICKS}; their rise animations start a tick later
+   * (`startRiseAnimations`), and the first head action comes one action gap after the window.
+   */
   private completePhaseTransition(ctx: EncounterContext): void {
     const prevPhase = this.phase;
 
     this.phase = prevPhase === 1 ? 2 : 3;
     this.side = this.side === 'east' ? 'west' : 'east';
     this.resetCycleState();
-    this.resetCooldowns();
+    this.prayerSphereCooldown = 0;
 
     // Evict player from the newly occupied wall alcove if they stood in it during transition.
     const playerPos = this.livePlayerPos(ctx);
@@ -1083,51 +1160,80 @@ export class GreatOlmEncounter implements Encounter {
       ctx.teleportPlayer([safeX, blockedAlcove[1]], ctx.world.getPlayer()?.facing ?? 0);
     }
 
-    const spawns = OLM_NPC_SPAWNS[this.side];
-    const empowered = this.isEmpowered();
     this.headState = 'active';
     this.leftClawState = 'active';
     this.rightClawState = 'active';
     this.resetClawTimers();
 
+    // Still below the wall until the rise animations start next tick.
+    this.setPartIdleAnim(this.headAnim, OLM_SEQS.headNormal.hidden, ctx.tick);
+    this.setPartIdleAnim(this.leftClawAnim, OLM_SEQS.leftClaw.hidden, ctx.tick);
+    this.setPartIdleAnim(this.rightClawAnim, OLM_SEQS.rightClaw.hidden, ctx.tick);
+
+    const spawns = OLM_NPC_SPAWNS[this.side];
+    const targetableFromTick = ctx.tick + OLM_PART_UNATTACKABLE_TICKS;
+    ctx.spawnNpc(
+      createOlmHeadActor({
+        position: spawns.head,
+        facingAngle: spawns.facingAngle,
+        addedTick: ctx.tick,
+        targetableFromTick,
+      }),
+    );
+    ctx.spawnNpc(
+      createOlmLeftClawActor({
+        position: spawns.leftClaw,
+        facingAngle: spawns.facingAngle,
+        addedTick: ctx.tick,
+        targetableFromTick,
+      }),
+    );
+    ctx.spawnNpc(
+      createOlmRightClawActor({
+        position: spawns.rightClaw,
+        facingAngle: spawns.facingAngle,
+        addedTick: ctx.tick,
+        targetableFromTick,
+      }),
+    );
+
+    this.risingTicks = OLM_PART_UNATTACKABLE_TICKS;
+    this.reinstallArenaConfig();
+  }
+
+  private startRiseAnimations(ctx: EncounterContext): void {
+    const empowered = this.isEmpowered();
     this.setPartOneShotAnim(
       this.headAnim,
       empowered ? OLM_SEQS.headEmpowered.rise : OLM_SEQS.headNormal.rise,
       ctx.tick,
-      OLM_RISING_DURATION_TICKS,
+      OLM_RISE_ANIM_TICKS,
       olmHeadIdleSeq('MIDDLE', empowered),
     );
     this.setPartOneShotAnim(
       this.leftClawAnim,
       OLM_SEQS.leftClaw.rise,
       ctx.tick,
-      OLM_RISING_DURATION_TICKS,
+      OLM_RISE_ANIM_TICKS,
       OLM_SEQS.leftClaw.idle,
     );
     this.setPartOneShotAnim(
       this.rightClawAnim,
       OLM_SEQS.rightClaw.rise,
       ctx.tick,
-      OLM_RISING_DURATION_TICKS,
+      OLM_RISE_ANIM_TICKS,
       OLM_SEQS.rightClaw.idle,
     );
     ctx.tickEvents.emit({
       type: OLM_PHASE_ANIM_EVENT,
       kind: 'rise',
-      position: [...spawns.head],
+      position: [...OLM_NPC_SPAWNS[this.side].head],
     });
-
-    for (const npc of this.buildWallNpcs(true, true, ctx.tick)) {
-      ctx.spawnNpc(npc);
-    }
-
-    this.risingTicks = OLM_RISING_DURATION_TICKS;
-    this.reinstallArenaConfig();
   }
 
   private enterHeadPhase(ctx: EncounterContext): void {
     this.phase = 'head';
-    emitGameMessage(ctx.tickEvents, 'The Great Olm is giving its all. This is its final stand.', '#ef4444');
+    emitGameMessage(ctx.tickEvents, 'The Great Olm is giving its all. This is its final stand.');
   }
 
   private completeVictory(tick: number, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
@@ -1140,9 +1246,8 @@ export class GreatOlmEncounter implements Encounter {
       position: [...OLM_NPC_SPAWNS[this.side].head],
     });
     this.clearTemporaryEffects();
-    this.clearAllHazardState();
     this.reinstallArenaConfig();
-    emitGameMessage(ctx.tickEvents, 'As the Great Olm collapses, the crystal blocking your exit shatters.', '#22c55e');
+    emitGameMessage(ctx.tickEvents, 'As the Great Olm collapses, the crystal blocking your exit has been shattered.');
     if (ownership === 'encounter-owned') {
       this.outcome = {
         phase: 'victory',
@@ -1156,16 +1261,22 @@ export class GreatOlmEncounter implements Encounter {
 
   private clearTemporaryEffects(): void {
     this.pendingSpheres = [];
+    this.pendingSphereDamage = [];
+    this.queuedDebugSpheres = [];
+    this.pendingHeadHeals = [];
   }
 
+  /**
+   * Sphere impacts and their delayed damage. At impact the matching protection prayer blocks the
+   * sphere outright; otherwise it deals floor(HP / 2) typeless, judged on the HP the player has at
+   * impact before that tick's queued hits, with the hitsplat one tick after the impact graphic.
+   */
   private stepPendingSpheres(
     ctx: EncounterContext,
-    mechanics: Partial<MechanicsConfig>,
+    player: PlayerActor,
     damages: EnvironmentalDamage[],
     visuals: VisualBatch,
   ): void {
-    const player = ctx.world.getPlayer();
-    if (!player) return;
     const remaining: PendingPrayerSphere[] = [];
     for (const entry of this.pendingSpheres) {
       if (ctx.tick < entry.impactTick) {
@@ -1191,42 +1302,21 @@ export class GreatOlmEncounter implements Encounter {
           : entry.sphere === 'range'
             ? PrayerType.ProtectRange
             : PrayerType.ProtectMelee;
-      // Matching protection prayer halves current prayer points; missing deals 50% current HP typeless
-      // (https://oldschool.runescape.wiki/w/Great_Olm#Standard_Attacks).
-      if (player.activePrayer === requiredPrayer) {
-        if (!mechanics.infinitePrayer) {
-          const previousPoints = player.prayerState.points;
-          const nextPoints = Math.floor(previousPoints / 2);
-          if (previousPoints > 0 && nextPoints === 0) {
-            player.prayerState = {
-              ...player.prayerState,
-              points: 0,
-              drainCounter: 0,
-              activePrayers: [],
-              prayerActivationTicks: {},
-            };
-            ctx.setProtectionPrayer?.(null);
-            player.boostPrayers = [];
-            player.independentPrayers = [];
-            player.quickPrayersActive = false;
-            ctx.tickEvents.emit({ type: 'prayer_depleted', actorId: player.id });
-          } else {
-            player.prayerState = {
-              ...player.prayerState,
-              points: nextPoints,
-            };
-          }
-          player.stats = withStatCurrent(player.stats, 'prayer', nextPoints);
-        }
-      } else {
-        damages.push({
-          baseDamage: Math.floor(player.vitals.hp / 2),
-          attackType: 'typeless',
-          source: 'OlmPrayerSphere',
-        });
+      if (player.activePrayer !== requiredPrayer) {
+        this.pendingSphereDamage.push({ tick: ctx.tick + 1, damage: Math.floor(player.vitals.hp / 2) });
       }
     }
     this.pendingSpheres = remaining;
+
+    const waiting: PendingSphereDamage[] = [];
+    for (const entry of this.pendingSphereDamage) {
+      if (ctx.tick < entry.tick) {
+        waiting.push(entry);
+        continue;
+      }
+      damages.push({ baseDamage: entry.damage, attackType: 'typeless', source: 'OlmPrayerSphere' });
+    }
+    this.pendingSphereDamage = waiting;
   }
 
   getSnapshot(_ctx: EncounterSnapshotContext): GreatOlmSnapshot {

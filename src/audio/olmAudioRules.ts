@@ -3,8 +3,7 @@ import { OLM_PHASE_ANIM_EVENT } from '../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../npcs/olm/constants';
 import { coordinateFrom, play, type SoundRule, silent, type TimedSound } from './EventAudioPlayer';
 
-const OLM_AREA_SOUNDS = new Set<number>([
-  OLM_SPOTANIMS.rangeAuto,
+const OLM_SPHERE_PROJECTILES = new Set<number>([
   OLM_SPOTANIMS.magicSphere,
   OLM_SPOTANIMS.rangeSphere,
   OLM_SPOTANIMS.meleeSphere,
@@ -12,7 +11,10 @@ const OLM_AREA_SOUNDS = new Set<number>([
 
 /**
  * Great Olm audio layer, mapped 1:1 from verified RSProx packet captures (`sub-843`,
- * `sub-3282`, `sub-3285`, `sub-3389`, `sub-820`) and OpenRS2 cache 2772 synth patches.
+ * `sub-3282`, `sub-3285`, `sub-3389`, `sub-820`) and OpenRS2 cache 2772 synth patches. Delays and
+ * ranges follow the outside.wiki encounter recordings (local archive, revisions 242/243): magic auto
+ * 3749 (12 cycles, range 13), ranged auto 1784 (12, 15), sphere launch 1784 (10, 15), rise 3405
+ * (15, 15) and fall 3405 (0, 15).
  */
 export const olmAudioRules: Record<string, SoundRule> = {
   encounter_visual: {
@@ -36,11 +38,20 @@ export const olmAudioRules: Record<string, SoundRule> = {
             range: 13,
             channel: 'area',
           });
-        } else if (OLM_AREA_SOUNDS.has(proj.spotAnimId)) {
+        } else if (proj.spotAnimId === OLM_SPOTANIMS.rangeAuto) {
           pushLaunchOnce({
             id: 1784,
+            delayCycles: 12,
             position: proj.sourcePosition,
-            range: 13,
+            range: 15,
+            channel: 'area',
+          });
+        } else if (OLM_SPHERE_PROJECTILES.has(proj.spotAnimId)) {
+          pushLaunchOnce({
+            id: 1784,
+            delayCycles: 10,
+            position: proj.sourcePosition,
+            range: 15,
             channel: 'area',
           });
         }
@@ -55,17 +66,15 @@ export const olmAudioRules: Record<string, SoundRule> = {
       if (event.type !== OLM_PHASE_ANIM_EVENT) return silent;
       const position = coordinateFrom(event.position);
       const areaOpts = position ? { position, range: 15, channel: 'area' as const } : {};
+      // No 1021 on a rise: in the recordings a 1021 there is always a coincident falling-crystal shatter.
       if (event.kind === 'rise') {
-        return play([
-          { id: 3405, ...areaOpts },
-          { id: 1021, ...areaOpts },
-        ]);
+        return play({ id: 3405, delayCycles: 15, ...areaOpts });
       }
       if (event.kind === 'fall') {
         return play({ id: 3405, ...areaOpts });
       }
       return silent;
     },
-    preloadIds: [1021, 3405],
+    preloadIds: [3405],
   },
 };

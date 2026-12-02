@@ -140,7 +140,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=21,vardorvis=1': '9928de71',
   },
   'great_olm/opening-and-turn': {
-    'engine=20,great_olm=1': '7c135d48',
-    'engine=21,great_olm=1': '7c135d48',
+    'engine=20,great_olm=1': 'edae2e86',
+    'engine=21,great_olm=1': 'edae2e86',
   },
 };

@@ -35,6 +35,8 @@ export interface CreateOlmPartOptions {
   readonly addedTick: number;
   readonly hp?: number;
   readonly untargetable?: true;
+  /** First tick the player may target the part (a rising or regained part is not attackable at once). */
+  readonly targetableFromTick?: number;
 }
 
 function makeOlmActor(params: {
@@ -65,6 +67,7 @@ function makeOlmActor(params: {
     vitals: { hp, maxHp },
     alive: hp > 0,
     ...(options.untargetable ? { untargetable: true as const } : {}),
+    ...(options.targetableFromTick === undefined ? {} : { targetableFromTick: options.targetableFromTick }),
     combat: {
       attackSpeed: 4,
       attackRange,

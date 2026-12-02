@@ -152,6 +152,20 @@ export function isInOlmFov(direction: OlmHeadDirection, side: OlmSide, playerPos
   }
 }
 
+/**
+ * The tile Olm's head projectiles launch from: its mouth, on the floor-side column in front of the
+ * head (`x = 38` East, `x = 27` West), at `s = 0` facing MIDDLE and two rows toward the faced side
+ * otherwise (East M `[38, 44]`, R `[38, 42]`, L `[38, 46]`; West M `[27, 44]`, R `[27, 46]`,
+ * L `[27, 42]`). Auto flight time is measured from this tile, not from the head NPC.
+ */
+export function olmMouthTile(side: OlmSide, direction: OlmHeadDirection): Coordinate {
+  const s = direction === 'RIGHT' ? 2 : direction === 'LEFT' ? -2 : 0;
+  // Inverse of `lateralOffset`.
+  return side === 'east'
+    ? [OLM_EAST_ALCOVE[0], OLM_ARENA_RECT.centerY - s]
+    : [OLM_WEST_ALCOVE[0], OLM_ARENA_RECT.centerY + s];
+}
+
 export function olmHeadIdleSeq(direction: OlmHeadDirection, empowered: boolean): number {
   const set = empowered ? OLM_SEQS.headEmpowered : OLM_SEQS.headNormal;
   if (direction === 'LEFT') return set.idleLeft;
