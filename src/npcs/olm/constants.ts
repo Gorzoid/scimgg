@@ -2,7 +2,7 @@
  * Authoritative OpenRS2 cache 2772 IDs for the Great Olm (Chambers of Xeric).
  *
  * Citations:
- * - OSRS Wiki: /w/Great_Olm, /w/Great_Olm/Strategies
+ * - OSRS Wiki: /w/Great_Olm, /w/Chambers_of_Xeric/Strategies#Great_Olm
  * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7520/7553-7555,
  *   LOCs 29880-29888, Sequences 7334-7383, SpotAnims 1339-1346.
  */

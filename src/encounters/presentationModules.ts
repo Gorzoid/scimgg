@@ -403,7 +403,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       tagline: 'Chambers of Xeric · Final Boss',
       setupContext: 'Chambers of Xeric',
       blurb: 'Face the Great Olm across all three phases and the head phase.',
-      wikiUrl: 'https://oldschool.runescape.wiki/w/Great_Olm/Strategies',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Great_Olm',
       // Great Olm's combat NPCs (7553-7555) are invisible clickbox dummies whose visible body lives
       // on wall LOCs, so Olmlet (7520) stands in for the picker portrait; centered on its head and
       // upper chest with clearance above the fade.

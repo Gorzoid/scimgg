@@ -1771,13 +1771,22 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
     naked: NO_EQUIPMENT_FALLBACK,
   },
   great_olm: {
-    // Solo Chambers of Xeric Great Olm loadouts, adapted from
-    // https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies and
-    // https://oldschool.runescape.wiki/w/Great_Olm/Strategies: defaults to a 4-tick Sanguinesti
-    // staff setup for standard 3:0 Mage hand (range-7 Accurate drag from Pinky) + 4:1 Melee hand +
-    // Head phase, with Tumeken's shadow (12:0/8:1), Ayak, and Budget Trident loadouts also available.
+    // Solo Great Olm sets from the OSRS Wiki's Chambers of Xeric strategy guide,
+    // https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies?oldid=15410559 (CoX
+    // Strategies below). The guide's "Setups" table is for a whole raid, so each set keeps the
+    // column's switches and supplies the Olm room uses and leaves out the items it gives other rooms
+    // (pickaxe for Guardians, salve amulet for Mystics, stab weapon for Vasa, blowpipe for low-Defence
+    // monsters, lockpick). Every set wears magic: solo players take the mage hand down first
+    // ("Great Olm" section), and the default set plays the beginner 3:0 mage hand and 4:1 melee hand
+    // methods that section recommends.
     max_sang_tbow: {
-      name: 'Max (Sang + DHL + Tbow)',
+      // CoX Strategies, "Setups" table, "Max" column, with the Sanguinesti staff (Equipment, Magic
+      // tab, weapon row 3; "Great Olm Right Claw" table) for its Tumeken's shadow: a 4-tick staff for
+      // the 3:0 mage hand method. The Dragon hunter lance replaces its Scythe for the 4:1 melee hand
+      // method (both from the "Great Olm" section and its "Great Olm Left Claw" table), and the Elder
+      // maul its BGS (Melee tab, special row 1). The worn ward is dropped into slot 16 by the bow and
+      // the maul, and so is the Avernic defender when they replace the lance.
+      name: 'Max (Sanguinesti)',
       equipment: {
         head: 21018, // Ancestral hat
         cape: 21791, // Imbued saradomin cape
@@ -1788,41 +1797,41 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         legs: 21024, // Ancestral robe bottom
         hands: 31106, // Confliction gauntlets
         boots: 31097, // Avernic treads (max)
-        ring: 28307, // Ultor ring
+        ring: 25975, // Lightbearer
       },
       inventory: parseInventoryFromSetup([
         { id: 22978 }, // Dragon hunter lance
-        { id: 30779 }, // Radiant oathplate chest
-        { id: 21295 }, // Infernal cape
-        { id: 20997 }, // Twisted bow (two-handed)
-        { id: 12954 }, // Dragon defender
-        { id: 30781 }, // Radiant oathplate legs
-        { id: 29804 }, // Amulet of rancour (s)
-        null, // Free: offhand lands here when equipping Twisted bow or Elder maul
+        { id: 26386 }, // Torva platelegs
+        { id: 29801 }, // Amulet of rancour
+        { id: 26382 }, // Torva full helm
+        { id: 26384 }, // Torva platebody
         { id: 22981 }, // Ferocious gloves
-        { id: 21003 }, // Elder maul (two-handed)
-        { id: 28951 }, // Dizana's quiver
+        { id: 21295 }, // Infernal cape
+        { id: 22322 }, // Avernic defender
+        { id: 20997 }, // Twisted bow (two-handed)
         { id: 27238 }, // Masori body (f)
+        { id: 28955 }, // Blessed Dizana's quiver
+        { id: 27235 }, // Masori mask (f)
         { id: 33639 }, // Necklace of rupture
-        { id: 26235 }, // Zaryte vambraces
         { id: 27241 }, // Masori chaps (f)
+        { id: 26235 }, // Zaryte vambraces
+        null, // Free: the off-hand drops here when a two-handed weapon is equipped
+        { id: 21003 }, // Elder maul (two-handed)
         { id: 20996 }, // Overload (+)(4)
-        { id: 31638 }, // Extended stamina potion(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
+        { id: 12625 }, // Stamina potion(4)
         { id: 10925 }, // Sanfew serum(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 25818 }, // Book of the dead
         { id: 27281 }, // Divine rune pouch
       ]),
       supplies: {
         equippedAmmo: { id: 33595 }, // Seeking dragon arrow
-        quiverAmmo: { id: 33595 }, // Seeking dragon arrow in Dizana's quiver
+        quiverAmmo: null, // The blessed quiver holds no ammunition
         runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
         blowpipe: null,
         selectedSpell: null,
@@ -1830,7 +1839,11 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
       },
     },
     max_shadow_tbow: {
-      name: 'Max (Shadow + DHL + Tbow)',
+      // CoX Strategies, "Setups" table, "Max" column: Tumeken's shadow, Twisted bow, Torva, Masori
+      // (f), Ancestral, Book of the dead, with the same lance and maul swaps as Max (Sanguinesti).
+      // No off-hand is worn, so no slot is left free: the defender's own slot (8) empties when it is
+      // worn, and a two-handed weapon drops it back there.
+      name: 'Max (Shadow)',
       equipment: {
         head: 21018, // Ancestral hat
         cape: 21791, // Imbued saradomin cape
@@ -1840,93 +1853,97 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         legs: 21024, // Ancestral robe bottom
         hands: 31106, // Confliction gauntlets
         boots: 31097, // Avernic treads (max)
-        ring: 28307, // Ultor ring
+        ring: 25975, // Lightbearer
       },
       inventory: parseInventoryFromSetup([
         { id: 22978 }, // Dragon hunter lance
-        { id: 30779 }, // Radiant oathplate chest
-        { id: 21295 }, // Infernal cape
-        { id: 20997 }, // Twisted bow
-        { id: 12954 }, // Dragon defender
-        { id: 30781 }, // Radiant oathplate legs
-        { id: 29804 }, // Amulet of rancour (s)
-        { id: 27238 }, // Masori body (f)
+        { id: 26386 }, // Torva platelegs
+        { id: 29801 }, // Amulet of rancour
+        { id: 26382 }, // Torva full helm
+        { id: 26384 }, // Torva platebody
         { id: 22981 }, // Ferocious gloves
-        { id: 21003 }, // Elder maul
-        { id: 28951 }, // Dizana's quiver
-        { id: 27241 }, // Masori chaps (f)
+        { id: 21295 }, // Infernal cape
+        { id: 22322 }, // Avernic defender
+        { id: 20997 }, // Twisted bow (two-handed)
+        { id: 27238 }, // Masori body (f)
+        { id: 28955 }, // Blessed Dizana's quiver
+        { id: 27235 }, // Masori mask (f)
         { id: 33639 }, // Necklace of rupture
+        { id: 27241 }, // Masori chaps (f)
         { id: 26235 }, // Zaryte vambraces
         { id: 20996 }, // Overload (+)(4)
-        { id: 31638 }, // Extended stamina potion(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
+        { id: 21003 }, // Elder maul (two-handed)
+        { id: 12625 }, // Stamina potion(4)
         { id: 3024 }, // Super restore(4)
         { id: 10925 }, // Sanfew serum(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 25818 }, // Book of the dead
         { id: 27281 }, // Divine rune pouch
       ]),
       supplies: {
         equippedAmmo: { id: 33595 }, // Seeking dragon arrow
-        quiverAmmo: { id: 33595 }, // Seeking dragon arrow in Dizana's quiver
+        quiverAmmo: null, // The blessed quiver holds no ammunition
         runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
         blowpipe: null,
         selectedSpell: null,
         spellbook: 'arceuus',
       },
     },
-    standard_dhl_ayak: {
-      name: 'Standard (Ayak + DHL + Bowfa)',
+    bowfa_ayak: {
+      // CoX Strategies, "Setups" table, "Bowfa" column: Eye of Ayak, Ahrim's, Tormented bracelet and
+      // Elidinis' ward for magic; the lance with Bandos chestplate and Crystal legs for melee; the Bow
+      // of Faerdhinen with crystal armor for the head; the BGS special. The worn ward, or the
+      // defender, drops into slot 15 when the bow or the BGS is equipped.
+      name: 'Bowfa (Eye of Ayak)',
       equipment: {
-        head: 24271, // Neitiznot faceguard
+        head: 12931, // Serpentine helm
         cape: 21791, // Imbued saradomin cape
         amulet: 12002, // Occult necklace
         weapon: 31113, // Eye of Ayak (one-handed)
-        shield: 27251, // Elidinis' ward (f)
-        body: 26243, // Virtus robe top
-        legs: 26245, // Virtus robe bottom
-        hands: 7462, // Barrows gloves
-        boots: 13239, // Primordial boots
-        ring: 28307, // Ultor ring
+        shield: 25985, // Elidinis' ward
+        body: 4712, // Ahrim's robetop
+        legs: 4714, // Ahrim's robeskirt
+        hands: 19544, // Tormented bracelet
+        boots: 11840, // Dragon boots
+        ring: 25975, // Lightbearer
       },
       inventory: parseInventoryFromSetup([
         { id: 22978 }, // Dragon hunter lance
-        { id: 11832 }, // Bandos chestplate
-        { id: 25865 }, // Bow of Faerdhinen (two-handed)
-        null, // Free: offhand lands here when equipping Bowfa or DWH
-        { id: 12954 }, // Dragon defender
-        { id: 11834 }, // Bandos tassets
-        { id: 23975 }, // Crystal body
-        { id: 13576 }, // Dragon warhammer
-        { id: 21295 }, // Infernal cape
-        { id: 24780 }, // Amulet of blood fury
         { id: 23979 }, // Crystal legs
-        { id: 19547 }, // Necklace of anguish
-        { id: 23971 }, // Crystal helm
-        { id: 22109 }, // Ava's assembler
+        { id: 19553 }, // Amulet of torture
+        { id: 12954 }, // Dragon defender
+        { id: 11832 }, // Bandos chestplate
+        { id: 22981 }, // Ferocious gloves
+        { id: 6570 }, // Fire cape
         { id: 20996 }, // Overload (+)(4)
+        { id: 25865 }, // Bow of Faerdhinen (two-handed)
+        { id: 19547 }, // Necklace of anguish
+        { id: 22109 }, // Ava's assembler
         { id: 12625 }, // Stamina potion(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
+        { id: 23975 }, // Crystal body
+        { id: 23971 }, // Crystal helm
+        null, // Free: the off-hand drops here when a two-handed weapon is equipped
         { id: 10925 }, // Sanfew serum(4)
+        { id: 11804 }, // Bandos godsword (two-handed)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
         { id: 27281 }, // Divine rune pouch
       ]),
       supplies: {
-        equippedAmmo: { id: 22947 }, // Rada's blessing 4
+        equippedAmmo: { id: 22947 }, // Rada's blessing 4, the column's ammo slot
         quiverAmmo: null,
         runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
         blowpipe: null,
@@ -1934,48 +1951,54 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         spellbook: 'arceuus',
       },
     },
-    budget_trident_rcb: {
-      name: 'Budget (Trident + Tentacle + RCB)',
+    minimum_trident: {
+      // CoX Strategies, "Setups" table, "Minimum" column: Trident of the Swamp with mystic robes, the
+      // Abyssal tentacle with Fighter torso and Black d'hide chaps, and the BGS special. Its Dragon
+      // crossbow is not verified in the simulator, so the head switch uses the guide's next listed
+      // crossbow, the Rune crossbow (Equipment, Ranged tab, weapon row 5; "Great Olm Head" table),
+      // with Ruby bolts (e) (ammo row 2). The worn dragon defender serves every style and drops into
+      // slot 7 when the BGS is equipped.
+      name: 'Minimum (Trident)',
       equipment: {
-        head: 4753, // Verac's helm
+        head: 10828, // Helm of neitiznot
         cape: 21791, // Imbued saradomin cape
-        amulet: 6585, // Amulet of fury
-        weapon: 12899, // Trident of the Swamp
-        shield: 23991, // Crystal shield
-        body: 4712, // Ahrim's robetop
-        legs: 4714, // Ahrim's robeskirt
+        amulet: 12002, // Occult necklace
+        weapon: 12899, // Trident of the swamp
+        shield: 12954, // Dragon defender
+        body: 4091, // Mystic robe top
+        legs: 4093, // Mystic robe bottom
         hands: 7462, // Barrows gloves
         boots: 11840, // Dragon boots
-        ring: 26764, // Ring of the gods (i)
+        ring: 25975, // Lightbearer
       },
       inventory: parseInventoryFromSetup([
         { id: 12006 }, // Abyssal tentacle
-        { id: 11832 }, // Bandos chestplate
-        { id: 9185 }, // Rune crossbow
-        { id: 13576 }, // Dragon warhammer
-        { id: 12954 }, // Dragon defender
-        { id: 11834 }, // Bandos tassets
-        { id: 12492 }, // Ancient d'hide body
-        { id: 12494 }, // Ancient chaps
+        { id: 2497 }, // Black d'hide chaps
         { id: 6570 }, // Fire cape
-        { id: 22109 }, // Ava's assembler
-        { id: 12002 }, // Occult necklace
-        { id: 9243 }, // Diamond bolts (e)
         { id: 20996 }, // Overload (+)(4)
+        { id: 10551 }, // Fighter torso
+        { id: 6585 }, // Amulet of fury
+        null, // Free: the defender drops here when the BGS is equipped
         { id: 12625 }, // Stamina potion(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
+        { id: 9185 }, // Rune crossbow
+        { id: 10499 }, // Ava's accumulator
         { id: 10925 }, // Sanfew serum(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 2503 }, // Black d'hide body
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 11804 }, // Bandos godsword (two-handed)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 3024 }, // Super restore(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 6685 }, // Saradomin brew(4)
         { id: 12791 }, // Rune pouch
       ]),
       supplies: {

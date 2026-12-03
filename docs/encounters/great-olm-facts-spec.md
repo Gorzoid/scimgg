@@ -1,7 +1,7 @@
 # Great Olm — Facts Spec
 
 Authoritative simulation facts for the solo Great Olm encounter (`kind: 'great_olm'`, slug `/olm`),
-derived from OSRS Wiki (`/w/Great_Olm`, `/w/Great_Olm/Strategies`), We Do Raids solo guides,
+derived from OSRS Wiki (`/w/Great_Olm`, `/w/Chambers_of_Xeric/Strategies#Great_Olm`), We Do Raids solo guides,
 OpenRS2 cache 2772 (build 242, map square `50,89` / region `12889`), crowd-sourced RuneLogs
 normal-world captures (25 runs), RSProx packet captures (`sub-843`, `sub-3282`, `sub-3285`,
 `sub-3389`, and `sub-820`), and outside.wiki encounter recordings (local archive, revisions 242/243;
