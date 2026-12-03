@@ -181,7 +181,7 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
     expect(messagesOf(reopened).some((m) => m.text === OLM_CLENCHED_CLAW_ATTACK_MESSAGE)).toBe(false);
   });
 
-  it('defers a clench from the 8-tick rolling window to the next NULL step, never the hit tick', () => {
+  it('checks and resets fixed 8-tick melee buckets on NULL steps without clenching across boundaries or on the hit tick', () => {
     const encounter = new GreatOlmEncounter(5);
     const engine = new SimulationEngine({
       encounter,
@@ -210,40 +210,49 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
       while (engine.getState().currentTick < tick) engine.advanceTick([33, 44]);
     };
 
-    // 25 at tick 5: below 30, so the tick-8 NULL step does nothing.
+    // 25 at tick 5: below 30, so the tick-8 NULL_1 step does not clench and resets the bucket.
     advanceTo(5);
     meleeHit(5, 25);
     advanceTo(8);
     expect(olmState(engine).cycleStep).toBe(OLM_CYCLE_STEP.AUTO_2); // tick 8 ran NULL_1
     expect(olmState(engine).leftClaw.state).toBe('active');
 
-    // 25 more at tick 9 makes 50 within 8 ticks: nothing on the hit tick or the tick-12 AUTO step,
-    // then the tick-16 NULL step clenches.
+    // 25 more at tick 9 is within 4 rolling ticks of tick 5 (50 total), but straddles tick-8 NULL_1:
+    // the fixed [8..15] bucket only has 25 < 30, so tick-16 NULL_2 must NOT clench.
     meleeHit(9, 25);
-    advanceTo(9);
-    expect(olmState(engine).leftClaw.state).toBe('active');
-    advanceTo(15);
-    expect(olmState(engine).leftClaw.state).toBe('active');
     advanceTo(16);
+    expect(olmState(engine).cycleStep).toBe(OLM_CYCLE_STEP.AUTO_1); // tick 16 ran NULL_2
+    expect(olmState(engine).leftClaw.state).toBe('active');
+
+    // Two hits summing to 30 inside the SAME fixed [16..23] bucket: nothing on hit ticks or tick-20
+    // AUTO_1, then tick-24 NULL_1 clenches.
+    advanceTo(17);
+    meleeHit(17, 15);
+    advanceTo(21);
+    meleeHit(21, 15);
+    expect(olmState(engine).leftClaw.state).toBe('active');
+    advanceTo(23);
+    expect(olmState(engine).leftClaw.state).toBe('active');
+    advanceTo(24);
     expect(olmState(engine).leftClaw.state).toBe('clenched');
     expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.clench);
 
     // 44 ticks later it opens again, silently.
-    advanceTo(59);
+    advanceTo(67);
     expect(olmState(engine).leftClaw.state).toBe('clenched');
     engine.advanceTick([33, 44]);
     expect(olmState(engine).leftClaw.state).toBe('active');
     expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.unclench);
     expect(messagesOf(engine.getLastTickEvents()).some((m) => m.text.includes('unclenches'))).toBe(false);
 
-    // A threshold hit landing on a NULL step's own tick waits for the following NULL step.
-    advanceTo(63);
-    meleeHit(64, 30);
-    advanceTo(64);
-    expect(olmState(engine).leftClaw.state).toBe('active');
+    // A threshold hit landing on a NULL step's own tick belongs to the following 8-tick bucket.
     advanceTo(71);
-    expect(olmState(engine).leftClaw.state).toBe('active');
+    meleeHit(72, 30);
     advanceTo(72);
+    expect(olmState(engine).leftClaw.state).toBe('active');
+    advanceTo(79);
+    expect(olmState(engine).leftClaw.state).toBe('active');
+    advanceTo(80);
     expect(olmState(engine).leftClaw.state).toBe('clenched');
 
     // With the Mage Hand dead nothing clenches, whatever the damage.
@@ -426,6 +435,84 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
         seenSpotAnims.has(OLM_SPOTANIMS.rangeSphere) ||
         seenSpotAnims.has(OLM_SPOTANIMS.meleeSphere),
     ).toBe(true);
+  });
+
+  it('caps solo standard auto max hits by phase (27/28/29) and reduces protected hits by 75% (floor(raw / 4))', () => {
+    const samplePhaseMax = (phase: '1' | '3' | 'head', protectStyle: 'magic' | null) => {
+      let maxObserved = 0;
+      for (const seed of [101, 202, 303, 404, 505]) {
+        const engine = makeEngine({ olmAttacks: true, olmStartPhase: phase, infinitePrayer: true }, [33, 44], seed);
+        if (protectStyle === 'magic') engine.queueProtectionPrayer(PrayerType.ProtectMagic);
+        for (let t = 1; t <= 800; t++) {
+          if (protectStyle === 'magic' && engine.getState().activePrayer !== PrayerType.ProtectMagic) {
+            engine.queueProtectionPrayer(PrayerType.ProtectMagic);
+          }
+          engine.advanceTick([33, 44]);
+        }
+        for (const h of engine.getState().damageHistory) {
+          if (h.source !== 'GreatOlm') continue;
+          if (protectStyle === 'magic' && h.attackType !== 'magic') continue;
+          if (h.effectiveDamage > maxObserved) maxObserved = h.effectiveDamage;
+        }
+      }
+      return maxObserved;
+    };
+
+    // Unprayed solo Normal max hits match phase-scaled Wiki/RuneLogs caps: P1=27, P3=28, Head=29.
+    expect(samplePhaseMax('1', null)).toBe(27);
+    expect(samplePhaseMax('3', null)).toBe(28);
+    expect(samplePhaseMax('head', null)).toBe(29);
+
+    // 75% protection reduction (floor(raw / 4)): P1 max floor(27/4)=6, P3 max floor(28/4)=7, Head max floor(29/4)=7.
+    expect(samplePhaseMax('1', 'magic')).toBe(6);
+    expect(samplePhaseMax('3', 'magic')).toBe(7);
+    expect(samplePhaseMax('head', 'magic')).toBe(7);
+  });
+
+  it('rolls Prayer Spheres at ~6% with a 20-tick minimum spacing and rolls 1/5 style switches on Prayer Spheres too', () => {
+    const sphereSpotAnims = new Set<number>([
+      OLM_SPOTANIMS.magicSphere,
+      OLM_SPOTANIMS.rangeSphere,
+      OLM_SPOTANIMS.meleeSphere,
+    ]);
+    let headAttacks = 0;
+    let sphereCount = 0;
+    let minSphereGap = Infinity;
+    let sphereStyleSwitches = 0;
+
+    for (const seed of [11, 22, 33, 44, 55, 66, 77, 88]) {
+      const engine = makeEngine({ olmAttacks: true, olmStartPhase: '1', infinitePrayer: true }, [33, 44], seed);
+      let prevStyle = olmState(engine).head.lastAutoStyle;
+      let lastSphereTick = -1e9;
+      for (let t = 1; t <= 1600; t++) {
+        engine.advanceTick([33, 44]);
+        const curStyle = olmState(engine).head.lastAutoStyle;
+        for (const ev of engine.getLastTickEvents()) {
+          if (!isEncounterVisualEvent(ev)) continue;
+          for (const p of ev.projectiles) {
+            if (p.spotAnimId === OLM_SPOTANIMS.magicAuto || p.spotAnimId === OLM_SPOTANIMS.rangeAuto) {
+              headAttacks++;
+            } else if (sphereSpotAnims.has(p.spotAnimId)) {
+              headAttacks++;
+              sphereCount++;
+              if (lastSphereTick > 0) minSphereGap = Math.min(minSphereGap, t - lastSphereTick);
+              lastSphereTick = t;
+              if (curStyle !== prevStyle) sphereStyleSwitches++;
+            }
+          }
+        }
+        prevStyle = curStyle;
+      }
+    }
+
+    const sphereRate = sphereCount / headAttacks;
+    // Steady-state ~6.0% in P1 (well below the old ~18% direct 1/3 roll).
+    expect(sphereRate).toBeGreaterThan(0.035);
+    expect(sphereRate).toBeLessThan(0.09);
+    // 20-tick minimum spacing (blocks <= 16t; unshifted autos on an 8t grid space spheres by >= 24t).
+    expect(minSphereGap).toBeGreaterThanOrEqual(20);
+    // Prayer Spheres participate in the 1/5 style switch roll (not frozen at 0).
+    expect(sphereStyleSwitches).toBeGreaterThan(0);
   });
 
   it('lets the head take hits outside the head phase and heals them back in full on the next tick', () => {
