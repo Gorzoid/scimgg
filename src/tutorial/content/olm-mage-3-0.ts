@@ -144,7 +144,7 @@ export const olmMage30Tutorial: Tutorial = {
       body:
         'Great Olm acts every <b>4 ticks</b>. If you stand outside the direction Olm is facing on that tick, ' +
         'Olm turns toward you instead of attacking.<br><br>' +
-        'In <b>3:0 Mage Hand</b>, you land <b>3 casts every 12 ticks</b> while turning Olm on every single beat — ' +
+        'In <b>3:0 Mage Hand</b>, you land <b>3 casts every 12 ticks</b> while turning Olm on every single beat, ' +
         'taking <b>zero damage</b>.<br><br>' +
         'Switch between <b>Ticks</b> (countdown numbers) and <b>Circles</b> (shrinking approach rings) in the top bar ' +
         'at any time. At most 3 targets highlight at once to keep the floor readable.',
@@ -160,7 +160,7 @@ export const olmMage30Tutorial: Tutorial = {
         '• <b>Pinky</b>: click the Mage Hand on the turn tick to drag 2 tiles inward + Hit #1, then immediately run to <b>Mage Mid</b>.<br>' +
         '• <b>Mage Mid / Turn</b>: click the Mage Hand on the next beat (Hit #2), then run to <b>Mage Back</b>.<br>' +
         '• <b>Mage Back</b>: click the Mage Hand on the next beat (Hit #3), then immediately run back to <b>Pinky</b>.<br><br>' +
-        'If Hit #1 splashes, Olm turns <b>Middle</b> instead of Left — run north to <b>Mage Far</b> to pull the head Left, then resume on <b>Mage Back</b>.',
+        'If Hit #1 splashes, Olm turns <b>Middle</b> instead of Left: run north to <b>Mage Far</b> to pull the head Left, then resume on <b>Mage Back</b>.',
       highlight: { type: 'tiles', tiles: [[...TILES.pinky], [...TILES.mageMidTurn], [...TILES.mageBack]] },
       setup: [...MAGE_3_0_SETUP],
       continueLabel: 'Watch demo',

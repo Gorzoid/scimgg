@@ -8,7 +8,8 @@ import { EQUIPMENT_PRESETS } from '../playerPresets';
 import { getPresetsForEncounter } from '../tilePackPresets';
 
 const OLM_KEYS = ['max_sang_tbow', 'max_shadow_tbow', 'bowfa_ayak', 'minimum_trident'] as const;
-type OlmKey = (typeof OLM_KEYS)[number];
+const ALL_OLM_KEYS = [...OLM_KEYS, 'melee_dhl'] as const;
+type OlmKey = (typeof ALL_OLM_KEYS)[number];
 
 const preset = (key: OlmKey) => EQUIPMENT_PRESETS[GREAT_OLM_KIND][key];
 
@@ -34,18 +35,19 @@ const OVERLOAD = 20996;
 const STAMINA = 12625;
 
 describe('Great Olm loadout presets', () => {
-  it('offers the four sets, Max (Sanguinesti) first, then the fallback', () => {
-    expect(Object.keys(EQUIPMENT_PRESETS[GREAT_OLM_KIND])).toEqual([...OLM_KEYS, 'naked']);
+  it('offers the four full-raid sets, Melee 4:1 (DHL), then the fallback', () => {
+    expect(Object.keys(EQUIPMENT_PRESETS[GREAT_OLM_KIND])).toEqual([...ALL_OLM_KEYS, 'naked']);
     expect(EQUIPMENT_PRESETS[GREAT_OLM_KIND].naked.isFallback).toBe(true);
-    expect(OLM_KEYS.map((key) => preset(key).name)).toEqual([
+    expect(ALL_OLM_KEYS.map((key) => preset(key).name)).toEqual([
       'Max (Sanguinesti)',
       'Max (Shadow)',
       'Bowfa (Eye of Ayak)',
       'Minimum (Trident)',
+      'Melee 4:1 (DHL)',
     ]);
   });
 
-  it.each(OLM_KEYS)('%s has cataloged gear and supplies, fits in 28 slots, and is usable at 99', (key) => {
+  it.each(ALL_OLM_KEYS)('%s has cataloged gear and supplies, fits in 28 slots, and is usable at 99', (key) => {
     const { equipment, inventory, supplies, requirements } = preset(key);
     expect(inventory).toHaveLength(28);
     expect(equipment.weapon).toBeDefined();

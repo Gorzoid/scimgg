@@ -157,7 +157,7 @@ export const OLM_ENTRY_AUTO_AUTO_DEMO_ACTIONS: readonly DemoScriptedAction[] = [
   runTo(15, TILES.pinky, 'Run to Pinky'),
   attackMelee(18, '3:1 Hit #1 on Pinky'),
   runTo(19, TILES.thumb, 'Run to Thumb'),
-  attackMelee(22, '3:1 — ONLY 1 hit on Thumb!'),
+  attackMelee(22, '3:1: ONLY 1 hit on Thumb!'),
   runTo(23, TILES.mageMidTurn, 'Immediately run Mage Mid'),
   attackMelee(25, 'Skip AUTO_2 + drag'),
   runTo(27, TILES.pinky, 'Run to Pinky -> locked in 4:1!'),
@@ -295,7 +295,7 @@ export const olmMelee41Tutorial: Tutorial = {
         'During Flame phase (and Phase 3), Olm can replace <b>Auto 1</b> with <b>Flame Wall</b>, trapping you between two rows of fire.<br><br>' +
         'Flame Wall needs two open rows of north/south clearance (<b>y = 37..50</b>). ' +
         'If you stand on the southern Flame Skip tile <b>[36, 36]</b> (row <b>y = 36</b>) on Olm’s <b>Auto 1</b> tick, ' +
-        'Flame Wall <b>fails completely (nulled)</b> — no walls, no projectiles, no auto fallback, and no catch-up.<br><br>' +
+        'Flame Wall <b>fails completely (nulled)</b>: no walls, no projectiles, no auto fallback, and no catch-up.<br><br>' +
         'Click the Melee Hand on that Auto 1 tick to drag back into melee range with <b>zero lost ticks</b>.',
       highlight: { type: 'tile', tile: [...TILES.flameSkip] },
       setup: buildMeleeSetup('olm-setup-flame-skip', OLM_FLAME_SKIP_MECHANICS),
@@ -304,7 +304,7 @@ export const olmMelee41Tutorial: Tutorial = {
     {
       kind: 'demo',
       title: 'Watch: Flame Wall nulled',
-      body: 'Step from Pinky to [36, 36] before Auto 1 — Olm plays the attack animation, nulls Flame Wall, and you drag right back into 4:1.',
+      body: 'Step from Pinky to [36, 36] before Auto 1: Olm plays the attack animation, nulls Flame Wall, and you drag right back into 4:1.',
       resetBefore: false,
       setup: buildMeleeSetup('olm-setup-flame-skip', OLM_FLAME_SKIP_MECHANICS, [
         { type: 'inject-action', action: { type: 'attackTarget', targetId: OLM_LEFT_CLAW_ACTOR_ID } },
@@ -362,7 +362,7 @@ export const olmMelee41Tutorial: Tutorial = {
     {
       kind: 'demo',
       title: 'Watch: Auto → Null (already in 4:1)',
-      body: 'Olm fires Auto then Null — leave Thumb right after Null for Mage Mid -> Pinky.',
+      body: 'Olm fires Auto then Null: leave Thumb right after Null for Mage Mid -> Pinky.',
       resetBefore: false,
       setup: buildMeleeSetup('olm-setup-melee-4-1-auto-null'),
       scriptedActions: [...OLM_ENTRY_AUTO_NULL_DEMO_ACTIONS],
@@ -456,7 +456,7 @@ export const olmMelee41Tutorial: Tutorial = {
       kind: 'info',
       title: 'Scenario 3: Auto → Special',
       body:
-        'When Olm fires <b>Auto → Special</b>, you just saw the Special slot — so the next two slots are <b>Auto 1 → Null</b>.<br><br>' +
+        'When Olm fires <b>Auto → Special</b>, you just saw the Special slot, so the next two slots are <b>Auto 1 → Null</b>.<br><br>' +
         'Step 1 tile off the Crystal Burst, stay on the melee side for <b>2 more Olm actions</b> (Auto, then Null), ' +
         'and then run <b>Mage Mid → Pinky</b> to enter 4:1.',
       highlight: { type: 'tiles', tiles: [[...TILES.thumb], [...BURST_DODGE_TILE]] },
@@ -506,7 +506,7 @@ export const olmMelee41Tutorial: Tutorial = {
       kind: 'info',
       title: 'Scenario 4: Special → Auto',
       body:
-        'When Olm opens with a <b>Special (+ Auto) → Auto</b>, that second Auto is already <b>Auto 1</b> — ' +
+        'When Olm opens with a <b>Special (+ Auto) → Auto</b>, that second Auto is already <b>Auto 1</b>, ' +
         'so the very next slot is <b>Null</b>.<br><br>' +
         'Dodge the Crystal Burst, stay on Thumb for <b>1 more Olm action (Null)</b>, then immediately run <b>Mage Mid → Pinky</b>.',
       highlight: { type: 'tiles', tiles: [[...TILES.thumb], [...BURST_DODGE_TILE]] },
