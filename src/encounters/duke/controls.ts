@@ -38,7 +38,7 @@ export const DUKE_CONTROLS: EncounterControls = {
       key: DUKE_ALWAYS_BILE_KEY,
       label: 'Always Bile',
       group: 'aid',
-      info: 'Force bile after every Gas Flare volley at any Hitpoints.',
+      info: 'Force bile after each Gas Flare volley at 65% Hitpoints or below.',
     },
   ],
   debugActions: [],

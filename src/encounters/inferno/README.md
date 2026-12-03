@@ -2,7 +2,7 @@
 
 One encounter, kind `inferno`, for the whole run: the ordinary waves 1–68 and then TzKal-Zuk on
 wave 69, in one engine and world. All 69 waves are playable, with the evidence gaps the docs below
-record (the module is marked `isWorkInProgress`).
+record.
 
 - Evidence: [facts spec](../../../docs/encounters/inferno-facts-spec.md)
 - Simulator policy, including practice behavior, the [seeds](../../../docs/encounters/inferno-policy.md#seeds)

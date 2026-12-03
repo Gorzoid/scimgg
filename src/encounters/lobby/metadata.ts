@@ -1,6 +1,8 @@
 import { SOL_NPC_ID } from '../../npcs/colosseum/constants';
 import { DUKE_NPC_ID } from '../../npcs/duke/duke';
+import { VARDORVIS_NPC_ID } from '../../npcs/vardorvis/vardorvis';
 import { ZULRAH_RANGED_NPC_ID } from '../../npcs/zulrah/constants';
+import { VARDORVIS_KIND } from '../catalog';
 
 export interface PortalDefinition {
   position: [number, number];
@@ -33,33 +35,35 @@ export interface LobbyEncounterCard {
   description: string;
 }
 
-// The statues form a flat arc over the north 144° of the lobby, about 35° apart around its
-// center (31.5, 25.5) so the default camera shows all five. West to east: Duke, Zuk, Yama,
-// Sol, Zulrah. Neighboring statue centers are 7.2-7.3 tiles apart; each faces the center.
+// The statues form a flat arc over the north 140° of the lobby, 28° apart around its center
+// (31.5, 25.5) so the default camera shows all six. West to east: Duke, Vardorvis, Yama, Zuk, Sol,
+// Zulrah. The arc is symmetric about north (Duke mirrors Zulrah, Vardorvis Sol, Yama Zuk), so the
+// north pathway ends between Yama and Zuk. Neighboring statue centers are 5.8-6.0 tiles apart,
+// 11.7-12.4 tiles out; each faces the center.
 export const LOBBY_BOSS_NPCS: LobbyBossNpcDefinition[] = [
   {
     actorId: 'lobby-npc-0',
     npcTypeId: 7706, // TzKal-Zuk
-    // North-northwest, facing south-southeast.
-    position: [23, 34],
-    facingAngle: 1849,
+    // North-northeast, east of the north pathway's end, mirroring Yama, facing south-southwest.
+    position: [33, 36],
+    facingAngle: 80,
     displaySize: 3.4,
     available: true,
   },
   {
     actorId: 'lobby-npc-1',
     npcTypeId: 14176,
-    // Due north at the end of the north pathway, facing south.
-    position: [30, 36],
-    facingAngle: 0,
+    // North-northwest, west of the north pathway's end, mirroring Zuk, facing south-southeast.
+    position: [27, 36],
+    facingAngle: 1968,
     available: true,
   },
   {
     actorId: 'lobby-npc-2',
     npcTypeId: SOL_NPC_ID,
-    // North-northeast, mirroring Zuk, facing south-southwest.
-    position: [37, 34],
-    facingAngle: 199,
+    // Northeast, mirroring Vardorvis, facing southwest.
+    position: [38, 33],
+    facingAngle: 237,
     available: true,
   },
   {
@@ -85,6 +89,15 @@ export const LOBBY_BOSS_NPCS: LobbyBossNpcDefinition[] = [
     // Idle 10175 includes the ice alcove: the exposed face is about 185 model units
     // in front of the ground-slab center, or 0.44 tile at this statue's scale.
     beamFocusForward: 0.44,
+    available: true,
+  },
+  {
+    actorId: 'lobby-npc-5',
+    npcTypeId: VARDORVIS_NPC_ID,
+    // Northwest, beside Duke, mirroring Sol, facing southeast. At the default display size his idle
+    // (seq 10337, pinned cache) stands about 2.8 tiles tall, as Zuk and Zulrah do.
+    position: [22, 33],
+    facingAngle: 1811,
     available: true,
   },
 ];
@@ -126,5 +139,10 @@ export const LOBBY_NPC_ENCOUNTERS: Record<string, LobbyEncounterCard> = {
     encounterKind: 'duke',
     displayName: 'Duke Sucellus',
     description: 'Face Duke Sucellus in Awakened mode from the opening or start at a later phase.',
+  },
+  'lobby-npc-5': {
+    encounterKind: VARDORVIS_KIND,
+    displayName: 'Vardorvis',
+    description: 'Face Vardorvis in Awakened mode from the opening or start at a later phase.',
   },
 };

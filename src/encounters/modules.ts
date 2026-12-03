@@ -274,7 +274,6 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       mapSquareOffsets: INFERNO_MAP_SQUARE_OFFSETS,
       playerStart: [...INFERNO_LANDING_TILE],
       loadsMapLocs: true,
-      isWorkInProgress: true,
       // The Rocky supports are packet-added locs: baked in here, opened at runtime as they collapse.
       // The static glyph (north of the arena, outside every wave's reach) is left out, as wave 69
       // replaces it with the moving NPC: the same single loc the scene leaves to its controller.
@@ -355,6 +354,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       mapSquare: VARDORVIS_MAP_SQUARE,
       playerStart: [...VARDORVIS_START],
       loadsMapLocs: true,
+      isWorkInProgress: true,
       collision: { mode: 'custom' },
       credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
       victory: {

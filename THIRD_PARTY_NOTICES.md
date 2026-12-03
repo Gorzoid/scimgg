@@ -71,6 +71,8 @@ Licensed under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3
   check against), each citing its article.
 
 Elsewhere, Wiki articles are cited as evidence beside the code that implements individual mechanics.
+The published bolt damage caps in the [Duke capture analysis](./docs/encounters/duke-capture-analysis.md#magic-bolt-damage-rolls)
+come from the [Duke Sucellus strategy guide](https://oldschool.runescape.wiki/w/Duke_Sucellus/Strategies).
 
 **Attribution.** This project contains data derived from the
 [Old School RuneScape Wiki](https://oldschool.runescape.wiki/), by

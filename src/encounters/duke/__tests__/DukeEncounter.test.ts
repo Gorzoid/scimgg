@@ -1382,17 +1382,24 @@ describe('Awakened Duke', () => {
   });
 
   it.each([
-    { phase: 'opening', expected: [56, 96] },
-    { phase: 'bile', expected: [63, 105] },
-  ])('forces bile after consecutive $phase volleys with Always Bile enabled', ({ phase, expected }) => {
-    const engine = startOpeningAtHp(phase);
+    { hp: WARDEN_MAX_HP, flares: 2, expected: [] },
+    { hp: BILE_HP + 1, flares: 8, expected: [] },
+    { hp: BILE_HP, flares: 8, expected: [63, 105] },
+  ])('checks consecutive volleys at $hp HP with Always Bile enabled', ({ hp, flares, expected }) => {
+    const engine = createDukeRun('opening', true, 28);
+    engine.setBossHp(hp);
     startAwakeDukeOpening(engine);
-    engine.setMechanicsConfig({ [DUKE_START_PHASE_KEY]: phase, infiniteHealth: true, [DUKE_ALWAYS_BILE_KEY]: true });
+    expect(engine.getState().npcs[0].hp).toBe(hp);
+    engine.setMechanicsConfig({ ...engine.getState().mechanicsConfig, [DUKE_ALWAYS_BILE_KEY]: true });
     const casts: number[] = [];
-    for (let tick = 2; tick <= expected[1]; tick++) {
+    let launches = 0;
+    for (let tick = 2; tick <= 105; tick++) {
       advanceTo(engine, tick);
-      if (audioCues(engine).some((event) => 'cue' in event && event.cue === 'bile')) casts.push(tick);
+      const cues = audioCues(engine);
+      if (cues.some((event) => 'cue' in event && event.cue === 'ventLaunch')) launches++;
+      if (cues.some((event) => 'cue' in event && event.cue === 'bile')) casts.push(tick);
     }
+    expect(launches).toBe(flares);
     expect(casts).toEqual(expected);
   });
 

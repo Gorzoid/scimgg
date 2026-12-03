@@ -741,6 +741,68 @@ The Awakened phase and damage samples use the 12 Awakened recordings.
   minimum. The 27 maximum also has a published source.
   [Awakened strategy](https://oldschool.runescape.wiki/w/Duke_Sucellus/Strategies#Awakened_mode)
 
+### Magic bolt damage rolls
+
+**OBSERVED.** The regular-mode damage trials (R4–R6, plus protected hits from R2) match Duke's
+sequence `10177` to projectile `2434` targeting the player and check for attached graphic `2435`
+scheduled for arrival four ticks later.
+The table uses isolated positive splats with constant Protect from Magic state from the snapshot
+before windup through arrival, no Ward of Arceuus or shield reduction, and enough HP to take the
+recorded damage. The two hits with less than 49 HP before impact were nonlethal. R6 has two zero
+splats without `2435`, at t196 and t216. Both are counted as misses. [Capture index](./duke-facts-spec.md#captures)
+
+| Capture | Protect from Magic | Damage, sorted | n |
+|---|---|---|---:|
+| R4 | Off | 19, 19, 20, 20, 23, 23, 24, 27, 28, 29, 31, 31, 31, 36 | 14 |
+| R5 | Off | 19, 20, 21, 24, 25, 32, 32, 36, 47 | 9 |
+| R6 | Off | 20, 20, 20, 22, 24, 26, 27, 27, 28, 28, 29, 29, 29, 30, 32, 32, 34, 35, 38, 45, 46 | 21 |
+| R2 | On | 11, 12, 14, 15, 16 | 5 |
+| R4 | On | 16, 18 | 2 |
+
+**DERIVED.** The 44 unprotected hits span 19–47 and average 28.14. The 42 with at least 49 HP
+before impact span the same range. A floor of 19 gave the best likelihood on the 23 R4 and R5
+hits for each tested model with a fitted floor. On the R6 holdout, the best of these candidates
+uses the lower of two independent uniform integer rolls from 19 through the published max of 48.
+The table assumes independent, comparable successful rolls and reports natural log likelihoods
+for the 21 positive R6 hits. Under a flat positive 1–48 roll, the chance that all 21 are at least 19
+is `(30/48)^21`, about 0.0052%.
+[Regular strategy](https://oldschool.runescape.wiki/w/Duke_Sucellus/Strategies#Battle_phase)
+
+| Candidate for positive rolls | R6 log likelihood | Expected R6 hits above 36 (observed 3) |
+|---|---:|---:|
+| Uniform 1–48 | −81.30 | 5.25 |
+| Uniform 19–48 | −71.43 | 8.40 |
+| Lower of two rolls on 19–48 | −69.25 | 3.36 |
+| Lowest of three rolls on 19–48 | −73.08 | 1.34 |
+
+For an extrapolation to Awakened, set the lower bound to `floor(2 * max / 5)` and take the
+lower of two rolls through `max`, inclusive. Keep accuracy separate. Apply the simulator's
+current `floor(0.51 * rawDamage)` to hits covered by Protect from Magic. This gives the following
+ranges and means conditional on a successful accuracy roll.
+[Awakened strategy](https://oldschool.runescape.wiki/w/Duke_Sucellus/Strategies#Awakened_mode)
+
+| Mode | Unprotected | Protect from Magic |
+|---|---:|---:|
+| Regular, max 48 | 19–48 (mean 28.51) | 9–24 (mean 13.99) |
+| Awakened, max 71 | 28–71 (mean 42.17) | 14–36 (mean 20.96) |
+
+The seven continuously protected regular hits average 14.57. P1 and P2's five unprotected
+Awakened hits (31–63) and their two continuously protected hits (14 and 19) fit the projected
+ranges, as does the protected 15 in A2:t434. The similar ranges leave the Awakened roll weights
+open. Through raw damage 48, multiplying by 0.50 or 0.51 and flooring yields the same integers.
+[Packet damage samples](#damage-samples)
+
+**UNCERTAIN.** The fit leaves the exact floor, roll weights and prayer timing open. R2:t37→41
+deals 12 with Magic turned on during flight. R5:t20→24 deals 13 with Magic on only during flight
+and off in both endpoint snapshots. With the candidate floor both would need mitigation. The
+packet hits of 26 and 36 also involve prayer switches. Under the projected roll and current
+prayer multiplier, the 36 would require a raw 71 if prayer applied, a 1 in 1,936 roll after
+accuracy. A2:t344→348 deals 42 with a late Magic switch and illustrates why a single snapshot
+can misclassify a bolt. These switch cases stay out of the constant-prayer fit. The simulator
+still rolls uniform 0–71 for Awakened Duke. A confirmed connecting, unmitigated hit below 28
+in Awakened or below 19 in regular mode would disprove the projected floor.
+[Open questions](./duke-unverified.md#damage-and-hazard-boundaries)
+
 ### Opener type and feed timing
 
 - **Feeding offsets.** A1 removes its three inventory doses on ticks 7–9
@@ -805,7 +867,8 @@ starting tile, the timing of live hazards and splat type 65. It found no unexpla
 | Icicle chip | Protect from Magic | 4, 2 | 2 | P2:L17334 and P2:L17667 |
 | Shatter | Protect from Melee | 43 | 1 | P1:L13562 (t721) |
 | Bolt | Protect from Melee only (magic not protected) | 31, 39, 39, 40, 63 | 5 | P2:L12125, L12278, L12426, L16131 and P1:L3542 |
-| Bolt | Protect from Magic | 14, 19, 26 | 3 | P1:L13286, P2:L17029 and P1:L13123 |
+| Bolt | Protect from Magic through flight | 14, 19 | 2 | P1:L13286 and P2:L17029 |
+| Bolt | Switched on during flight | 26 | 1 | P1:L13123 |
 | Bolt | Switched on the arrival tick | 36 | 1 | P1:L3698 |
 | Gas | No head protection recorded | 25, 26, 26, 26, 27 | 5 | P1:L3505, L3699 and L5875, and P2:L16240 and L16662 |
 | Orb | — | 27, 27 | 2 | P2:L11721 and L18007 |
@@ -813,8 +876,9 @@ starting tile, the timing of live hazards and splat type 65. It found no unexpla
 
 **DERIVED.**
 
-- **Bolts.** All ten bolts hit. All four Protect from Magic samples fit the 36 cap. The
-  unprotected minimum of 31 in five hits is only a weak hint of a higher floor.
+- **Bolts.** All ten bolts hit. Both continuously protected samples and both prayer-switch
+  samples fit the 36 cap. The five unprotected hits and two continuously protected hits
+  also fit the [ranges extrapolated from regular trials](#magic-bolt-damage-rolls).
 - **Gas.** These five isolated gas hits and the six earlier ones are all 25–27. The chance of
   that under a uniform 16–27 roll is about 2×10⁻⁷.
 - **Icicle chip.** Protected chip reaches 8 twice and 7 eight times. A 0–16 roll halved and

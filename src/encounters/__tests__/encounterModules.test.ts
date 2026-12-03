@@ -106,14 +106,26 @@ describe('encounter registration invariants', () => {
     expect(LOBBY_NPC_ENCOUNTERS['lobby-npc-0']).toMatchObject({ encounterKind: 'zuk', displayName: 'The Inferno' });
   });
 
-  it('registers the Inferno as a beta encounter routed at /inferno', () => {
+  it('marks exactly the contributed and unfinished encounters with the Beta badge', () => {
+    // The Inferno and Yama (with every contract) are out of Beta; dropping or adding a badge is a
+    // product decision, so the whole set is pinned.
+    const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
+      module.descriptor.isWorkInProgress ? [module.kind] : [],
+    ).sort();
+    expect(beta).toEqual(['duke', 'great_olm', 'sol_heredit', 'vardorvis', 'zulrah']);
+    for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
+      expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
+    }
+  });
+
+  it('registers the Inferno as a released encounter routed at /inferno', () => {
     expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === 'inferno')).toMatchObject({
       registered: true,
       slug: 'inferno',
     });
+    expect(encounterRegistry.getDescriptor('inferno')?.isWorkInProgress).toBeUndefined();
     expect(encounterRegistry.getDescriptor('inferno')).toMatchObject({
       displayName: 'The Inferno',
-      isWorkInProgress: true,
       loadsMapLocs: true,
       playerStart: [30, 32],
       collision: { mode: 'auto', seed: [30, 32] },
@@ -206,6 +218,13 @@ describe('encounter registration invariants', () => {
         npc.available,
       );
     }
+  });
+
+  it("words the Vardorvis statue's card as his encounter's descriptor", () => {
+    const descriptor = encounterRegistry.getDescriptor('vardorvis');
+    expect(Object.values(LOBBY_NPC_ENCOUNTERS).filter((card) => card.encounterKind === 'vardorvis')).toEqual([
+      { encounterKind: 'vardorvis', displayName: descriptor?.displayName, description: descriptor?.description },
+    ]);
   });
 
   it('sends every lobby portal to a registered encounter', () => {
@@ -704,7 +723,7 @@ describe('encounter catalog invariants', () => {
       expect(pitch, module.kind).toBeLessThanOrEqual(0);
       expect(span, module.kind).toBeGreaterThan(0);
     }
-    expect(portrayed.sort()).toEqual(['duke', 'great_olm', 'inferno', 'sol_heredit', 'yama_p3', 'zulrah']);
+    expect(portrayed.sort()).toEqual(['duke', 'great_olm', 'inferno', 'sol_heredit', 'vardorvis', 'yama_p3', 'zulrah']);
   });
 
   it('collects every npc clip a render config declares', () => {

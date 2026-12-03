@@ -831,9 +831,9 @@ export class DukeEncounter implements Encounter {
       scheduleWardenAction(actor, ctx.tick, firstOfFour ? 3 : 2);
       return;
     }
-    plan.bileQueued = alwaysBile || (hp <= BILE_HP && this.bileRandom() < BILE_CHANCE);
-    if (hp <= VENTS_HP) message(ctx, 'Last flare launched.');
-    if (hp <= VENTS_HP || plan.bileQueued) {
+    plan.bileQueued = hp <= BILE_HP && (alwaysBile || this.bileRandom() < BILE_CHANCE);
+    if (hp <= VENTS_HP) {
+      message(ctx, 'Last flare launched.');
       // 20261127-005253-Duke-Sucellus_2.jsonl: bile follows the last flare at 123–127 and 423–426.
       scheduleWardenAction(actor, ctx.tick, wardenCadence(hp) - 1);
     }

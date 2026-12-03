@@ -27,13 +27,17 @@ The recordings are private. Tests use the extracted ticks, tiles, and IDs in the
 | A12 | `20261127-192944-Duke-Sucellus_12.jsonl` | 1–165 (battle ticks) | Awakened replay check, vent tie, and first bile drip |
 | R2 | `20261128-021737-Duke-Sucellus.jsonl` | 0–193 | Regular kill testing attack selection on the east grate |
 | R3 | `20261128-022133-Duke-Sucellus_1.jsonl` | 0–266 | Two regular kills and an off-row melee windup after a volley |
+| R4 | `20261130-225135-Duke-Sucellus_2.jsonl` | 0–388 | Regular bolt damage with and without Protect from Magic |
+| R5 | `20261130-233009-Duke-Sucellus.jsonl` | 0–198 | Regular bolt damage and a prayer switch during flight |
+| R6 | `20261201-224051-Duke-Sucellus_1.jsonl` | 0–557 | Regular bolt damage holdout with Protect from Magic off |
 | P1 | `duke-awakened-packet-data-1(incomplete).txt` | 342–757 (absolute) | RSProx server dump: preparation, 5-point feeds, an Awakened opener, orbs, and the player leaving at 478 HP |
 | P2 | `duke-awakened-packet-data-2.txt` | 5064–5639 (absolute) | RSProx server dump: a complete Awakened kill from the preparation room through loot |
 
 Coordinates are local to map square `(47, 100)`. World coordinates add `(3008, 6400)` to the local
 coordinates. X increases east and Y increases north. `A2:t380` cites a tick. `A2:L11783–11815`
 cites file lines. P1 and P2 contain server packets only. They omit sounds that the client plays from
-animation frames, and they keep the game's absolute tick counter. R, R2 and R3 are regular-mode evidence for shared timing and attack selection.
+animation frames, and they keep the game's absolute tick counter. R, R2 and R3 are regular-mode
+evidence for shared timing and attack selection. R2 and R4–R6 also measure regular bolt damage.
 Damage, thresholds, and phase rules for Awakened Duke use Awakened observations and published
 Awakened stats.
 
@@ -192,6 +196,10 @@ current HP. Whether prayer is checked at launch or arrival is open (see the
 [unverified register](./duke-unverified.md#damage-and-hazard-boundaries)). The sim applies the regular Duke defeat behavior
 observed in R2:t181–185 to Awakened Duke. A committed bolt finishes its
 flight after Duke dies, with its hit and impact effects canceled.
+
+Regular recordings show 44 isolated unprotected bolt hits of 19–47 and seven hits of 11–18
+with Protect from Magic active through the flight. These are sample ranges. The candidate damage
+distribution and extrapolation to Awakened remain open. [Magic bolt damage rolls](./duke-capture-analysis.md#magic-bolt-damage-rolls)
 
 In P2 the lethal splat lands on t5593 (K). Duke's action was due on that tick and he takes none.
 His death sequence 10181 and the switch to NPC 12192 come on K+1
@@ -384,10 +392,10 @@ its first basic after four ticks and its first volley after three basics,
 matching the sequence on ticks 346–365 in the same capture. In the full fight,
 Duke starts asleep and his first volley follows the first Gaze and three
 basics. A replay reproduces its recorded start phase and phase jumps. Bile
-uses its usual chance at eligible HP. **Always Bile** forces the cast after
-every completed volley at any HP.
+uses its usual chance at eligible HP. **Always Bile** guarantees a cast when
+Duke has 1,103 HP or less at the final flare windup.
 
-Duke recordings use replay version 3. Version 2 makes Gaze cover one row deep
+Duke recordings use replay version 4. Version 2 makes Gaze cover one row deep
 behind each pillar. Version 3 adds:
 
 - Gas flares at 25–27
@@ -396,4 +404,4 @@ behind each pillar. Version 3 adds:
 - Each orb's side rolled at its warning
 - Duke can be poisoned
 
-Version 1 and 2 recordings play back only.
+Version 4 applies the bile HP threshold to Always Bile. Versions 1–3 play back only.

@@ -29,6 +29,7 @@ import { SOL_NPC_ID } from '../npcs/colosseum/constants';
 import { DUKE_NPC_ID } from '../npcs/duke/duke';
 import { ZUK_NPC_ID, ZUK_SEQS } from '../npcs/inferno/constants';
 import { OLMLET_NPC_ID } from '../npcs/olm/constants';
+import { VARDORVIS_NPC_ID } from '../npcs/vardorvis/vardorvis';
 import { ZULRAH_RANGED_NPC_ID, ZULRAH_SEQS } from '../npcs/zulrah/constants';
 import type { BossPortraitConfig } from '../render/preview/bossPortraitFraming';
 import { OSRS_DEFAULT_PITCH } from '../render/projections/Projection3D';
@@ -374,6 +375,15 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       entryName: 'Awakened',
       blurb: 'Start at full health or jump straight to heads, head pairs, or enrage.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/Vardorvis/Strategies#Awakened_mode',
+      // No idleSeqId: his render config plays the cache NPC definition's own stand clip, which the
+      // portrait falls back to as well, so the two cannot drift apart.
+      portrait: {
+        npcTypeId: VARDORVIS_NPC_ID,
+        // The tendrils on his back rise above his head and outweigh it at head height, which
+        // pulls the orbit off his face. Aiming at the neck instead centers the head, set high
+        // with the tendrils fanning behind it as a crown, and the chest running into the fade.
+        framing: { yaw: -30, pitch: -12, focusHeight: 0.72, span: 0.6 },
+      },
     },
     // The Strangle's spores (interface 833), which block the game view while open.
     interfaceOverlay: StrangleOverlay,

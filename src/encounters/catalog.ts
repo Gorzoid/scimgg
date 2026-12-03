@@ -75,7 +75,9 @@ export const VARDORVIS_KIND = 'vardorvis';
 
 export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 1 },
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 2 },
+  // 3: six statues (Vardorvis added), respaced, so the blocked tiles around them moved. 1 and 2 play
+  // back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 3 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.
@@ -105,7 +107,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     // 3: gas flares hit 25–27, an off-row basic is melee 18 times in 55 from its own seeded stream,
     // each bolt is rolled at its windup, each orb's side is rolled when its warning starts, and Duke
     // can be poisoned. Version 2 plays back only.
-    replayVersion: 3,
+    // 4: Always Bile respects the bile HP threshold. Version 3 plays back only.
+    replayVersion: 4,
   },
   { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 2 },
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 1 },
