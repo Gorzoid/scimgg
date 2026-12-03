@@ -952,13 +952,22 @@ export class GreatOlmEncounter implements Encounter {
     this.leftClawClenchDueSinceTick = null;
     if (this.phase !== 1 && this.phase !== 2) return;
     if (this.rightClawState !== 'active' || this.leftClawState !== 'active') return;
-    if (!ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)?.alive) return;
+    const claw = ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID);
+    if (!claw?.alive) return;
 
     this.leftClawState = 'clenched';
     this.leftClawClenchTicks = OLM_CLENCH_DURATION_TICKS;
+    // Attacks on the clenched claw are refused with its message (`attackBlockedMessage`); the block
+    // lifts on the tick it opens (`stepClawTimers`).
+    claw.attackBlockedUntilTick = ctx.tick + OLM_CLENCH_DURATION_TICKS;
     this.leftClawRecentMeleeDamage = [];
     this.setPartOneShotAnim(this.leftClawAnim, OLM_SEQS.leftClaw.clench, ctx.tick, 2, OLM_SEQS.leftClaw.clenchedIdle);
     emitGameMessage(ctx.tickEvents, "The Great Olm's left claw clenches to protect itself temporarily.");
+  }
+
+  private liftLeftClawAttackBlock(ctx: EncounterContext): void {
+    const claw = ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID);
+    if (claw) claw.attackBlockedUntilTick = undefined;
   }
 
   private stepClawTimers(ctx: EncounterContext): void {
@@ -967,6 +976,7 @@ export class GreatOlmEncounter implements Encounter {
       if (this.leftClawClenchTicks <= 0) {
         this.leftClawState = 'active';
         this.leftClawClenchTicks = 0;
+        this.liftLeftClawAttackBlock(ctx);
         this.leftClawRecentMeleeDamage = [];
         this.setPartOneShotAnim(this.leftClawAnim, OLM_SEQS.leftClaw.unclench, ctx.tick, 2, OLM_SEQS.leftClaw.idle);
       }
@@ -1044,6 +1054,7 @@ export class GreatOlmEncounter implements Encounter {
         ctx.despawnNpc(OLM_RIGHT_CLAW_ACTOR_ID);
         if (this.leftClawState === 'clenched') {
           this.leftClawState = 'active';
+          this.liftLeftClawAttackBlock(ctx);
           this.leftClawClenchTicks = 0;
           this.leftClawRecentMeleeDamage = [];
           this.setPartOneShotAnim(

@@ -114,20 +114,27 @@ export function createOlmHeadActor(options: CreateOlmPartOptions): NpcActor {
   );
 }
 
+/** Sent instead of an attack while the claw is clenched (the encounter sets its attack block). */
+export const OLM_CLENCHED_CLAW_ATTACK_MESSAGE =
+  'The Great Olm is currently protecting its left claw! You cannot see a way to attack it successfully.';
+
 export function createOlmLeftClawActor(options: CreateOlmPartOptions): NpcActor {
   return olmLeftClawDefinition.createActor(
-    makeOlmActor({
-      id: OLM_LEFT_CLAW_ACTOR_ID,
-      npcTypeId: OLM_LEFT_CLAW_NPC_ID,
-      wikiVersion: OLM_WIKI_VERSION.leftClaw,
-      archetypeId: 'olm_left_claw',
-      role: 'minion',
-      size: OLM_SIZE,
-      defaultHp: OLM_CLAW_FALLBACK_HP,
-      attackRange: 20,
-      attackStyle: 'magic',
-      options,
-    }),
+    {
+      ...makeOlmActor({
+        id: OLM_LEFT_CLAW_ACTOR_ID,
+        npcTypeId: OLM_LEFT_CLAW_NPC_ID,
+        wikiVersion: OLM_WIKI_VERSION.leftClaw,
+        archetypeId: 'olm_left_claw',
+        role: 'minion',
+        size: OLM_SIZE,
+        defaultHp: OLM_CLAW_FALLBACK_HP,
+        attackRange: 20,
+        attackStyle: 'magic',
+        options,
+      }),
+      attackBlockedMessage: OLM_CLENCHED_CLAW_ATTACK_MESSAGE,
+    },
     {},
   );
 }

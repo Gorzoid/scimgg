@@ -3,7 +3,7 @@ import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { GameEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
-import { createOlmLeftClawActor } from '../../../npcs/olm/actors';
+import { createOlmLeftClawActor, OLM_CLENCHED_CLAW_ATTACK_MESSAGE } from '../../../npcs/olm/actors';
 import {
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_ACTOR_ID,
@@ -114,7 +114,7 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
     ).toEqual({ kind: 'damage', damage: 15, blockStatDrains: true });
   });
 
-  it('clenches the Left Claw on the next NULL step after >= 30 melee damage in 8 ticks, blocking damage and Elder maul drains', () => {
+  it('clenches the Left Claw on the next NULL step after >= 30 melee damage in 8 ticks and refuses attacks until it opens', () => {
     const engine = makeEngine({ olmAttacks: false, olmStartPhase: '1' }, [37, 41], 7);
     engine.setEquipment({ weapon: 22978 }); // Dragon hunter lance
     engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
@@ -140,17 +140,45 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
     // The threshold hit came earlier: the clench waits for the NULL step after it.
     expect(clawHitTicks.some((t) => t < clenchedAtTick && t >= clenchedAtTick - 8)).toBe(true);
     expect(olmState(engine).leftClaw.clenchTicks).toBe(44);
-    expect(messages).toContainEqual({ text: "The Great Olm's left claw clenches to protect itself temporarily." });
+    expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
+      text: "The Great Olm's left claw clenches to protect itself temporarily.",
+    });
+    // The attack under way stops on the clench tick with the refusal line.
+    expect(messagesOf(engine.getLastTickEvents())).toContainEqual({ text: OLM_CLENCHED_CLAW_ATTACK_MESSAGE });
+    expect(engine.getAttackTarget()).toBeNull();
 
-    // While clenched, Elder maul spec deals 0 damage and cannot drain defence.
-    const hpBefore = engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID)?.hp ?? 0;
+    // A new attack (an Elder maul spec) is refused outright: no swing, roll, hit, damage or drain.
+    const clawBefore = engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID);
     engine.setEquipment({ weapon: 21003 }); // Elder maul
     engine.queueSpecialAttackToggle();
-    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
-    for (let i = 0; i < 8; i++) engine.advanceTick([37, 41]);
+    const refused: GameEvent[] = [];
+    for (let i = 0; i < 8; i++) {
+      engine.applyAction({ type: 'attackTarget', targetId: OLM_LEFT_CLAW_ACTOR_ID });
+      engine.advanceTick([37, 41]);
+      refused.push(...engine.getLastTickEvents());
+    }
+    expect(refused.some((ev) => ev.type === 'attack_started' && ev.sourceId === 'player')).toBe(false);
+    expect(refused.some((ev) => ev.type === 'hit_applied' && ev.targetId === OLM_LEFT_CLAW_ACTOR_ID)).toBe(false);
+    expect(messagesOf(refused).filter((m) => m.text === OLM_CLENCHED_CLAW_ATTACK_MESSAGE)).toHaveLength(8);
+    expect(engine.getAttackTarget()).toBeNull();
+    expect(engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID)?.hp).toBe(clawBefore?.hp);
 
-    const hpAfter = engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID)?.hp ?? 0;
-    expect(hpAfter).toBe(hpBefore);
+    // Once it opens (44 ticks after the clench) the claw can be attacked again.
+    while (engine.getState().currentTick < clenchedAtTick + 44) engine.advanceTick([37, 41]);
+    expect(olmState(engine).leftClaw.state).toBe('active');
+    engine.setEquipment({ weapon: 22978 });
+    engine.applyAction({ type: 'attackTarget', targetId: OLM_LEFT_CLAW_ACTOR_ID });
+    const reopened: GameEvent[] = [];
+    for (let i = 0; i < 4; i++) {
+      engine.advanceTick([37, 41]);
+      reopened.push(...engine.getLastTickEvents());
+    }
+    expect(
+      reopened.some(
+        (ev) => ev.type === 'attack_started' && ev.sourceId === 'player' && ev.targetId === OLM_LEFT_CLAW_ACTOR_ID,
+      ),
+    ).toBe(true);
+    expect(messagesOf(reopened).some((m) => m.text === OLM_CLENCHED_CLAW_ATTACK_MESSAGE)).toBe(false);
   });
 
   it('defers a clench from the 8-tick rolling window to the next NULL step, never the hit tick', () => {
