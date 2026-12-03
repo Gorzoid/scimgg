@@ -110,8 +110,10 @@ const OLM_FALL_DELAY_TICKS = 4;
 const OLM_FALL_TO_RISE_TICKS = 34;
 /** Length of the rise LOC animations (cache 2772 seqs 7335/7383/7350/7354), which start one tick after the rise. */
 const OLM_RISE_ANIM_TICKS = 5;
-/** Ticks between head actions; the first action after a rise follows the unattackable window by one action gap. */
+/** Ticks between head actions; after a P2/P3 rise the first action follows the 6t unattackable window by 4t (+10t total). */
 const OLM_ACTION_INTERVAL_TICKS = 4;
+/** Phase 1 opening first head action timing (+7t after rise; 5/5 RSProx, 7/9 outside.wiki recordings, d3mGPAE2M9C0wqIw0EclVA). */
+const OLM_P1_FIRST_ACTION_TICKS = 7;
 /** Prayer Sphere flight time in solo (6 ticks / 180 cycles; https://oldschool.runescape.wiki/w/Great_Olm#Standard_Attacks). */
 const OLM_PRAYER_SPHERE_DELAY_TICKS = 6;
 /** Minimum spacing between Prayer Spheres: blocks +4/+8/+12/+16 ticks (16t CD), earliest next at +20t via catch-up (RuneLogs 1,385 saps). */
@@ -210,7 +212,7 @@ export class GreatOlmEncounter implements Encounter {
   private headDirection: OlmHeadDirection = 'MIDDLE';
   private cycleStep: OlmCycleStep = OLM_CYCLE_STEP.AUTO_1;
   private shiftedAuto = false;
-  private headActionTimer = OLM_ACTION_INTERVAL_TICKS;
+  private headActionTimer = OLM_P1_FIRST_ACTION_TICKS;
   /** Non-splash hit registered on Olm's LEFT side (Right Claw / Mage hand) since the last 4-tick check. */
   private leftSideHit = false;
   /** Non-splash hit registered on Olm's RIGHT side (Left Claw / Melee hand) since the last 4-tick check. */
@@ -343,7 +345,7 @@ export class GreatOlmEncounter implements Encounter {
     this.headDirection = 'MIDDLE';
     this.cycleStep = OLM_CYCLE_STEP.AUTO_1;
     this.shiftedAuto = false;
-    this.headActionTimer = OLM_ACTION_INTERVAL_TICKS;
+    this.headActionTimer = this.phase === 1 ? OLM_P1_FIRST_ACTION_TICKS : OLM_ACTION_INTERVAL_TICKS;
     this.leftSideHit = false;
     this.rightSideHit = false;
   }

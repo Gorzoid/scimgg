@@ -241,8 +241,8 @@ function runMage30(
   );
   session.setPrayers(PrayerType.ProtectMagic, PrayerType.Augury);
 
-  // Ticks 1..3: wait on Pinky so tick 4 (AUTO_1, loop 1 +0) turns Olm MIDDLE -> RIGHT as the player drags.
-  for (let t = 1; t <= 3; t++) {
+  // Ticks 1..6: wait on Pinky so tick 7 (P1 AUTO_1, loop 1 +0) turns Olm MIDDLE -> RIGHT as the player drags.
+  for (let t = 1; t <= 6; t++) {
     session.step(tiles.pinky, { attackTarget: null });
   }
   expect(olmState(session.engine).headDirection).toBe('MIDDLE');
@@ -361,26 +361,26 @@ function runEastMelee41(
   );
   session.setPrayers(PrayerType.ProtectMagic, PrayerType.Piety);
 
-  // Authentic 16-tick setup to sync Olm facing RIGHT at tick 16 with next action = AUTO_1 on tick 20:
-  // Ticks 1..3: wait on Pinky [37, 38].
-  for (let t = 1; t <= 3; t++) {
+  // Authentic setup to sync Olm facing RIGHT at tick 19 with next action = AUTO_1 on tick 23:
+  // Ticks 1..6: wait on Pinky [37, 38].
+  for (let t = 1; t <= 6; t++) {
     session.step(tiles.pinky, { attackTarget: null });
   }
-  // Ticks 4..7: tick 4 Band 3 sees Pinky -> turns MIDDLE -> RIGHT (shiftedAuto = true), then runs to Mage Mid / Turn (arrives tick 7).
-  for (let t = 4; t <= 7; t++) {
+  // Ticks 7..10: tick 7 Band 3 sees Pinky -> turns MIDDLE -> RIGHT (shiftedAuto = true), then runs to Mage Mid / Turn (arrives tick 10).
+  for (let t = 7; t <= 10; t++) {
     session.step(tiles.mageMidTurn, { attackTarget: null });
   }
-  // Ticks 8..9: click Attack Left Claw from Mage Mid / Turn [37, 45] ->
-  // tick 8 (NULL shifted) turns RIGHT -> MIDDLE (skips shifted auto) and drags 45->43; tick 9 drags 43->41 + hits!
+  // Ticks 11..12: click Attack Left Claw from Mage Mid / Turn [37, 45] ->
+  // tick 11 (NULL shifted) turns RIGHT -> MIDDLE (skips shifted auto) and drags 45->43; tick 12 drags 43->41 + hits!
   session.step(tiles.mageMidTurn, { attackTarget: OLM_LEFT_CLAW_ACTOR_ID });
   session.step(tiles.mageMidTurn, { attackTarget: OLM_LEFT_CLAW_ACTOR_ID });
-  // Ticks 10..12: stay on Thumb [37, 41] -> tick 12 (AUTO_2) fires setup auto.
-  for (let t = 10; t <= 12; t++) {
+  // Ticks 13..15: stay on Thumb [37, 41] -> tick 15 (AUTO_2) fires setup auto.
+  for (let t = 13; t <= 15; t++) {
     session.step(tiles.thumb, { attackTarget: null });
   }
-  // Tick 13: setup hit at Thumb; Ticks 14..15: run Thumb -> Pinky; Tick 16 (SPECIAL): on Pinky -> MIDDLE -> RIGHT!
+  // Tick 16: setup hit at Thumb; Ticks 17..18: run Thumb -> Pinky; Tick 19 (SPECIAL): on Pinky -> MIDDLE -> RIGHT!
   session.step(tiles.thumb, { attackTarget: OLM_LEFT_CLAW_ACTOR_ID });
-  for (let t = 14; t <= 16; t++) {
+  for (let t = 17; t <= 19; t++) {
     session.step(tiles.pinky, { attackTarget: null });
   }
 
@@ -449,8 +449,8 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
 
       expect(result.splashLoops).toBe(0);
       expect(result.metrics.dragObserved).toBe(true);
-      // 3 hits per 12-tick loop × 4 loops = 12 hits on an exact 4-tick cadence (4, 8, 12, ..., 48) -> 0 lost ticks!
-      expect(result.metrics.playerAttackTicks).toEqual([4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48]);
+      // 3 hits per 12-tick loop × 4 loops = 12 hits on an exact 4-tick cadence (7, 11, 15, ..., 51) -> 0 lost ticks!
+      expect(result.metrics.playerAttackTicks).toEqual([7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51]);
       // Never runs past Mage Mid / Turn [37, 45] (never wastes run energy visiting Mage Far [37, 50])!
       expect(Math.max(...result.metrics.visitedPositions.map((p) => p[1]))).toBe(tiles.mageMidTurn[1]);
       expect(rightClaw?.hp ?? 600).toBeLessThan(600);
@@ -511,9 +511,9 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
 
       expect(result.metrics.dragObserved).toBe(true);
       // 4 melee hits per 16-tick loop × 3 loops on exact 4-tick cadence -> 0 lost ticks!
-      expect(loopPlayerAttacks).toEqual([17, 21, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61]);
+      expect(loopPlayerAttacks).toEqual([20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64]);
       expect(leftClaw?.hp ?? 600).toBeLessThan(600);
-      expect(loopHeadAttacks).toEqual([20, 36, 52]); // Exactly 1 Olm auto per 16-tick loop (4:1!)
+      expect(loopHeadAttacks).toEqual([23, 39, 55]); // Exactly 1 Olm auto per 16-tick loop (4:1!)
     });
 
     it('fails Melee 4:1 when stepping only to [37, 43] instead of LHS [37, 45] (Olm facing RHS still sees [37, 43]!)', () => {
@@ -553,7 +553,7 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
     expect(olmState(result.engine).side).toBe('west');
     expect(result.splashLoops).toBe(0);
     expect(result.metrics.dragObserved).toBe(true);
-    expect(result.metrics.playerAttackTicks).toEqual([4, 8, 12, 16, 20, 24, 28, 32, 36]);
+    expect(result.metrics.playerAttackTicks).toEqual([7, 11, 15, 19, 23, 27, 31, 35, 39]);
     // On West wall, Mage Mid / Turn is y = 43 and Mage Far is y = 38; never runs south past y = 43!
     expect(Math.min(...result.metrics.visitedPositions.map((p) => p[1]))).toBe(westTiles.mageMidTurn[1]);
     expect(rightClaw?.hp ?? 600).toBeLessThan(600);
@@ -563,12 +563,12 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
 
   it('validates 12:0 East Shadow cycle reaching the walkable West alcove [27, 40]', () => {
     const engine = setupSoloEngine([31, 38], { olmSide: 'east', olmStartPhase: '1' }, SHADOW_GEAR, 202);
-    // Ticks 1..3 stand at [31, 38] (s = +6); tick 4 Band 3 turns MIDDLE -> RIGHT before Band 4 starts running north to [34, 50].
-    for (let i = 0; i < 3; i++) engine.advanceTick([31, 38]);
+    // Ticks 1..6 stand at [31, 38] (s = +6); tick 7 Band 3 turns MIDDLE -> RIGHT before Band 4 starts running north to [34, 50].
+    for (let i = 0; i < 6; i++) engine.advanceTick([31, 38]);
     engine.advanceTick([34, 50]);
     expect(olmState(engine).headDirection).toBe('RIGHT');
 
-    // Ticks 5..8 finish running north across y = 44 (arriving [34, 46] at end of tick 7) -> tick 8 turns RIGHT -> MIDDLE.
+    // Ticks 8..11 finish running north across y = 44 (arriving [34, 46] at end of tick 10) -> tick 11 turns RIGHT -> MIDDLE.
     for (let i = 0; i < 4; i++) engine.advanceTick([34, 50]);
     expect(olmState(engine).headDirection).toBe('MIDDLE');
 
@@ -607,8 +607,8 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
 
   it('validates 8:1 West Shadow cycle reaching the walkable East alcove [38, 48]', () => {
     const engine = setupSoloEngine([33, 50], { olmSide: 'west', olmStartPhase: '1' }, SHADOW_GEAR, 203);
-    for (let i = 0; i < 3; i++) engine.advanceTick([33, 50]);
-    // Tick 4 Band 3 sees [33, 50] -> turns MIDDLE -> RIGHT before running to East alcove [38, 48].
+    for (let i = 0; i < 6; i++) engine.advanceTick([33, 50]);
+    // Tick 7 Band 3 sees [33, 50] -> turns MIDDLE -> RIGHT before running to East alcove [38, 48].
     engine.advanceTick(OLM_EAST_ALCOVE);
     expect(olmState(engine).headDirection).toBe('RIGHT');
 

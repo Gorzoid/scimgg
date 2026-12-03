@@ -134,9 +134,9 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
       }
     }
     expect(clenchedAtTick).toBeGreaterThan(0);
-    // Olm acts every 4 ticks from tick 4 (A, N, A, N): NULL steps fall on multiples of 8. "Olm
-    // Attacks" off holds the head still but keeps the cycle and the clench check running.
-    expect(clenchedAtTick % 8).toBe(0);
+    // Olm acts every 4 ticks from tick 7 in P1 (A=7, N=11, A=15, N=19...): NULL steps fall on (t - 7) % 8 === 4.
+    // "Olm Attacks" off holds the head still but keeps the cycle and the clench check running.
+    expect((clenchedAtTick - 7) % 8).toBe(4);
     // The threshold hit came earlier: the clench waits for the NULL step after it.
     expect(clawHitTicks.some((t) => t < clenchedAtTick && t >= clenchedAtTick - 8)).toBe(true);
     expect(olmState(engine).leftClaw.clenchTicks).toBe(44);
@@ -210,35 +210,35 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
       while (engine.getState().currentTick < tick) engine.advanceTick([33, 44]);
     };
 
-    // 25 at tick 5: below 30, so the tick-8 NULL_1 step does not clench and resets the bucket.
-    advanceTo(5);
-    meleeHit(5, 25);
+    // 25 at tick 8: below 30, so the tick-11 NULL_1 step does not clench and resets the bucket.
     advanceTo(8);
-    expect(olmState(engine).cycleStep).toBe(OLM_CYCLE_STEP.AUTO_2); // tick 8 ran NULL_1
+    meleeHit(8, 25);
+    advanceTo(11);
+    expect(olmState(engine).cycleStep).toBe(OLM_CYCLE_STEP.AUTO_2); // tick 11 ran NULL_1
     expect(olmState(engine).leftClaw.state).toBe('active');
 
-    // 25 more at tick 9 is within 4 rolling ticks of tick 5 (50 total), but straddles tick-8 NULL_1:
-    // the fixed [8..15] bucket only has 25 < 30, so tick-16 NULL_2 must NOT clench.
-    meleeHit(9, 25);
-    advanceTo(16);
-    expect(olmState(engine).cycleStep).toBe(OLM_CYCLE_STEP.AUTO_1); // tick 16 ran NULL_2
+    // 25 more at tick 12 is within 4 rolling ticks of tick 8 (50 total), but straddles tick-11 NULL_1:
+    // the fixed [11..18] bucket only has 25 < 30, so tick-19 NULL_2 must NOT clench.
+    meleeHit(12, 25);
+    advanceTo(19);
+    expect(olmState(engine).cycleStep).toBe(OLM_CYCLE_STEP.AUTO_1); // tick 19 ran NULL_2
     expect(olmState(engine).leftClaw.state).toBe('active');
 
-    // Two hits summing to 30 inside the SAME fixed [16..23] bucket: nothing on hit ticks or tick-20
-    // AUTO_1, then tick-24 NULL_1 clenches.
-    advanceTo(17);
-    meleeHit(17, 15);
-    advanceTo(21);
-    meleeHit(21, 15);
-    expect(olmState(engine).leftClaw.state).toBe('active');
-    advanceTo(23);
-    expect(olmState(engine).leftClaw.state).toBe('active');
+    // Two hits summing to 30 inside the SAME fixed [19..26] bucket: nothing on hit ticks or tick-23
+    // AUTO_1, then tick-27 NULL_1 clenches.
+    advanceTo(20);
+    meleeHit(20, 15);
     advanceTo(24);
+    meleeHit(24, 15);
+    expect(olmState(engine).leftClaw.state).toBe('active');
+    advanceTo(26);
+    expect(olmState(engine).leftClaw.state).toBe('active');
+    advanceTo(27);
     expect(olmState(engine).leftClaw.state).toBe('clenched');
     expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.clench);
 
     // 44 ticks later it opens again, silently.
-    advanceTo(67);
+    advanceTo(70);
     expect(olmState(engine).leftClaw.state).toBe('clenched');
     engine.advanceTick([33, 44]);
     expect(olmState(engine).leftClaw.state).toBe('active');
@@ -246,13 +246,13 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
     expect(messagesOf(engine.getLastTickEvents()).some((m) => m.text.includes('unclenches'))).toBe(false);
 
     // A threshold hit landing on a NULL step's own tick belongs to the following 8-tick bucket.
-    advanceTo(71);
-    meleeHit(72, 30);
-    advanceTo(72);
+    advanceTo(74);
+    meleeHit(75, 30);
+    advanceTo(75);
     expect(olmState(engine).leftClaw.state).toBe('active');
-    advanceTo(79);
+    advanceTo(82);
     expect(olmState(engine).leftClaw.state).toBe('active');
-    advanceTo(80);
+    advanceTo(83);
     expect(olmState(engine).leftClaw.state).toBe('clenched');
 
     // With the Mage Hand dead nothing clenches, whatever the damage.

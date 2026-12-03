@@ -155,12 +155,14 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
    - *Open nuance*: Melee vs Right Claw / Head had no clean non-gear-switch samples in the RuneLogs
      batch; kept at `floor(dmg / 3)` per OSRS Wiki.
 
-## Remaining Open Items
-
-7. **P1 opening (settled empirically; unchanged in code until barrier/intro rise is modelled)**:
-   - *Current code*: P1 opens already risen with `headActionTimer = 4` (simulator policy).
-   - *Evidence*: **5/5 RSProx P1 openings** (`sub-820`, `sub-843`, `sub-3282`, `sub-3285`, `sub-3389`)
-     match the 7/9 outside.wiki recordings identically:
+7. **P1 opening (first head action implemented at `+7`; barrier/rise intro remains policy)**:
+   - *Implemented*: P1 opens with `headActionTimer = 7` (first P1 head action on tick `7`, matching
+     the `+7` offset after spawn; parts still start risen/targetable so solo drills begin immediately
+     until Mystical Barrier entry / P1 rise intro is modelled).
+   - *Evidence*: **5/5 RSProx P1 openings** (`sub-820`, `sub-843`, `sub-3282`, `sub-3285`, `sub-3389`),
+     7/9 outside.wiki recordings, and outside.wiki recording `d3mGPAE2M9C0wqIw0EclVA` (`spawn 4482 ->
+     npc_changed 4488 (+6) -> Magic auto 1339 + sound 3749 at 4489 (+7)`, with `AUTO_2` Prayer Sphere
+     at `4497 (+15)` and P2/P3 first actions at `+10`) all match identically:
      - `t = 0`: `7550–7552` (`*_spawning`) spawn (`loc_anim` rise plays at `+1` or `+2`, which is why
        an earlier note measuring from `loc_anim` read `5–6t`).
      - `t = +6`: all three parts transform to active attackable IDs (`7553–7555`).
@@ -169,9 +171,9 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
        P2/P3 RuneLogs rises where `firstAnim` relative to `7551->7554` is `>= +1` and `firstPosDmg` is
        `>= +2`, zero hits at `+0`/`+1`).
      - By contrast, P2/P3+ transitions keep transform `+6` / attackable `+7` but delay the first head
-       action to **`t = +10`** (`16/16` RSProx, `16/16` recordings).
-   - *Follow-up*: unchanged until P1 entry/rise is modelled (barrier entry -> `t = 0` spawn -> `+6`
-     transform -> `+7` attackable & first P1 head action).
+       action to **`t = +10`** (`16/16` RSProx, `16/16` recordings, `d3mGPAE2M9C0wqIw0EclVA`).
+
+## Remaining Open Items
 
 8. **Sphere chat colour**: `@mes_hl_blu@` renders as `#0000ff` (`CHAT_HIGHLIGHT_COLORS.blue`), the
    example expansion in RuneLite's `macroExpand` documentation (provisional); no capture shows the
