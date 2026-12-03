@@ -1818,12 +1818,7 @@ export class GreatOlmEncounter implements Encounter {
       const dist = chebyshevDistance(mouth, tile);
       const endDelayCycles = Math.min(146, Math.max(51, 41 + 8 * dist));
       const impactDelayTicks = this.impactTicksFromEndDelayCycles(endDelayCycles);
-      this.pushHeadProjectile(
-        visuals,
-        OLM_SPOTANIMS.acidSpit,
-        { kind: 'tile', position: [...tile] },
-        endDelayCycles,
-      );
+      this.pushHeadProjectile(visuals, OLM_SPOTANIMS.acidSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
       this.pendingCallbacks.push({
         impactTick: ctx.tick + impactDelayTicks,
         run: () => this.spawnAcidPoolIfClear(tile[0], tile[1]),
@@ -1899,19 +1894,9 @@ export class GreatOlmEncounter implements Encounter {
     this.deepBurnCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
     emitGameMessage(ctx.tickEvents, 'The Great Olm launches a searing flame!', '#f97316');
     const dist = chebyshevDistance(olmMouthTile(this.side, this.headDirection), ctx.playerPos);
-    const endDelayCycles = Math.max(
-      56,
-      Math.min(126, OLM_AUTO_BASE_END_CYCLES + OLM_AUTO_CYCLES_PER_TILE * dist),
-    );
+    const endDelayCycles = Math.max(56, Math.min(126, OLM_AUTO_BASE_END_CYCLES + OLM_AUTO_CYCLES_PER_TILE * dist));
     const impactDelayTicks = this.impactTicksFromEndDelayCycles(endDelayCycles);
-    this.pushHeadProjectile(
-      visuals,
-      OLM_SPOTANIMS.burnProjectile,
-      actorVisualTarget(player),
-      endDelayCycles,
-      160,
-      0,
-    );
+    this.pushHeadProjectile(visuals, OLM_SPOTANIMS.burnProjectile, actorVisualTarget(player), endDelayCycles, 160, 0);
     this.pendingCallbacks.push({
       impactTick: ctx.tick + impactDelayTicks,
       run: (impactCtx) => {
@@ -1988,12 +1973,7 @@ export class GreatOlmEncounter implements Encounter {
       const endDelayCycles = Math.min(146, Math.max(76, 56 + 6 * dist));
       const impactDelayTicks = this.impactTicksFromEndDelayCycles(endDelayCycles);
       maxImpactDelayTicks = Math.max(maxImpactDelayTicks, impactDelayTicks);
-      this.pushHeadProjectile(
-        visuals,
-        OLM_SPOTANIMS.healSpit,
-        { kind: 'tile', position: [...tile] },
-        endDelayCycles,
-      );
+      this.pushHeadProjectile(visuals, OLM_SPOTANIMS.healSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
     }
     this.pendingCallbacks.push({
       impactTick: tick + maxImpactDelayTicks,
