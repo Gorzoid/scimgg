@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { collectCacheRoots } from '../../../scripts/cacheRoots';
 import { discoverCacheUsage } from '../../../scripts/discoverCacheUsage';
+import { createOlmHeadActor, createOlmLeftClawActor, createOlmRightClawActor } from '../../npcs/olm/actors';
+import type { Coordinate } from '../../types/simulation';
 import { applyMonsterStatOverrideToFormulaStats, getMonsterFormulaStats, getMonsterName } from '../monsterData';
 import monsters from '../osrs/monsters.json';
 
@@ -123,5 +125,21 @@ describe('monsterData', () => {
         elementalWeakness: { element: 'earth', percent: 50 },
       });
     }
+  });
+
+  // Each Olm page lists Normal and Challenge Mode under the same ids, and the head's Challenge
+  // Mode row comes first, so the actors must name the Normal version (/w/Great_Olm infoboxes).
+  it('builds the Great Olm actors from the Normal rows, not Challenge Mode', () => {
+    const options = { position: [32, 44] as Coordinate, facingAngle: 512, addedTick: 0 };
+    expect(getMonsterFormulaStats(7554)?.levels.defence).toBe(225);
+    expect(createOlmHeadActor(options).formulaStats?.levels).toEqual({
+      attack: 250,
+      strength: 250,
+      defence: 150,
+      ranged: 250,
+      magic: 250,
+    });
+    expect(createOlmLeftClawActor(options).formulaStats?.levels).toMatchObject({ defence: 175, magic: 175 });
+    expect(createOlmRightClawActor(options).formulaStats?.levels).toMatchObject({ defence: 175, magic: 87 });
   });
 });
