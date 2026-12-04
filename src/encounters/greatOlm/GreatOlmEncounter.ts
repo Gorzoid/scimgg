@@ -83,6 +83,38 @@ import type { GreatOlmPublicState } from './snapshot';
 
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
 
+interface PrayerSphereConfig {
+  readonly chatMessage: string;
+  readonly chatColor: string;
+  readonly requiredPrayer: PrayerType;
+  readonly projectileSpotAnim: number;
+  readonly hitSpotAnim: number;
+}
+
+const PRAYER_SPHERE_CONFIG: Readonly<Record<PrayerSphereType, PrayerSphereConfig>> = {
+  magic: {
+    chatMessage: 'The Great Olm fires a sphere of magical power your way.',
+    chatColor: CHAT_HIGHLIGHT_COLORS.blue,
+    requiredPrayer: PrayerType.ProtectMagic,
+    projectileSpotAnim: OLM_SPOTANIMS.magicSphere,
+    hitSpotAnim: OLM_SPOTANIMS.magicSphereHit,
+  },
+  range: {
+    chatMessage: 'The Great Olm fires a sphere of accuracy and dexterity your way.',
+    chatColor: CHAT_HIGHLIGHT_COLORS.green,
+    requiredPrayer: PrayerType.ProtectRange,
+    projectileSpotAnim: OLM_SPOTANIMS.rangeSphere,
+    hitSpotAnim: OLM_SPOTANIMS.rangeSphereHit,
+  },
+  melee: {
+    chatMessage: 'The Great Olm fires a sphere of aggression your way.',
+    chatColor: CHAT_HIGHLIGHT_COLORS.red,
+    requiredPrayer: PrayerType.ProtectMelee,
+    projectileSpotAnim: OLM_SPOTANIMS.meleeSphere,
+    hitSpotAnim: OLM_SPOTANIMS.meleeSphereHit,
+  },
+};
+
 const ALL_SPHERES: readonly PrayerSphereType[] = ['magic', 'range', 'melee'];
 
 /** Solo Normal standard auto max hits by phase (OSRS Wiki infobox & 101 unscaled solo Normal RuneLogs kills). */
@@ -932,24 +964,13 @@ export class GreatOlmEncounter implements Encounter {
     const sapped = player.activePrayer !== null && PROTECTION_PRAYERS.has(player.activePrayer);
     if (sapped) this.sapPrayers(player, ctx, mechanics);
 
-    const [text, color] =
-      sphere === 'magic'
-        ? ['The Great Olm fires a sphere of magical power your way.', CHAT_HIGHLIGHT_COLORS.blue]
-        : sphere === 'range'
-          ? ['The Great Olm fires a sphere of accuracy and dexterity your way.', CHAT_HIGHLIGHT_COLORS.green]
-          : ['The Great Olm fires a sphere of aggression your way.', CHAT_HIGHLIGHT_COLORS.red];
-    emitGameMessage(ctx.tickEvents, sapped ? `${text} Your prayers have been sapped.` : text, color);
+    const { chatMessage, chatColor, projectileSpotAnim } = PRAYER_SPHERE_CONFIG[sphere];
+    emitGameMessage(ctx.tickEvents, sapped ? `${chatMessage} Your prayers have been sapped.` : chatMessage, chatColor);
 
     this.pendingSpheres.push({ sphere, impactTick: ctx.tick + OLM_PRAYER_SPHERE_DELAY_TICKS });
-    const spotAnimId =
-      sphere === 'magic'
-        ? OLM_SPOTANIMS.magicSphere
-        : sphere === 'range'
-          ? OLM_SPOTANIMS.rangeSphere
-          : OLM_SPOTANIMS.meleeSphere;
     this.pushHeadProjectile(
       visuals,
-      spotAnimId,
+      projectileSpotAnim,
       actorVisualTarget(player),
       OLM_PRAYER_SPHERE_DELAY_TICKS * CYCLES_PER_TICK,
       160,
@@ -1338,12 +1359,7 @@ export class GreatOlmEncounter implements Encounter {
         remaining.push(entry);
         continue;
       }
-      const hitSpotAnim =
-        entry.sphere === 'magic'
-          ? OLM_SPOTANIMS.magicSphereHit
-          : entry.sphere === 'range'
-            ? OLM_SPOTANIMS.rangeSphereHit
-            : OLM_SPOTANIMS.meleeSphereHit;
+      const { hitSpotAnim, requiredPrayer } = PRAYER_SPHERE_CONFIG[entry.sphere];
       visuals.graphics.push({
         spotAnimId: hitSpotAnim,
         target: { kind: 'attached', actorId: player.id },
@@ -1351,12 +1367,6 @@ export class GreatOlmEncounter implements Encounter {
         height: 64,
       });
 
-      const requiredPrayer =
-        entry.sphere === 'magic'
-          ? PrayerType.ProtectMagic
-          : entry.sphere === 'range'
-            ? PrayerType.ProtectRange
-            : PrayerType.ProtectMelee;
       if (player.activePrayer !== requiredPrayer) {
         this.pendingSphereDamage.push({ tick: ctx.tick + 1, damage: Math.floor(player.vitals.hp / 2) });
       }
