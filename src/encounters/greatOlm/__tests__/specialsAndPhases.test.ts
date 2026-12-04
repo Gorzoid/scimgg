@@ -137,8 +137,8 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
     // Olm acts every 4 ticks from tick 7 in P1 (A=7, N=11, A=15, N=19...): NULL steps fall on (t - 7) % 8 === 4.
     // "Olm Attacks" off holds the head still but keeps the cycle and the clench check running.
     expect((clenchedAtTick - 7) % 8).toBe(4);
-    // The threshold hit came earlier: the clench waits for the NULL step after it.
-    expect(clawHitTicks.some((t) => t < clenchedAtTick && t >= clenchedAtTick - 8)).toBe(true);
+    // The threshold hitsplat landed in the 8-tick bucket ending on this NULL step (including the NULL tick itself).
+    expect(clawHitTicks.some((t) => t <= clenchedAtTick && t > clenchedAtTick - 8)).toBe(true);
     expect(olmState(engine).leftClaw.clenchTicks).toBe(44);
     expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
       text: "The Great Olm's left claw clenches to protect itself temporarily.",
@@ -181,7 +181,7 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
     expect(messagesOf(reopened).some((m) => m.text === OLM_CLENCHED_CLAW_ATTACK_MESSAGE)).toBe(false);
   });
 
-  it('checks and resets fixed 8-tick melee buckets on NULL steps without clenching across boundaries or on the hit tick', () => {
+  it('checks and resets fixed 8-tick melee buckets on NULL steps without clenching across boundaries, and clenches on a NULL-tick hitsplat', () => {
     const encounter = new GreatOlmEncounter(5);
     const engine = new SimulationEngine({
       encounter,
@@ -245,15 +245,14 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
     expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.unclench);
     expect(messagesOf(engine.getLastTickEvents()).some((m) => m.text.includes('unclenches'))).toBe(false);
 
-    // A threshold hit landing on a NULL step's own tick belongs to the following 8-tick bucket.
+    // A threshold hitsplat landing on a NULL step's own tick (Band 3 NPC turn, before Olm's action)
+    // triggers the clench on that same tick (RSProx sub-3285@16378, sub-3282@7092; RuneLogs d84e6a2c, b62734a2, 08337367).
     advanceTo(74);
     meleeHit(75, 30);
     advanceTo(75);
-    expect(olmState(engine).leftClaw.state).toBe('active');
-    advanceTo(82);
-    expect(olmState(engine).leftClaw.state).toBe('active');
-    advanceTo(83);
     expect(olmState(engine).leftClaw.state).toBe('clenched');
+    expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.clench);
+    expect(olmState(engine).leftClaw.clenchTicks).toBe(44);
 
     // With the Mage Hand dead nothing clenches, whatever the damage.
     const soloMelee = new GreatOlmEncounter(5);

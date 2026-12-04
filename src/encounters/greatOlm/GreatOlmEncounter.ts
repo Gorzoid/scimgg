@@ -230,8 +230,8 @@ export class GreatOlmEncounter implements Encounter {
   private leftClawState: 'active' | 'clenched' | 'crippled' | 'defeated' | 'hidden' = 'active';
   private leftClawClenchTicks = 0;
   private leftClawCrippleTicks = 0;
-  /** Melee hits on the Left Claw in the current fixed 8-tick clench window (checked & reset on NULL steps). */
-  private leftClawWindowHits: { readonly tick: number; readonly damage: number }[] = [];
+  /** Melee damage taken by the Left Claw since the last NULL/SPECIAL step. */
+  private leftClawWindowDamage = 0;
   private leftClawAnim: PartAnimState = createPartAnim(OLM_SEQS.leftClaw.idle);
 
   private rightClawState: 'active' | 'crippled' | 'defeated' | 'hidden' = 'active';
@@ -353,7 +353,7 @@ export class GreatOlmEncounter implements Encounter {
   private resetClawTimers(): void {
     this.leftClawClenchTicks = 0;
     this.leftClawCrippleTicks = 0;
-    this.leftClawWindowHits = [];
+    this.leftClawWindowDamage = 0;
     this.rightClawCrippleTicks = 0;
   }
 
@@ -497,8 +497,8 @@ export class GreatOlmEncounter implements Encounter {
       this.rightClawState === 'active' &&
       info.hpAfter > 0
     ) {
-      // Accumulate melee damage in the current fixed 8-tick window; checked and reset on NULL_1 / NULL_2.
-      this.leftClawWindowHits.push({ tick: info.tick, damage: info.effectiveDamage });
+      // Accumulate melee damage since the last NULL/SPECIAL step; checked and reset on NULL_1 / NULL_2.
+      this.leftClawWindowDamage += info.effectiveDamage;
     }
   }
 
@@ -980,23 +980,16 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Run on Olm's fixed 8-tick non-auto steps (`NULL_1` / `NULL_2`): sums Melee hits from the
-   * just-finished 8-tick bucket (`hit.tick < ctx.tick`) and resets the bucket so damage never
-   * carries across a check boundary. Hits landing on the check tick itself start the following
-   * bucket, so a clench never fires on the hit tick itself (recordings: 2–6 ticks after the hit;
-   * RuneLogs duo `b62734a2` P2 confirms fixed 8-tick buckets).
+   * Run on Olm's fixed 8-tick non-auto steps (`NULL_1` / `NULL_2`): clenches if melee damage taken
+   * since the last check reached the threshold, then resets the counter to 0. Because Band 3
+   * resolves queued hitsplats on the claw before `completeNpcBand` runs, a threshold-crossing
+   * hitsplat landing on the check tick itself triggers the clench on that same tick (RSProx
+   * `sub-3285@16378`, `sub-3282@7092`; RuneLogs `d84e6a2c`, `b62734a2`, `08337367`), while Band 4
+   * swings on the check tick are refused (if clenched) or belong to the next 8-tick window.
    */
   private clenchLeftClawIfDue(ctx: EncounterContext): void {
-    let windowDamage = 0;
-    const nextWindowHits: { readonly tick: number; readonly damage: number }[] = [];
-    for (const hit of this.leftClawWindowHits) {
-      if (hit.tick < ctx.tick) {
-        windowDamage += hit.damage;
-      } else {
-        nextWindowHits.push(hit);
-      }
-    }
-    this.leftClawWindowHits = nextWindowHits;
+    const windowDamage = this.leftClawWindowDamage;
+    this.leftClawWindowDamage = 0;
 
     if (windowDamage < OLM_CLENCH_DAMAGE_THRESHOLD) return;
     if (this.phase !== 1 && this.phase !== 2) return;
@@ -1009,7 +1002,6 @@ export class GreatOlmEncounter implements Encounter {
     // Attacks on the clenched claw are refused with its message (`attackBlockedMessage`); the block
     // lifts on the tick it opens (`stepClawTimers`).
     claw.attackBlockedUntilTick = ctx.tick + OLM_CLENCH_DURATION_TICKS;
-    this.leftClawWindowHits = [];
     this.setPartOneShotAnim(this.leftClawAnim, OLM_SEQS.leftClaw.clench, ctx.tick, 2, OLM_SEQS.leftClaw.clenchedIdle);
     emitGameMessage(ctx.tickEvents, "The Great Olm's left claw clenches to protect itself temporarily.");
   }
@@ -1026,7 +1018,7 @@ export class GreatOlmEncounter implements Encounter {
         this.leftClawState = 'active';
         this.leftClawClenchTicks = 0;
         this.liftLeftClawAttackBlock(ctx);
-        this.leftClawWindowHits = [];
+        this.leftClawWindowDamage = 0;
         this.setPartOneShotAnim(this.leftClawAnim, OLM_SEQS.leftClaw.unclench, ctx.tick, 2, OLM_SEQS.leftClaw.idle);
       }
     }
@@ -1053,7 +1045,7 @@ export class GreatOlmEncounter implements Encounter {
     if (hand === 'left') {
       this.leftClawState = 'active';
       this.leftClawCrippleTicks = 0;
-      this.leftClawWindowHits = [];
+      this.leftClawWindowDamage = 0;
       this.setPartOneShotAnim(this.leftClawAnim, OLM_SEQS.leftClaw.rise, ctx.tick, 3, OLM_SEQS.leftClaw.idle);
       if (ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
       ctx.spawnNpc(
@@ -1105,7 +1097,7 @@ export class GreatOlmEncounter implements Encounter {
           this.leftClawState = 'active';
           this.liftLeftClawAttackBlock(ctx);
           this.leftClawClenchTicks = 0;
-          this.leftClawWindowHits = [];
+          this.leftClawWindowDamage = 0;
           this.setPartOneShotAnim(
             this.leftClawAnim,
             OLM_SEQS.leftClaw.crippleFromClench,
@@ -1114,7 +1106,7 @@ export class GreatOlmEncounter implements Encounter {
             OLM_SEQS.leftClaw.crippledIdle,
           );
         } else if (this.leftClawState === 'active') {
-          this.leftClawWindowHits = [];
+          this.leftClawWindowDamage = 0;
           this.setPartOneShotAnim(
             this.leftClawAnim,
             OLM_SEQS.leftClaw.crippleFromOpen,

@@ -112,26 +112,38 @@ group raids do not give base-scale (solo) values. Timing, cadence, and message f
          empty; separate `76t` CD matches `4.85–5.59` expected vs `4` observed with `~80–83%` firing
          within `≤ 16t` of an elemental).
 
-5. **Clench window & trigger step (implemented: fixed 8-tick buckets checked & reset on `NULL_1` / `NULL_2`)**:
-   - *Implemented*: Fixed 8-tick Melee damage accumulator (`leftClawWindowHits`) checked and reset on
-     every `NULL_1` (`m16 = 4`) and `NULL_2` (`m16 = 12`) step (`>= 30` solo threshold), carrying any
-     hit on the check tick itself into the next bucket so a clench never fires on the hit tick itself.
+5. **Clench window & trigger step (implemented: single fixed 8-tick counter checked & reset on `NULL_1` / `NULL_2`)**:
+   - *Implemented*: Single Melee damage counter (`leftClawWindowDamage`) checked and reset to `0` on
+     every `NULL_1` (`m16 = 4`) and `NULL_2` (`m16 = 12`) step (`>= 30` solo threshold). Because
+     Band 3 resolves queued hitsplats on the claw before `completeNpcBand` runs Olm's step, a
+     threshold-crossing hitsplat landing on the check tick itself triggers the clench on that same
+     tick (and immediately refuses Band 4 attacks on that tick), while a melee swing launched on the
+     check tick has its hitsplat land next tick in the following window.
    - *Evidence*:
      - Threshold is `floor(baseClawHp / 20)` (Mod Ash [`1298675860111798274`](https://twitter.com/JagexAsh/status/1298675860111798274):
        solo `600 -> 30`, duo `900 -> 45`, trio `1200 -> 60`, 4-man `1500 -> 75`, 5-man `1800 -> 90`);
        clench duration is **44 ticks** (3/3 RSProx `7360 -> 7362`, Synq [`klhBxOH8reQ`](https://www.youtube.com/watch?v=klhBxOH8reQ)).
      - RSProx (`sub-3282`, `sub-3285`, 600-HP claw) shows clenches on **both `NULL` (`m16 = 4`) and
-       `SPECIAL` (`m16 = 12`)**: `sub-3282@7092` (`m16 = 4`), `sub-3285@16322` (`m16 = 12`, hit `39`
-       at `-5` did not clench on `AUTO_2` at `-4`, clenched at `SPECIAL`), and `sub-3285@16378`
-       (`m16 = 4`).
-     - RuneLogs duo fight `b62734a2` P2 (`900` HP claw -> threshold `45`) discriminates all three window
-       models: `20 + 25 = 45` inside one 8-tick bucket (`m16 = 7, 12`) clenched (`+49t` gap), while
-       `29 + 15 = 44` inside one bucket did not clench; rolling 8-tick sums `>= 45` straddling a check
-       boundary did not clench (`16 + 33 = 49` at `m16 = 9, 14`; `20 + 27 = 47` at `m16 = 4, 9`); and
-       16-tick `NULL`-to-`NULL` buckets of `51`, `50`, `79`, and `49` did not clench. This also explains
-       the `75` and `91` non-clenching rolling 8-tick totals in the 2–5 player recordings (scaled
-       thresholds + fixed 8-tick reset on `NULL`/`SPECIAL`, matching OSRS Wiki
-       [`Chambers_of_Xeric/Strategies#Great_Olm`](https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Great_Olm):
+       `SPECIAL` (`m16 = 12`)**, and **2 of 3 clench on the exact hitsplat tick (`dt = 0` from
+       hitsplat, `dt = 1` from melee swing)**: `sub-3282@7092` (`m16 = 4`; prior `11 + 6 = 17 < 30`,
+       swung at `7091`, hitsplat `46` + `7360` + clench and refusal messages all on `7092`),
+       `sub-3285@16322` (`m16 = 12`; hit `39` at `-5` did not clench on `AUTO_2` at `-4`, clenched
+       at `SPECIAL`), and `sub-3285@16378` (`m16 = 4`; `0` prior damage since unclench at `16366`,
+       swung at `16377`, hitsplat `43` + `7360` + clench and refusal messages all on `16378`).
+     - Main-game RuneLogs P2 raids confirm same-tick-hitsplat clenches with zero counterexamples
+       while Right Claw is alive (`NULL`/`SPECIAL` at `NPC Changed + 8k`): solo `d84e6a2c`
+       (`0 + 36 >= 30` at `r+8`, next swing at `+51t < 52`), duo `b62734a2` (`20 + 25 = 45` at
+       `r+80`, next swing at `+48t < 52`), and trio `08337367` (`31 + 42 = 73 >= 60` at `r+56`, next
+       swing at `+50t < 52`) — each would still be clenched until `+52t` if a `NULL`-tick hitsplat
+       deferred `+8t`.
+     - RuneLogs duo fight `b62734a2` P2 (`900` HP claw -> threshold `45`) also discriminates all
+       three window models: `20 + 25 = 45` inside one 8-tick bucket (`m16 = 7, 12`) clenched (`+49t`
+       gap), while `29 + 15 = 44` inside one bucket did not clench; rolling 8-tick sums `>= 45`
+       straddling a check boundary did not clench (`16 + 33 = 49` at `m16 = 9, 14`; `20 + 27 = 47`
+       at `m16 = 4, 9`); and 16-tick `NULL`-to-`NULL` buckets of `51`, `50`, `79`, and `49` did not
+       clench. This also explains the `75` and `91` non-clenching rolling 8-tick totals in the 2–5
+       player recordings (scaled thresholds + fixed 8-tick reset on `NULL`/`SPECIAL`, matching OSRS
+       Wiki [`Chambers_of_Xeric/Strategies#Great_Olm`](https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Great_Olm):
        "specifically the eight ticks between null and special").
      - *Open nuance*: Whether non-melee damage contributes to the clench threshold remains unverified in
        packet logs (solo/duo players overwhelmingly melee Left Claw); solo P1/P2 `e8795d96` confirms
