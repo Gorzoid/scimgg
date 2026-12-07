@@ -237,3 +237,19 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     remaining specials in that phase shifting by `+8` ticks (`SPECIAL -> NULL`) when Left Claw plays
     `crippleFromOpen` (`7363`) or `crippleFromClench` (`7364`) on `SPECIAL` / near a special; exact
     condition requires further packet verification.
+
+14. **Capture-fitted hazard values (provisional)**: fitted to the few solo-relevant samples in the
+    recordings (stems as in the facts spec), so each may change with more captures.
+    - *Lightning damage*: uniform `2–15` from 8 recorded hits (`2/5, 5, 5, 7, 7, 12, 15, 15`).
+    - *Crystal Burst damage*: uniform `24–32` from 5 recorded hits (`24, 27, 27, 30, 32`); the earlier
+      `20–30` is contradicted by the `32`.
+    - *Teleport Portal damage*: `5 * d + randomInt(0..floor(d / 2))`, `d` the Chebyshev distance from
+      the start-of-tick tile at `T + 8`; fits all 5 uncapped recorded hits (`d = 1 -> 5`,
+      `d = 4 -> 20, 21`, `d = 8 -> 40, 43`).
+    - *Life Siphon damage*: `floor(HP / 5) + 1`; exact on 5 of 7 recorded hits, the other two were 1
+      higher.
+    - *Crystal Burst detonation tick*: the simulator checks the player's tile in Band 3 four ticks after
+      the cast, which matches the game's end-of-`T + 3` position in 68% of recorded bursts; the rest
+      detonated a tick later. What decides the later detonation is unknown.
+    - *Falling crystal wave order*: every window (Head Phase, transition) opens with the single
+      targeted crystal by policy; the recordings open with either the single or the triple wave.

@@ -10,6 +10,8 @@ import type { Coordinate } from '../../types/simulation';
 export const GREAT_OLM_KIND = 'great_olm';
 
 export const OLM_CLAW_SPECIAL_EVENT = 'olm_claw_special';
+/** A Crystal Burst erupting at `position` (its sound cue; the eruption has no graphic). */
+export const OLM_CRYSTAL_BURST_EVENT = 'olm_crystal_burst';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
 
 /** Region 12889 = map square (50, 89). */

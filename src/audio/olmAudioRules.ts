@@ -1,5 +1,9 @@
 import { isEncounterVisualEvent } from '../core/events/encounterVisual';
-import { OLM_CLAW_SPECIAL_EVENT, OLM_PHASE_ANIM_EVENT } from '../encounters/greatOlm/constants';
+import {
+  OLM_CLAW_SPECIAL_EVENT,
+  OLM_CRYSTAL_BURST_EVENT,
+  OLM_PHASE_ANIM_EVENT,
+} from '../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../npcs/olm/constants';
 import { coordinateFrom, play, type SoundRule, silent, type TimedSound } from './EventAudioPlayer';
 
@@ -7,15 +11,15 @@ const OLM_SPHERE_PROJECTILES = new Set<number>([
   OLM_SPOTANIMS.magicSphere,
   OLM_SPOTANIMS.rangeSphere,
   OLM_SPOTANIMS.meleeSphere,
-  OLM_SPOTANIMS.healSpit,
 ]);
 
 /**
  * Great Olm audio layer, mapped 1:1 from verified RSProx packet captures (`sub-843`,
  * `sub-3282`, `sub-3285`, `sub-3389`, `sub-820`) and OpenRS2 cache 2772 synth patches. Delays and
  * ranges follow the outside.wiki encounter recordings (local archive, revisions 242/243): magic auto
- * 3749 (12 cycles, range 13), ranged auto 1784 (12, 15), sphere launch 1784 (10, 15), rise 3405
- * (15, 15) and fall 3405 (0, 15).
+ * 3749 (12 cycles, range 13), ranged auto 1784 (12, 15), sphere launch 1784 (10, 15), Life Siphon
+ * launch 1784 (12, 15), Crystal Burst 3821 (30, range 2, a tick after the eruption), falling crystal
+ * shatter 1021 (0, range 4), rise 3405 (15, 15) and fall 3405 (0, 15).
  */
 export const olmAudioRules: Record<string, SoundRule> = {
   encounter_visual: {
@@ -55,29 +59,43 @@ export const olmAudioRules: Record<string, SoundRule> = {
             range: 15,
             channel: 'area',
           });
+        } else if (proj.spotAnimId === OLM_SPOTANIMS.healSpit) {
+          pushLaunchOnce({
+            id: 1784,
+            delayCycles: 12,
+            position: proj.sourcePosition,
+            range: 15,
+            channel: 'area',
+          });
         }
       }
 
       for (const graphic of event.graphics) {
         const position = graphic.target.kind === 'tile' ? graphic.target.position : undefined;
-        if (graphic.spotAnimId === OLM_SPOTANIMS.crystalBurstShatter) {
-          sounds.push({
-            id: 3821,
-            ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
-            ...(position ? { position, range: 13, channel: 'area' as const } : {}),
-          });
-        } else if (graphic.spotAnimId === OLM_SPOTANIMS.fallingCrystalShatter) {
+        if (graphic.spotAnimId === OLM_SPOTANIMS.fallingCrystalShatter) {
           sounds.push({
             id: 1021,
             ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
-            ...(position ? { position, range: 13, channel: 'area' as const } : {}),
+            ...(position ? { position, range: 4, channel: 'area' as const } : {}),
           });
         }
       }
 
       return sounds.length > 0 ? play(sounds) : silent;
     },
-    preloadIds: [1021, 1784, 3749, 3821],
+    preloadIds: [1021, 1784, 3749],
+  },
+  [OLM_CRYSTAL_BURST_EVENT]: {
+    resolve: (event) => {
+      if (event.type !== OLM_CRYSTAL_BURST_EVENT) return silent;
+      const position = coordinateFrom(event.position);
+      return play({
+        id: 3821,
+        delayCycles: 30,
+        ...(position ? { position, range: 2, channel: 'area' as const } : {}),
+      });
+    },
+    preloadIds: [3821],
   },
   [OLM_CLAW_SPECIAL_EVENT]: {
     resolve: (event) => {

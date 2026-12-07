@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EncounterVisualEvent } from '../../core/events/encounterVisual';
-import { OLM_CLAW_SPECIAL, OLM_CLAW_SPECIAL_EVENT, OLM_PHASE_ANIM_EVENT } from '../../encounters/greatOlm/constants';
+import {
+  OLM_CLAW_SPECIAL,
+  OLM_CLAW_SPECIAL_EVENT,
+  OLM_CRYSTAL_BURST_EVENT,
+  OLM_PHASE_ANIM_EVENT,
+} from '../../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../../npcs/olm/constants';
 import { AudioEngine } from '../AudioEngine';
 import { EventAudioPlayer } from '../EventAudioPlayer';
@@ -73,7 +78,7 @@ describe('olmAudioRules', () => {
     player.onEvents([sphereEvent], [35, 44]);
     expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[1784, 'area', 200]]);
 
-    // Life Siphon emits 2 healSpit projectiles on one tick -> single deduplicated 1784 sound (200ms delay).
+    // Life Siphon emits 2 healSpit projectiles on one tick -> single deduplicated 1784 sound (12 cycles, 240ms).
     playSpy.mockClear();
     const siphonEvent: EncounterVisualEvent = {
       type: 'encounter_visual',
@@ -97,10 +102,10 @@ describe('olmAudioRules', () => {
       })),
     };
     player.onEvents([siphonEvent], [35, 44]);
-    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[1784, 'area', 200]]);
+    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[1784, 'area', 240]]);
   });
 
-  it('plays graphic shatter sounds for Crystal Burst and Falling Crystals', () => {
+  it('plays the Falling Crystal shatter sound on its graphic and the Crystal Burst sound a tick after the eruption', () => {
     const { player, playSpy } = createPlayer();
     const event: EncounterVisualEvent = {
       type: 'encounter_visual',
@@ -110,12 +115,6 @@ describe('olmAudioRules', () => {
       projectiles: [],
       graphics: [
         {
-          spotAnimId: OLM_SPOTANIMS.crystalBurstShatter,
-          target: { kind: 'tile', position: [34, 44] },
-          delayCycles: 0,
-          height: 0,
-        },
-        {
           spotAnimId: OLM_SPOTANIMS.fallingCrystalShatter,
           target: { kind: 'tile', position: [35, 44] },
           delayCycles: 0,
@@ -123,10 +122,10 @@ describe('olmAudioRules', () => {
         },
       ],
     };
-    player.onEvents([event], [34, 44]);
-    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel])).toEqual([
-      [3821, 'area'],
-      [1021, 'area'],
+    player.onEvents([event, { eventId: 11, tick: 30, type: OLM_CRYSTAL_BURST_EVENT, position: [34, 44] }], [34, 44]);
+    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([
+      [1021, 'area', undefined],
+      [3821, 'area', 600],
     ]);
   });
 

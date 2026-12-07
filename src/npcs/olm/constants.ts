@@ -4,7 +4,7 @@
  * Citations:
  * - OSRS Wiki: /w/Great_Olm, /w/Chambers_of_Xeric/Strategies#Great_Olm
  * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7520/7553-7555,
- *   LOCs 29880-29888 and 30033-30034, Sequences 7334-7383, SpotAnims 1339-1346/1353/1355-1359/1363/1447.
+ *   LOCs 29880-29888 and 30033-30034, Sequences 7334-7383, SpotAnims 1339-1346/1355-1359/1363/1447.
  */
 
 export const OLM_RIGHT_CLAW_NPC_ID = 7553;
@@ -95,6 +95,7 @@ export const OLM_SEQS = {
     crippleFromClench: 7364,
     crippledIdle: 7365,
     crystalBurstSoloSpec: 7366,
+    autoHealSoloSpec: 7367,
     lightningSoloSpec: 7368,
     portalsSoloSpec: 7369,
     fall: 7370,
@@ -116,8 +117,6 @@ export const OLM_SPOTANIMS = {
   rangeSphereHit: 1344,
   meleeSphere: 1345,
   meleeSphereHit: 1346,
-  /** Shatter graphic on crystal burst impact tiles. */
-  crystalBurstShatter: 1353,
   healSpit: 1355,
   lightning: 1356,
   /** Projectile spotanim for ambient/transition ceiling crystals. */
