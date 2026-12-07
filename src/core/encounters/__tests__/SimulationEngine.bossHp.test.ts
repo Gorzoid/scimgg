@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { encounterControlsForKind } from '../../../encounters/modules';
 import { YamaEncounter } from '../../../encounters/yamaP3/YamaEncounter';
 import type { Coordinate } from '../../../types/simulation';
@@ -66,6 +66,22 @@ describe('SimulationEngine.setBossHp — generic (no-phase) encounters', () => {
     const yama = requireYama(engine);
     engine.applyAction({ type: 'setBossHp', hp: 123 });
     expect(yama.vitals.hp).toBe(123);
+  });
+
+  it("hands a preset's phase to enterBossHpPhase through applyAction, and none without one", () => {
+    const encounter = new YamaEncounter(undefined, 0);
+    const enterBossHpPhase = vi.fn();
+    Object.assign(encounter, { enterBossHpPhase });
+    const engine = new SimulationEngine({ encounter, startPos: [...PLAYER_START] });
+
+    engine.applyAction({ type: 'applyBossHpPreset', hp: 120 });
+    engine.applyAction({ type: 'applyBossHpPreset', hp: 150, phase: 'second' });
+
+    expect(enterBossHpPhase.mock.calls.map(([hp, , phase]) => [hp, phase])).toEqual([
+      [120, undefined],
+      [150, 'second'],
+    ]);
+    expect(requireYama(engine).vitals.hp).toBe(150);
   });
 
   it('keeps a revived boss alive and the encounter active after the next tick', () => {

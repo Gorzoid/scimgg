@@ -192,6 +192,11 @@ const OLM_CRYSTAL_BURST_MAX_DAMAGE = 32;
 const OLM_PORTAL_TELEPORT_TICKS = 8;
 /** A falling crystal lands (shatter 1358 and damage) 3 ticks after its wave. */
 const OLM_FALLING_CRYSTAL_LAND_TICKS = 3;
+/**
+ * The shatter (`1358`) stands 20 units above the floor graphics: recorded `z = -820` on all 4,374,
+ * against `-800` for every shadow `1447`, bolt `1356`, portal `1359` and pool `1363`.
+ */
+const OLM_FALLING_CRYSTAL_SHATTER_HEIGHT = 20;
 /** Falling crystal waves come every 2 ticks, alternating 1 crystal on the player and 3 on random tiles. */
 const OLM_CRYSTAL_WAVE_INTERVAL_TICKS = 2;
 const OLM_CRYSTAL_WAVE_RANDOM_COUNT = 3;
@@ -204,6 +209,11 @@ const OLM_LIFE_SIPHON_BASE_END_CYCLES = 46;
 const OLM_LIFE_SIPHON_CYCLES_PER_TILE = 10;
 /** The head heals five times a Life Siphon's damage (Wiki Great_Olm; recordings). */
 const OLM_LIFE_SIPHON_HEAL_MULTIPLIER = 5;
+/**
+ * Each pool graphic (`1363`, 183 cycles) is re-sent at cast + 3 and + 6 (9/15 recorded casts; the other
+ * 6 re-send at + 2 and + 5, unexplained), on top of the first one timed to its projectile's landing.
+ */
+const OLM_LIFE_SIPHON_POOL_RESEND_TICKS: readonly number[] = [3, 6];
 const CYCLES_PER_TICK = 30;
 
 const NEIGHBOUR_OFFSETS: readonly Coordinate[] = [
@@ -216,6 +226,19 @@ const NEIGHBOUR_OFFSETS: readonly Coordinate[] = [
   [0, -1],
   [1, -1],
 ];
+
+/**
+ * The tile a falling crystal's projectile starts above: one of the 8 around its target, about evenly
+ * (recordings: 4,376/4,376 adjacent; never beyond the side or north walls, sometimes the row south of
+ * the floor). Purely visual, so the pick hashes the hazard's sequence number instead of drawing from
+ * the fight's RNG.
+ */
+function fallingCrystalSourceTile(target: Coordinate, hazardSeq: number): Coordinate {
+  const options = NEIGHBOUR_OFFSETS.map(([dx, dy]): Coordinate => [target[0] + dx, target[1] + dy]).filter(
+    ([x, y]) => x >= OLM_ARENA_RECT.minX && x <= OLM_ARENA_RECT.maxX && y <= OLM_ARENA_RECT.maxY,
+  );
+  return options[(Math.imul(hazardSeq, 0x9e3779b1) >>> 16) % options.length] ?? target;
+}
 
 function olmAutoMaxHit(phase: OlmPhase): number {
   if (phase === 'head') return OLM_AUTO_MAX_HIT_HEAD;
@@ -303,6 +326,10 @@ interface PartAnimState {
 
 const createVisualBatch = (): VisualBatch => ({ animations: [], projectiles: [], graphics: [] });
 
+function tileGraphic(spotAnimId: number, x: number, y: number, delayCycles = 0, height = 0): EncounterGraphicCue {
+  return { spotAnimId, target: { kind: 'tile', position: [x, y] }, delayCycles, height };
+}
+
 function emitGameMessage(tickEvents: TickEvents, text: string, color?: string): void {
   tickEvents.emit({
     type: 'game_message',
@@ -315,11 +342,17 @@ function createPartAnim(seqId: number, seqStartTick = 0): PartAnimState {
   return { seqId, seqStartTick, returnTick: null, returnSeqId: null };
 }
 
-function parseStartPhase(value: unknown): OlmPhase {
+/** A phase id as the `Start Phase` choices and the phase chips write it (`OLM_PHASE_CHOICES`). */
+function parseOlmPhase(value: unknown): OlmPhase | null {
+  if (value === '1') return 1;
   if (value === '2') return 2;
   if (value === '3') return 3;
   if (value === 'head') return 'head';
-  return 1;
+  return null;
+}
+
+function parseStartPhase(value: unknown): OlmPhase {
+  return parseOlmPhase(value) ?? 1;
 }
 
 function parseSidePreference(value: unknown): OlmSidePreference {
@@ -809,8 +842,8 @@ export class GreatOlmEncounter implements Encounter {
     const startPos = this.livePlayerPos(ctx);
     this.stepCrystalWaves(ctx, mechanics, startPos, visuals);
     this.stepFallingCrystals(ctx, startPos, damages, visuals);
-    this.stepLightningBolts(ctx, startPos, damages);
-    this.stepLifeSiphons(ctx, startPos, damages);
+    this.stepLightningBolts(ctx, startPos, damages, visuals);
+    this.stepLifeSiphons(ctx, startPos, damages, visuals);
     this.stepCrystalBursts(ctx, damages, preActionBursts);
     this.stepPortals(ctx, startPos, visuals);
 
@@ -851,8 +884,8 @@ export class GreatOlmEncounter implements Encounter {
         return { gameEvents: [] };
       }
       case 'trigger-lightning': {
-        this.spawnLightningWave(ctx.tick);
-        return { gameEvents: [] };
+        this.spawnLightningWave(ctx.tick, visuals);
+        return { gameEvents: this.buildVisualEvents(visuals) };
       }
       case 'trigger-portal': {
         this.spawnTeleportPortal(ctx.playerPos, ctx.tick);
@@ -886,7 +919,32 @@ export class GreatOlmEncounter implements Encounter {
     return [encounterVisual(visuals)];
   }
 
-  private jumpToPhase(targetPhase: OlmPhase, ctx: EncounterCommandContext): void {
+  /**
+   * Practice: a phase chip (`bossHpPresets`) rebuilds its phase on the current wall, then sets the fresh
+   * head to the chip's HP. The head is full in every phase before the Head Phase, so the chips name
+   * their phase; a preset without one (none is offered) stays the plain HP set the engine applied.
+   */
+  enterBossHpPhase(
+    hp: number,
+    ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+    phase?: string,
+  ): void {
+    const target = parseOlmPhase(phase);
+    if (target === null) return;
+    this.jumpToPhase(target, ctx);
+    const head = ctx.world.getNpc(OLM_HEAD_ACTOR_ID);
+    // `hp` is already the applied value (1..max) of the head this replaced.
+    if (head) head.vitals.hp = Math.min(head.vitals.maxHp, hp);
+  }
+
+  /**
+   * Rebuilds `targetPhase` from scratch on the current wall, whatever was in progress (a transition
+   * included): the wall the player chose stays put, and none of its tiles become unwalkable.
+   */
+  private jumpToPhase(
+    targetPhase: OlmPhase,
+    ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+  ): void {
     this.clearAllHazardState();
     this.resetCooldowns();
     this.transitionTicks = 0;
@@ -991,7 +1049,7 @@ export class GreatOlmEncounter implements Encounter {
         this.phase !== 'head' &&
         this.canLeftClawPerformSpecials(ctx)
       ) {
-        this.executeClawSpecial(specToFire, ctx);
+        this.executeClawSpecial(specToFire, ctx, visuals);
       }
       return;
     }
@@ -1009,7 +1067,7 @@ export class GreatOlmEncounter implements Encounter {
       this.phase !== 'head' &&
       this.canLeftClawPerformSpecials(ctx)
     ) {
-      this.executeClawSpecial(specToFire, ctx);
+      this.executeClawSpecial(specToFire, ctx, visuals);
     }
 
     const oldDir = this.headDirection;
@@ -1219,7 +1277,7 @@ export class GreatOlmEncounter implements Encounter {
     for (const sphere of queued) this.firePrayerSphere(player, sphere, ctx, mechanics, visuals);
   }
 
-  private executeClawSpecial(special: OlmClawSpecial, ctx: EncounterContext): void {
+  private executeClawSpecial(special: OlmClawSpecial, ctx: EncounterContext, visuals: VisualBatch): void {
     const solo = this.rightClawState !== 'active';
     const seqs = OLM_SEQS.leftClaw;
     const playSpecial = (pairedSeqId: number, soloSeqId: number, durationTicks: number): void =>
@@ -1238,7 +1296,7 @@ export class GreatOlmEncounter implements Encounter {
         break;
       case OLM_CLAW_SPECIAL.LIGHTNING:
         playSpecial(seqs.lightningSpec, seqs.lightningSoloSpec, 3);
-        this.spawnLightningWave(ctx.tick);
+        this.spawnLightningWave(ctx.tick, visuals);
         break;
       case OLM_CLAW_SPECIAL.TELEPORT_PORTALS:
         playSpecial(seqs.portalsSpec, seqs.portalsSoloSpec, 3);
@@ -1270,9 +1328,9 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * Four bolts in distinct columns, each heading north or south at random (recordings: solo waves
    * split 2/2, 3/1, 1/3 and 4/0). A southbound bolt starts on its column's northernmost floor row, a
-   * northbound one on `y = minY`.
+   * northbound one on `y = minY`. Each bolt's graphic is re-sent on its tile every tick (`stepLightningBolts`).
    */
-  private spawnLightningWave(tick: number): void {
+  private spawnLightningWave(tick: number, visuals: VisualBatch): void {
     const columns: number[] = [];
     for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
       columns.push(x);
@@ -1281,13 +1339,9 @@ export class GreatOlmEncounter implements Encounter {
     for (const x of columns.slice(0, 4)) {
       const dy = this.random() < 0.5 ? 1 : -1;
       const northStartY = isOlmMainFloorTile(x, OLM_ARENA_RECT.maxY) ? OLM_ARENA_RECT.maxY : OLM_ARENA_RECT.maxY - 1;
-      this.lightningBolts.push({
-        id: `bolt-${this.nextHazardId++}`,
-        x,
-        y: dy === 1 ? OLM_ARENA_RECT.minY : northStartY,
-        dy,
-        spawnTick: tick,
-      });
+      const y = dy === 1 ? OLM_ARENA_RECT.minY : northStartY;
+      this.lightningBolts.push({ id: `bolt-${this.nextHazardId++}`, x, y, dy, spawnTick: tick });
+      visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.lightning, x, y));
     }
   }
 
@@ -1361,7 +1415,8 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Two pools on distinct random floor tiles (recordings: 1–11 tiles from the player), each shown once
-   * its projectile lands; both resolve at cast + 8 (`stepLifeSiphons`).
+   * its projectile lands (its graphic sent at the cast, delayed to the landing); both resolve at cast + 8
+   * (`stepLifeSiphons`).
    */
   private startLifeSiphon(tick: number, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
@@ -1369,6 +1424,7 @@ export class GreatOlmEncounter implements Encounter {
       const endDelayCycles =
         OLM_LIFE_SIPHON_BASE_END_CYCLES + OLM_LIFE_SIPHON_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.healSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
+      visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.lifeSiphonPool, tile[0], tile[1], endDelayCycles));
       return { x: tile[0], y: tile[1], visibleFromTick: tick + Math.ceil(endDelayCycles / CYCLES_PER_TICK) };
     });
     this.lifeSiphons.push({
@@ -1378,12 +1434,23 @@ export class GreatOlmEncounter implements Encounter {
     });
   }
 
+  /**
+   * The crystal drops from above a neighbouring tile with its shadow (`1447`, 120 cycles, as long as
+   * the fall) sent once on the target (4,376/4,376 recorded crystals).
+   */
   private spawnFallingCrystal(tile: Coordinate, tick: number, visuals: VisualBatch): void {
-    const id = `fall-${this.nextHazardId++}`;
-    this.fallingCrystals.push({ id, x: tile[0], y: tile[1], landTick: tick + OLM_FALLING_CRYSTAL_LAND_TICKS });
+    const hazardSeq = this.nextHazardId++;
+    this.fallingCrystals.push({
+      id: `fall-${hazardSeq}`,
+      x: tile[0],
+      y: tile[1],
+      landTick: tick + OLM_FALLING_CRYSTAL_LAND_TICKS,
+    });
+    const [sourceX, sourceY] = fallingCrystalSourceTile(tile, hazardSeq);
+    visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.crystalShadow, tile[0], tile[1]));
     visuals.projectiles.push({
       spotAnimId: OLM_SPOTANIMS.fallingCrystal,
-      sourcePosition: [tile[0] + 0.5, tile[1] + 0.5],
+      sourcePosition: [sourceX + 0.5, sourceY + 0.5],
       target: { kind: 'tile', position: [...tile] },
       startDelayCycles: 0,
       endDelayCycles: 4 * CYCLES_PER_TICK,
@@ -1858,8 +1925,16 @@ export class GreatOlmEncounter implements Encounter {
     this.crystalBursts = remaining;
   }
 
-  /** A bolt keeps travelling after a hit (recordings). */
-  private stepLightningBolts(ctx: EncounterContext, startPos: Coordinate, damages: EnvironmentalDamage[]): void {
+  /**
+   * A bolt keeps travelling after a hit (recordings). Its graphic (`1356`, 45 cycles) is sent anew on
+   * each tile it moves to, so the last one fades out behind it (13,090 recorded, one per bolt per tick).
+   */
+  private stepLightningBolts(
+    ctx: EncounterContext,
+    startPos: Coordinate,
+    damages: EnvironmentalDamage[],
+    visuals: VisualBatch,
+  ): void {
     const remaining: LightningBoltState[] = [];
     for (const bolt of this.lightningBolts) {
       if (ctx.tick > bolt.spawnTick) {
@@ -1868,6 +1943,7 @@ export class GreatOlmEncounter implements Encounter {
           continue;
         }
         bolt.y = nextY;
+        visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.lightning, bolt.x, bolt.y));
       }
       remaining.push(bolt);
 
@@ -1887,23 +1963,28 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Solo portal: the portal graphic (1359) plays on the player every 2 ticks from the cast through the
-   * teleport. At cast + 8 a player not already on the portal is moved onto it, and
-   * `5 * d + randomInt(0..floor(d / 2))` damage (`d` = Chebyshev distance from the start-of-tick tile;
-   * provisional) lands a tick later. Olm does not heal from it (recordings: 19 casts).
+   * Solo portal: the portal graphic (1359, 67 cycles) plays on the player every 2 ticks from the cast
+   * through the teleport, and on the portal's tile every 2 ticks from cast + 2 (recordings: 18/19
+   * casts, e.g. `cEhyuva1@2905`; the other ended early); the tile has no lasting effect. At cast + 8 a
+   * player not already on the portal is moved onto it, and `5 * d + randomInt(0..floor(d / 2))` damage
+   * (`d` = Chebyshev distance from the start-of-tick tile; provisional) lands a tick later. Olm does not
+   * heal from it (recordings: 19 casts).
    */
   private stepPortals(ctx: EncounterContext, startPos: Coordinate, visuals: VisualBatch): void {
     const player = ctx.world.getPlayer();
     const remaining: PortalState[] = [];
     for (const portal of this.portals) {
       const elapsed = ctx.tick - portal.castTick;
-      if (player && elapsed >= 0 && elapsed <= OLM_PORTAL_TELEPORT_TICKS && elapsed % 2 === 0) {
-        visuals.graphics.push({
-          spotAnimId: OLM_SPOTANIMS.portalWhite,
-          target: { kind: 'attached', actorId: player.id },
-          delayCycles: 0,
-          height: 0,
-        });
+      if (elapsed >= 0 && elapsed <= OLM_PORTAL_TELEPORT_TICKS && elapsed % 2 === 0) {
+        if (player) {
+          visuals.graphics.push({
+            spotAnimId: OLM_SPOTANIMS.portalWhite,
+            target: { kind: 'attached', actorId: player.id },
+            delayCycles: 0,
+            height: 0,
+          });
+        }
+        if (elapsed > 0) visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.portalWhite, portal.x, portal.y));
       }
       if (elapsed < OLM_PORTAL_TELEPORT_TICKS) {
         remaining.push(portal);
@@ -1938,12 +2019,9 @@ export class GreatOlmEncounter implements Encounter {
         remaining.push(crystal);
         continue;
       }
-      visuals.graphics.push({
-        spotAnimId: OLM_SPOTANIMS.fallingCrystalShatter,
-        target: { kind: 'tile', position: [crystal.x, crystal.y] },
-        delayCycles: 0,
-        height: 0,
-      });
+      visuals.graphics.push(
+        tileGraphic(OLM_SPOTANIMS.fallingCrystalShatter, crystal.x, crystal.y, 0, OLM_FALLING_CRYSTAL_SHATTER_HEIGHT),
+      );
       const dx = Math.abs(startPos[0] - crystal.x);
       const dy = Math.abs(startPos[1] - crystal.y);
       if (dx === 0 && dy === 0) {
@@ -1959,11 +2037,22 @@ export class GreatOlmEncounter implements Encounter {
    * A player off both pools at the start of cast + 8 takes `floor(HP / 5) + 1` (provisional fit) and the
    * head heals five times that.
    */
-  private stepLifeSiphons(ctx: EncounterContext, startPos: Coordinate, damages: EnvironmentalDamage[]): void {
+  private stepLifeSiphons(
+    ctx: EncounterContext,
+    startPos: Coordinate,
+    damages: EnvironmentalDamage[],
+    visuals: VisualBatch,
+  ): void {
     const player = ctx.world.getPlayer();
     const remaining: LifeSiphonState[] = [];
     for (const siphon of this.lifeSiphons) {
       if (ctx.tick < siphon.resolveTick) {
+        const elapsed = ctx.tick - (siphon.resolveTick - OLM_LIFE_SIPHON_RESOLVE_TICKS);
+        if (OLM_LIFE_SIPHON_POOL_RESEND_TICKS.includes(elapsed)) {
+          for (const pool of siphon.pools) {
+            visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.lifeSiphonPool, pool.x, pool.y));
+          }
+        }
         remaining.push(siphon);
         continue;
       }

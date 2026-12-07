@@ -6,13 +6,27 @@ import { GREAT_OLM_DEBUG_ACTIONS } from './commands';
 export const OLM_START_PHASE_KEY = 'olmStartPhase';
 export const OLM_SIDE_KEY = 'olmSide';
 
+/** Olm's phases, as the `Start Phase` setup choice and the phase chips name them. */
+const OLM_PHASE_CHOICES = [
+  { value: '1', label: 'P1', hint: 'Restarts Phase 1 on this wall with both claws up.' },
+  { value: '2', label: 'P2', hint: 'Restarts Phase 2 on this wall with both claws up.' },
+  { value: '3', label: 'P3', hint: 'Restarts Phase 3 on this wall with both claws up.' },
+  { value: 'head', label: 'Head', hint: 'Restarts the Head Phase on this wall with the head at full HP.' },
+] as const;
+
 export function buildGreatOlmControls(): EncounterControls {
   const headHp = getMonsterHp(OLM_HEAD_NPC_ID) ?? 800;
   return {
+    // The head is full in every phase before the Head Phase (it heals every hit), so the chips name
+    // their phase rather than relying on HP.
     bossHpPresets: [
-      { label: 'Full', hp: headHp, hint: 'Full Great Olm HP.' },
-      { label: '50%', hp: Math.floor(headHp * 0.5), hint: 'Half HP.' },
-      { label: '10%', hp: Math.floor(headHp * 0.1), hint: 'Low HP finisher practice.' },
+      ...OLM_PHASE_CHOICES.map(({ value, label, hint }) => ({ label, hp: headHp, phase: value, hint })),
+      {
+        label: 'Head 50%',
+        hp: Math.floor(headHp * 0.5),
+        phase: 'head',
+        hint: 'Restarts the Head Phase on this wall with the head at half HP.',
+      },
     ],
     defaultMechanicsConfig: {
       infiniteHealth: false,
@@ -28,12 +42,7 @@ export function buildGreatOlmControls(): EncounterControls {
         key: OLM_START_PHASE_KEY,
         label: 'Start Phase',
         setup: true,
-        choices: [
-          { value: '1', label: 'P1' },
-          { value: '2', label: 'P2' },
-          { value: '3', label: 'P3' },
-          { value: 'head', label: 'Head' },
-        ],
+        choices: OLM_PHASE_CHOICES.map(({ value, label }) => ({ value, label })),
       },
       {
         key: OLM_SIDE_KEY,

@@ -18,6 +18,7 @@ import { SIMULATION_START_TICK } from '../core/constants';
 import type { EncounterCommand } from '../core/encounters/commands';
 import type {
   AmmoSlot,
+  ApplyBossHpPreset,
   EncounterCompletionOwnership,
   EncounterPracticeRestart,
   EquipmentClickSlot,
@@ -456,7 +457,7 @@ export interface UseSimulationWiringReturn {
   /** Practice tool: set the primary boss NPC's current HP (encounter-agnostic). */
   handleSetBossHp: (hp: number) => void;
   /** Practice tool: apply a named boss-HP preset as a phase jump. */
-  handleApplyBossHpPreset: (hp: number) => void;
+  handleApplyBossHpPreset: ApplyBossHpPreset;
   handleUnequipSlot: (slot: string) => void;
   handleUnequipAmmo: (slot: AmmoSlot) => void;
   handleUseItem: (inventoryIndex: number, option?: ItemActionOption) => void;
@@ -2508,11 +2509,16 @@ export function useSimulationWiring({
     [replay.replayMode, replay.recordAction],
   );
 
-  const handleApplyBossHpPreset = useCallback(
-    (hp: number) => {
+  const handleApplyBossHpPreset = useCallback<ApplyBossHpPreset>(
+    (hp, phase) => {
       if (replay.replayMode) return;
-      replay.recordAction({ type: 'applyBossHpPreset', hp });
-      engineRef.current.applyAction({ type: 'applyBossHpPreset', hp });
+      // A preset without a phase records exactly what it always has.
+      const action =
+        phase === undefined
+          ? { type: 'applyBossHpPreset' as const, hp }
+          : { type: 'applyBossHpPreset' as const, hp, phase };
+      replay.recordAction(action);
+      engineRef.current.applyAction(action);
       setSimulationState(engineRef.current.getState());
     },
     [replay.replayMode, replay.recordAction],

@@ -9,7 +9,7 @@ import { type SettingsGridContextValue, SettingsProvider } from '../contexts/Set
 import { type SimulationGridContextValue, SimulationProvider } from '../contexts/SimulationContext';
 import { TickProgressProvider } from '../contexts/TickProgressContext';
 import type { EncounterCommand } from '../core/encounters/commands';
-import type { DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
+import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
 import type { GameEvent } from '../core/events/types';
 import type { GamePanelTabStore } from '../core/gamePanelTabStore';
 import type { SimulationEngine } from '../core/SimulationEngine';
@@ -93,7 +93,7 @@ interface GridProvidersSimulationProps {
   handleExecuteEncounterCommand: (command: EncounterCommand) => boolean;
   /** Enter a kind fresh, as the encounter picker's Enter does. */
   handleSetBossHp: (hp: number) => void;
-  handleApplyBossHpPreset: (hp: number) => void;
+  handleApplyBossHpPreset: ApplyBossHpPreset;
   handleUnequipSlot: (slot: string) => void;
   handleUnequipAmmo: UseSimulationWiringReturn['handleUnequipAmmo'];
   handleUseItem: UseSimulationWiringReturn['handleUseItem'];

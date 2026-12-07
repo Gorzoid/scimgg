@@ -631,7 +631,17 @@ export interface BossHpPreset {
   hp: number;
   /** Optional tooltip spelling out what choosing this preset does (e.g. what it spawns). */
   hint?: string;
+  /**
+   * The encounter's own id for the phase this preset enters, for encounters whose phases share a
+   * boss HP (Great Olm's head is full in every phase before its last), so HP alone cannot name the
+   * phase. Passed to {@link Encounter.enterBossHpPhase} and recorded with the preset; leave it out
+   * when the HP identifies the phase, as it then never appears in a recorded input.
+   */
+  phase?: string;
 }
+
+/** Applies a {@link BossHpPreset}: its HP, and its `phase` when it has one. */
+export type ApplyBossHpPreset = (hp: number, phase?: string) => void;
 
 export interface DebugFlagInfo {
   key: string;
@@ -915,8 +925,13 @@ export interface Encounter {
    * preset from the manifest's {@link EncounterControls.bossHpPresets}. A preset is a
    * FIXED phase: the encounter rebuilds that phase's actors from scratch, so picking
    * the same chip twice always lands on the same fight state regardless of what was on
-   * the floor beforehand. Omit it and a preset behaves like any other HP set.
+   * the floor beforehand. Omit it and a preset behaves like any other HP set. `phase` is the
+   * preset's {@link BossHpPreset.phase}, when it has one.
    */
-  enterBossHpPhase?(hp: number, ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>): void;
+  enterBossHpPhase?(
+    hp: number,
+    ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+    phase?: string,
+  ): void;
   getEngineRules?(): EncounterEngineRules | undefined;
 }

@@ -27,6 +27,7 @@ import {
   OLM_WALL_LOC_PLACEMENTS,
   type OlmSide,
 } from '../constants';
+import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
 import { createOlmTestEngine, createOlmTestObjTypeLoader, olmState } from './olmTestHelpers';
@@ -291,17 +292,56 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(lightningHits(stepOut)).toHaveLength(1);
   });
 
+  it('sends a fresh lightning graphic on each bolt tile every tick, from the start tile on the cast tick', () => {
+    const engine = makeEngine({}, [32, 38], 12);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' });
+    const boltTiles = () => olmState(engine).lightningBolts.map((b): Coordinate => [b.x, b.y]);
+    const cueTiles = () =>
+      graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.lightning).map((g) => {
+        expect(g).toMatchObject({ delayCycles: 0, height: 0 });
+        return tileOf(g.target);
+      });
+    expect(boltTiles()).toHaveLength(4);
+    expect(cueTiles()).toEqual(boltTiles());
+    for (let t = 1; t <= 20; t++) {
+      engine.advanceTick([32, 38]);
+      expect(cueTiles(), `tick ${t}`).toEqual(boltTiles());
+    }
+    expect(boltTiles()).toEqual([]);
+  });
+
   it('starts falling crystal waves on the Head Phase start, alternating 1 crystal on the player and 3 random every 2 ticks', () => {
     const engine = makeEngine({ olmStartPhase: 'head', olmAttacks: true }, [33, 44], 83);
     const waves: [number, Coordinate[]][] = [];
     const shatterTicks = new Set<number>();
+    const sourceOffsets = new Set<string>();
     for (let t = 1; t <= 12; t++) {
       engine.advanceTick([33, 44]);
       const events = engine.getLastTickEvents();
       const crystals = projectilesOf(events, OLM_SPOTANIMS.fallingCrystal);
-      for (const crystal of crystals) expect(crystal.endDelayCycles).toBe(120);
+      for (const crystal of crystals) {
+        // Recordings: sd 0, ed 120, sh 1000, eh 0, slope 10, progress 64, from a tile next to the target.
+        expect(crystal).toMatchObject({
+          startDelayCycles: 0,
+          endDelayCycles: 120,
+          startHeight: 1000,
+          endHeight: 0,
+          slope: 10,
+          startOffset: 64,
+        });
+        const [tx, ty] = tileOf(crystal.target);
+        const [sx, sy] = crystal.sourcePosition.map((v) => v - 0.5);
+        expect(Math.max(Math.abs(sx - tx), Math.abs(sy - ty))).toBe(1);
+        sourceOffsets.add(`${sx - tx},${sy - ty}`);
+      }
       if (crystals.length > 0) waves.push([t, crystals.map((p) => tileOf(p.target))]);
-      if (graphicsOf(events, OLM_SPOTANIMS.fallingCrystalShatter).length > 0) shatterTicks.add(t);
+      // One shadow per crystal on its target as it launches; no persistent effect stands in for it.
+      expect(graphicsOf(events, OLM_SPOTANIMS.crystalShadow).map((g) => [tileOf(g.target), g.height])).toEqual(
+        crystals.map((p) => [tileOf(p.target), 0]),
+      );
+      const shatters = graphicsOf(events, OLM_SPOTANIMS.fallingCrystalShatter);
+      for (const shatter of shatters) expect(shatter.height).toBe(20);
+      if (shatters.length > 0) shatterTicks.add(t);
     }
     expect(waves.map(([tick, tiles]) => [tick, tiles.length])).toEqual([
       [1, 1],
@@ -317,6 +357,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
     // Each lands 3 ticks after its wave.
     expect([...shatterTicks]).toEqual([4, 6, 8, 10, 12]);
+    expect(sourceOffsets.size).toBeGreaterThan(3);
   });
 
   it('hits with a falling crystal by the start-of-tick 3x3, not the tile stepped onto', () => {
@@ -358,14 +399,21 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const [portal] = olmState(engine).portals;
     const d = Math.max(Math.abs(portal.x - 34), Math.abs(portal.y - 44));
     const graphicTicks: number[] = [];
+    const floorTicks: number[] = [];
     const events: GameEvent[] = [];
     for (let t = 1; t <= 9; t++) {
       engine.advanceTick([34, 44]);
       events.push(...engine.getLastTickEvents());
-      const onPlayer = graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.portalWhite).filter(
-        (g) => g.target.kind === 'attached' && g.target.actorId === 'player',
-      );
+      const portalGraphics = graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.portalWhite);
+      const onPlayer = portalGraphics.filter((g) => g.target.kind === 'attached' && g.target.actorId === 'player');
       if (onPlayer.length > 0) graphicTicks.push(t);
+      // The floor graphic is a one-shot re-sent every 2 ticks from cast + 2 (recordings: 18/19 casts).
+      const onFloor = portalGraphics.filter((g) => g.target.kind === 'tile');
+      for (const g of onFloor) expect(g).toMatchObject({ delayCycles: 0, height: 0 });
+      if (onFloor.length > 0) {
+        expect(onFloor.map((g) => tileOf(g.target))).toEqual([[portal.x, portal.y]]);
+        floorTicks.push(t);
+      }
       if (t === 8) {
         expect(engine.getState().playerPosition).toEqual([portal.x, portal.y]);
         expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
@@ -376,6 +424,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
     // The cast tick (0) is not simulated here; a real cast plays it on its own tick too.
     expect(graphicTicks).toEqual([2, 4, 6, 8]);
+    expect(floorTicks).toEqual([2, 4, 6, 8]);
     const hit = engine.getState().damageHistory.find((h) => h.source === 'OlmPortal');
     expect(hit?.tick).toBe(9);
     expect(hit?.baseDamage).toBeGreaterThanOrEqual(5 * d);
@@ -418,11 +467,25 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       return { tile, visibleFromTick: Math.ceil(p.endDelayCycles / 30) };
     });
     expect(pools.some(({ tile }) => tile[0] === 33 && tile[1] === 44)).toBe(false);
+    // Each pool graphic is sent with the cast, timed to its projectile's landing...
+    expect(
+      graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.lifeSiphonPool).map((g) => [
+        tileOf(g.target),
+        g.delayCycles,
+      ]),
+    ).toEqual(projectiles.map((p) => [tileOf(p.target), p.endDelayCycles]));
 
     for (let t = 1; t <= 7; t++) {
       engine.advanceTick([33, 44]);
       const shown = olmState(engine).lifeSiphons.map((p) => [p.x, p.y]);
       expect(shown, `tick ${t}`).toEqual(pools.filter((p) => p.visibleFromTick <= t).map((p) => p.tile));
+      // ...then re-sent undelayed on both pools at cast + 3 and + 6.
+      const resent = graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.lifeSiphonPool);
+      for (const g of resent) expect(g.delayCycles).toBe(0);
+      expect(
+        resent.map((g) => tileOf(g.target)),
+        `tick ${t}`,
+      ).toEqual(t === 3 || t === 6 ? pools.map((p) => p.tile) : []);
       expect(engine.getState().damageHistory.some((h) => h.source === 'OlmLifeSiphon')).toBe(false);
     }
     const hp = engine.getState().playerHP;
@@ -1127,6 +1190,84 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(headMessages).toContainEqual({
       text: 'As the Great Olm collapses, the crystal blocking your exit has been shattered.',
     });
+  });
+
+  it('offers a chip per phase, named by phase because the head is full HP in all of them', () => {
+    const presets = buildGreatOlmControls().bossHpPresets ?? [];
+    const headHp = presets[0]?.hp ?? 0;
+    expect(headHp).toBeGreaterThan(0);
+    expect(presets.map(({ label, hp, phase }) => [label, hp, phase])).toEqual([
+      ['P1', headHp, '1'],
+      ['P2', headHp, '2'],
+      ['P3', headHp, '3'],
+      ['Head', headHp, 'head'],
+      ['Head 50%', Math.floor(headHp / 2), 'head'],
+    ]);
+  });
+
+  it.each(['Head', 'Head 50%'])('rebuilds the Head Phase on the current wall at the %s chip HP', (label) => {
+    const preset = buildGreatOlmControls().bossHpPresets?.find((candidate) => candidate.label === label);
+    if (!preset) throw new Error(`No ${label} chip`);
+    const engine = makeEngine({ olmSide: 'west', olmAttacks: true }, [33, 44], 7);
+    for (let t = 1; t <= 6; t++) engine.advanceTick([33, 44]);
+    expect(olmState(engine).phase).toBe(1);
+    // The replay path: the recorded action carries the chip's phase.
+    engine.applyAction({ type: 'applyBossHpPreset', hp: preset.hp, phase: preset.phase });
+
+    const state = olmState(engine);
+    expect(state).toMatchObject({ phase: 'head', side: 'west', transitionTicks: 0, risingTicks: 0 });
+    expect(state.leftClaw.state).toBe('defeated');
+    expect(state.rightClaw.state).toBe('defeated');
+    const npcs = engine.getState().npcs;
+    expect(npcs.map((npc) => npc.id)).toEqual([OLM_HEAD_ACTOR_ID]);
+    expect(npcs[0].hp).toBe(preset.hp);
+    // The Head Phase's crystal waves start with it.
+    engine.advanceTick([33, 44]);
+    expect(projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal)).toHaveLength(1);
+  });
+
+  it.each([
+    ['P1', 1],
+    ['P2', 2],
+    ['P3', 3],
+  ] as const)('jumps to %s from the Head Phase with both claws up on the current wall', (label, phase) => {
+    const preset = buildGreatOlmControls().bossHpPresets?.find((candidate) => candidate.label === label);
+    if (!preset) throw new Error(`No ${label} chip`);
+    const engine = makeEngine({ olmStartPhase: 'head', olmAttacks: true }, [33, 44], 9);
+    for (let t = 1; t <= 3; t++) engine.advanceTick([33, 44]);
+    engine.applyBossHpPreset(preset.hp, preset.phase);
+
+    const state = olmState(engine);
+    expect(state).toMatchObject({ phase, side: 'east', transitionTicks: 0 });
+    expect(state.head.state).toBe('active');
+    expect(state.leftClaw.state).toBe('active');
+    expect(state.rightClaw.state).toBe('active');
+    expect(state.fallingCrystals).toEqual([]);
+    expect(
+      engine
+        .getState()
+        .npcs.map((npc) => npc.id)
+        .sort(),
+    ).toEqual([OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID, OLM_RIGHT_CLAW_ACTOR_ID].sort());
+
+    // The phase runs: no more ceiling crystals, and the head attacks again.
+    let headAttacks = 0;
+    for (let t = 1; t <= 16; t++) {
+      engine.advanceTick([33, 44]);
+      const events = engine.getLastTickEvents();
+      expect(projectilesOf(events, OLM_SPOTANIMS.fallingCrystal)).toEqual([]);
+      headAttacks +=
+        projectilesOf(events, OLM_SPOTANIMS.magicAuto).length + projectilesOf(events, OLM_SPOTANIMS.rangeAuto).length;
+    }
+    expect(headAttacks).toBeGreaterThan(0);
+  });
+
+  it('treats a preset without a phase as a plain head HP set', () => {
+    const engine = makeEngine({ olmStartPhase: 'head' }, [33, 44], 9);
+    engine.advanceTick([33, 44]);
+    engine.applyBossHpPreset(300);
+    expect(olmState(engine).phase).toBe('head');
+    expect(engine.getState().npcs.find((npc) => npc.id === OLM_HEAD_ACTOR_ID)?.hp).toBe(300);
   });
 
   it('rejects hits on a part before it becomes attackable', () => {

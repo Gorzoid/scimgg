@@ -17,6 +17,6 @@ export const GREAT_OLM_DEBUG_ACTIONS: readonly DebugActionInfo[] = [
   { command: { encounter: 'great_olm', type: 'trigger-prayer-sphere', sphere: 'range' }, label: 'Ranged Sphere' },
   { command: { encounter: 'great_olm', type: 'trigger-prayer-sphere', sphere: 'melee' }, label: 'Melee Sphere' },
   { command: { encounter: 'great_olm', type: 'trigger-life-siphon' }, label: 'Life Siphon' },
-  { command: { encounter: 'great_olm', type: 'jump-phase', phase: 3 }, label: 'Jump to Phase 3' },
-  { command: { encounter: 'great_olm', type: 'jump-phase', phase: 'head' }, label: 'Jump to Head Phase' },
+  // Phase jumps are the Fight Setup phase chips (`bossHpPresets`); `jump-phase` stays a command for
+  // recordings and drivers that issue it.
 ];

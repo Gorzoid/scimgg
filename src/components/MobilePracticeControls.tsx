@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { EncounterCommand } from '../core/encounters/commands';
-import type { DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
+import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
 import type { SimulationEngine } from '../core/SimulationEngine';
 import {
   type EncounterSetupRun,
@@ -46,7 +46,7 @@ export interface MobilePracticeControlsProps {
   /** The encounter tool opening and closing, to hold the fight under it (`useEncounterTool`). */
   readonly onEncounterToolOpenChange?: (open: boolean) => void;
   readonly onSetBossHp: (hp: number) => void;
-  readonly onApplyBossHpPreset?: (hp: number) => void;
+  readonly onApplyBossHpPreset?: ApplyBossHpPreset;
   readonly onRestart?: () => void;
   readonly replayPractice?: ReplayPracticeControls;
   /** The encounter's own session (Inferno's wave restarts), shown while replay practice is not. */

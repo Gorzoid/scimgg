@@ -12,7 +12,7 @@ import { isNpcTargetable } from '../core/actors/NpcActor';
 import { soulreaperDisplayedStacks } from '../core/combat/player/soulreaper';
 import { getArenaBounds, SIMULATION_START_TICK } from '../core/constants';
 import type { EncounterCommand } from '../core/encounters/commands';
-import type { AmmoSlot, DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
+import type { AmmoSlot, ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
 import type { GameEvent } from '../core/events/types';
 import type { ReplayClickType, ReplayCursorTrack, ReplayViewportState } from '../core/ReplayRecorder';
 import { resolveReplayMobileChromeScale, resolveReplaySafeAreaInsets } from '../core/replayPresentation';
@@ -715,7 +715,7 @@ export interface GridProps {
   onSetBossHp: (hp: number) => void;
   onRestart?: () => void;
   /** Practice tool: apply a named boss-HP preset as a phase jump (may rebuild phase actors). */
-  onApplyBossHpPreset: (hp: number) => void;
+  onApplyBossHpPreset: ApplyBossHpPreset;
   tileIndicatorConfig?: TileIndicatorConfig;
   cameraPluginEnabled?: boolean;
   cameraVerticalCamera?: boolean;

@@ -422,7 +422,8 @@ export type EngineAction =
   | { type: 'attackStyleChange'; index: number }
   | { type: 'selectedSpellChange'; spellName: string }
   | { type: 'setBossHp'; hp: number }
-  | { type: 'applyBossHpPreset'; hp: number }
+  /** `phase` only for a preset that has one (`BossHpPreset.phase`); absent otherwise. */
+  | { type: 'applyBossHpPreset'; hp: number; phase?: string }
   | { type: 'dropItem'; inventoryIndex: number }
   | { type: 'pickupGroundItem'; groundItemId: string }
   /**
@@ -2739,7 +2740,7 @@ export class SimulationEngine {
         this.setBossHp(action.hp);
         break;
       case 'applyBossHpPreset':
-        this.applyBossHpPreset(action.hp);
+        this.applyBossHpPreset(action.hp, action.phase);
         break;
       case 'dropItem':
         this.queueDropItem(action.inventoryIndex);
@@ -4564,17 +4565,22 @@ export class SimulationEngine {
    * Practice tool: apply one of the encounter's named HP presets. Unlike the raw
    * health slider this is a PHASE jump — an encounter whose phases own actors (Zuk's
    * Jad and Jal-MejJak) rebuilds that phase, so the same chip always lands on the same
-   * fight state. Encounters without `enterBossHpPhase` just get the HP set.
+   * fight state. Encounters without `enterBossHpPhase` just get the HP set. `phase` names the
+   * phase when the HP cannot (`BossHpPreset.phase`).
    */
-  public applyBossHpPreset(hp: number): void {
+  public applyBossHpPreset(hp: number, phase?: string): void {
     const applied = this.setBossHp(hp);
     if (applied <= 0) return;
-    this.encounter.enterBossHpPhase?.(applied, {
-      tick: this.worldState.tick,
-      world: this.worldState,
-      spawnNpc: (actor) => this.spawnEncounterNpc(actor),
-      despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
-    });
+    this.encounter.enterBossHpPhase?.(
+      applied,
+      {
+        tick: this.worldState.tick,
+        world: this.worldState,
+        spawnNpc: (actor) => this.spawnEncounterNpc(actor),
+        despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
+      },
+      phase,
+    );
   }
 
   public getEncounterKind(): string {

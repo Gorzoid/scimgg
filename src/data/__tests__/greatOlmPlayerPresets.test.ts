@@ -197,7 +197,7 @@ describe('Great Olm loadout presets', () => {
 describe('Great Olm tile packs', () => {
   const packs = getPresetsForEncounter(GREAT_OLM_KIND);
 
-  it('lists the RuneLite Tile Packs Olm packs, then the single-wall packs, with one default', () => {
+  it('lists the RuneLite Tile Packs Olm packs, then the authored packs, with one default', () => {
     expect(packs.map((pack) => pack.id)).toEqual([
       'great_olm_runelite_standard',
       'great_olm_runelite_4_1_melee',
@@ -207,8 +207,7 @@ describe('Great Olm tile packs', () => {
       'great_olm_runelite_5_1_head',
       'great_olm_standard_east',
       'great_olm_standard_west',
-      'great_olm_shadow_12_0_east',
-      'great_olm_shadow_8_1_west',
+      'great_olm_shadow',
     ]);
     expect(packs.filter((pack) => pack.defaultActive).map((pack) => pack.id)).toEqual(['great_olm_runelite_standard']);
     for (const pack of packs) expect(pack.link, `${pack.id} link`).toMatch(/^https:\/\//);
@@ -234,7 +233,7 @@ describe('Great Olm tile packs', () => {
     const west = buildOlmArenaConfig('west').walkableTiles;
     const oneSided: string[] = [];
     for (const pack of packs) {
-      // The authored packs are for one wall each; the RuneLite packs cover both.
+      // The authored Standard packs are for one wall each; the others cover both.
       const sides = pack.id.endsWith('_east') ? [east] : pack.id.endsWith('_west') ? [west] : [east, west];
       for (const { x, y } of pack.markers) {
         const key = tileMarkerKey(x, y);
@@ -243,6 +242,22 @@ describe('Great Olm tile packs', () => {
         if (walkableOn < sides.length) oneSided.push(`${pack.id} ${key}`);
       }
     }
-    expect(oneSided).toEqual(['great_olm_runelite_5_tick_mage 27,40', 'great_olm_runelite_5_tick_mage 38,48']);
+    expect(oneSided).toEqual([
+      'great_olm_runelite_5_tick_mage 27,40',
+      'great_olm_runelite_5_tick_mage 38,48',
+      'great_olm_shadow 27,40',
+      'great_olm_shadow 38,48',
+    ]);
+  });
+
+  it('combines the 12:0 (Olm East) and 8:1 (Olm West) shadow cycles in one pack with distinct tiles', () => {
+    const shadow = packs.find((pack) => pack.id === 'great_olm_shadow');
+    const markers = shadow?.markers ?? [];
+    expect(new Set(markers.map(({ x, y }) => tileMarkerKey(x, y))).size).toBe(markers.length);
+    const cycleOf = (label: string | undefined) => label?.split(' ')[0];
+    expect(markers.filter((marker) => cycleOf(marker.label) === '12:0')).toHaveLength(5);
+    expect(markers.filter((marker) => cycleOf(marker.label) === '8:1')).toHaveLength(7);
+    expect(markers.find(({ x, y }) => x === 27 && y === 40)?.label).toBe('12:0 LR-PULL');
+    expect(markers.find(({ x, y }) => x === 38 && y === 48)?.label).toBe('8:1 LR-TANK');
   });
 });

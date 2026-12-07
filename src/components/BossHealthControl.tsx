@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useCallback, useId, useRef } from 'react';
-import type { BossHpPreset } from '../core/encounters/types';
+import type { ApplyBossHpPreset, BossHpPreset } from '../core/encounters/types';
 import { npcDisplayName } from '../data/npcDisplayName';
 import { THEME } from '../theme';
 import type { NpcSnapshot } from '../types/simulation';
@@ -15,8 +15,12 @@ interface BossHealthControlProps {
    * actors rebuild them here, so it must NOT be wired to the slider. Falls back to
    * `onSetBossHp` when absent.
    */
-  onApplyPreset?: (hp: number) => void;
-  /** Encounter-provided HP presets — one per phase. Rendered as quick-set buttons. */
+  onApplyPreset?: ApplyBossHpPreset;
+  /**
+   * Encounter-provided HP presets — one per phase. Rendered as quick-set buttons, keyed by label: a
+   * preset with a `phase` may share its HP with others (Great Olm's are all full HP before its Head
+   * Phase), so such a chip shows no HP figure.
+   */
   presets?: readonly BossHpPreset[];
 }
 
@@ -44,11 +48,12 @@ export const BossHealthControl: React.FC<BossHealthControlProps> = ({
   );
 
   const applyPreset = useCallback(
-    (value: number) => {
+    ({ hp: value, phase }: BossHpPreset) => {
       if (Number.isNaN(value)) return;
       const clamped = Math.max(0, Math.min(safeMax, Math.round(value)));
-      if (onApplyPreset) onApplyPreset(clamped);
-      else onSetBossHp(clamped);
+      if (!onApplyPreset) onSetBossHp(clamped);
+      else if (phase === undefined) onApplyPreset(clamped);
+      else onApplyPreset(clamped, phase);
     },
     [onApplyPreset, onSetBossHp, safeMax],
   );
@@ -88,7 +93,7 @@ export const BossHealthControl: React.FC<BossHealthControlProps> = ({
           <legend className="boss-health-name">Jump to phase</legend>
           <div className="boss-health-presets">
             {presets.map((preset) => (
-              <PresetButton key={preset.label} preset={preset} bossName={name} onApply={() => applyPreset(preset.hp)} />
+              <PresetButton key={preset.label} preset={preset} bossName={name} onApply={() => applyPreset(preset)} />
             ))}
           </div>
         </fieldset>
@@ -97,7 +102,10 @@ export const BossHealthControl: React.FC<BossHealthControlProps> = ({
   );
 };
 
-/** One phase button. Its hint, when the encounter gives one, is a hover card under it. */
+/**
+ * One phase button. Its hint, when the encounter gives one, is a hover card under it. A preset named by
+ * its `phase` shows only its label, since its HP need not tell it apart.
+ */
 const PresetButton: React.FC<{ preset: BossHpPreset; bossName: string; onApply: () => void }> = ({
   preset,
   bossName,
@@ -119,11 +127,15 @@ const PresetButton: React.FC<{ preset: BossHpPreset; bossName: string; onApply: 
         type="button"
         className="boss-health-preset"
         onClick={onApply}
-        aria-label={`Set ${bossName} to ${preset.label} (${preset.hp} HP)`}
+        aria-label={
+          preset.phase === undefined
+            ? `Set ${bossName} to ${preset.label} (${preset.hp} HP)`
+            : `Set ${bossName} to ${preset.label}`
+        }
         aria-describedby={preset.hint ? cardId : undefined}
       >
         <span className="boss-health-preset-label">{preset.label}</span>
-        <span className="boss-health-preset-hp">{preset.hp}</span>
+        {preset.phase === undefined && <span className="boss-health-preset-hp">{preset.hp}</span>}
       </button>
       {preset.hint && card}
     </>

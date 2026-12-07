@@ -18,7 +18,6 @@ import {
   OLM_LEFT_CLAW_ACTOR_ID,
   OLM_RIGHT_CLAW_ACTOR_ID,
   OLM_SIZE,
-  OLM_SPOTANIMS,
 } from '../../npcs/olm/constants';
 import type {
   AnimatedLocPartPoseFrame,
@@ -42,7 +41,6 @@ import {
   resolveLocPlacement,
 } from '../environment/locPlacement';
 import { resolveSeqFrameIndex } from '../graphics/SceneObjectRenderer';
-import { getTerrainHeightInterpolated } from '../shared/renderUtils';
 import { SceneCompositor } from './SceneCompositor';
 import type { NpcHitTestData, RenderContext } from './types';
 
@@ -122,11 +120,10 @@ const FOV_BORDER = {
 
 /**
  * Great Olm's scene compositor: combines animated wall-pocket LOCs (via `OlmSceneObjectController`),
- * invisible 5×5 clickbox NPCs (`7553`/`7554`/`7555`), shared one-shot cues (`encounter_visual`),
- * persistent floor spotanims, 2D hazard tiles, and the Head FOV overlay.
+ * invisible 5×5 clickbox NPCs (`7553`/`7554`/`7555`), shared one-shot cues (`encounter_visual`, which
+ * carry every hazard graphic as the game re-sends it), 2D hazard tiles, and the Head FOV overlay.
  */
 export class OlmSceneCompositor extends SceneCompositor {
-  private readonly persistentStartTicks = new Map<string, number>();
   private currentOlmState: GreatOlmPublicState | null = null;
   private currentInterpolatedTick = 0;
   private locModelLoader: LocModelLoader | null = null;
@@ -134,16 +131,6 @@ export class OlmSceneCompositor extends SceneCompositor {
   private readonly olmPlacementMatrixCache = new Map<string, Float32Array>();
   private readonly olmClawBoxVerticesYCache = new Map<number, Int32Array>();
   private cachedPlacementTerrain: Int32Array[] | null = null;
-
-  constructor() {
-    super();
-    this.registerTransientReset('olm-visuals', () => this.clearPersistentEffects());
-  }
-
-  private clearPersistentEffects(): void {
-    for (const id of this.persistentStartTicks.keys()) this.spotAnimRenderer.despawn(id);
-    this.persistentStartTicks.clear();
-  }
 
   override async loadLocs(locModelLoader: LocModelLoader, locsWithTypes: LocWithType[]): Promise<void> {
     this.locModelLoader = locModelLoader;
@@ -153,7 +140,6 @@ export class OlmSceneCompositor extends SceneCompositor {
   }
 
   override dispose(): void {
-    this.clearPersistentEffects();
     this.locModelLoader = null;
     this.olmPartPoseCache.clear();
     this.olmPlacementMatrixCache.clear();
@@ -331,73 +317,6 @@ export class OlmSceneCompositor extends SceneCompositor {
     });
     this.olmPlacementMatrixCache.set(key, matrix);
     return matrix;
-  }
-
-  protected override renderEncounterAttackEffects(
-    currentTick: number,
-    _interpolatedTick: number,
-    _playerVisualPosition: [number, number],
-    _npcPosition: Coordinate,
-    _npcFacingAngle: number,
-    _playerFacingAngle: number,
-    _mechanicsConfig: SimulationState['mechanicsConfig'],
-    is2D: boolean,
-  ): void {
-    if (is2D) return;
-    this.syncPersistentEffects(this.currentOlmState, currentTick);
-  }
-
-  /**
-   * Synchronizes persistent looping floor spotanims driven directly by Great Olm's snapshot:
-   * Lightning bolts (1356), White Portals (1359), Falling Crystal shadows (1447), and Life Siphon pools (1363).
-   */
-  private syncPersistentEffects(state: GreatOlmPublicState | null, currentTick: number): void {
-    const activeIds = new Set<string>();
-    const upsertTileEffect = (instanceId: string, spotAnimId: number, tileX: number, tileY: number): void => {
-      activeIds.add(instanceId);
-      if (!this.spotAnimRenderer.isLoaded(spotAnimId)) return;
-      let startTick = this.persistentStartTicks.get(instanceId);
-      if (startTick === undefined) {
-        startTick = currentTick;
-        this.persistentStartTicks.set(instanceId, startTick);
-      }
-      const x = tileX + 0.5;
-      const y = tileY + 0.5;
-      const z = -getTerrainHeightInterpolated(this.terrainHeights, x, y) / 128;
-      this.spotAnimRenderer.upsert({
-        instanceId,
-        spotAnimId,
-        transform: { kind: 'static', value: { position: [x, y, z] } },
-        lifecycle: { kind: 'persistent', startTick },
-        style: FLOOR_STYLE,
-        heightOffsetMode: 'actor',
-      });
-    };
-
-    if (state) {
-      const layers: ReadonlyArray<{
-        readonly prefix: string;
-        readonly spotAnimId: number;
-        readonly items: ReadonlyArray<{ readonly id: string; readonly x: number; readonly y: number }>;
-      }> = [
-        { prefix: 'lightning', spotAnimId: OLM_SPOTANIMS.lightning, items: state.lightningBolts },
-        { prefix: 'portal', spotAnimId: OLM_SPOTANIMS.portalWhite, items: state.portals },
-        { prefix: 'crystal', spotAnimId: OLM_SPOTANIMS.crystalShadow, items: state.fallingCrystals },
-        { prefix: 'siphon', spotAnimId: OLM_SPOTANIMS.lifeSiphonPool, items: state.lifeSiphons },
-      ];
-      for (const { prefix, spotAnimId, items } of layers) {
-        for (const item of items) {
-          upsertTileEffect(`olm-persist-${prefix}-${item.id}`, spotAnimId, item.x, item.y);
-        }
-      }
-    }
-
-    for (const id of [...this.persistentStartTicks.keys()]) {
-      if (!activeIds.has(id)) {
-        this.spotAnimRenderer.despawn(id);
-        this.persistentStartTicks.delete(id);
-      }
-    }
   }
 
   protected override renderEncounterDebugOverlays(

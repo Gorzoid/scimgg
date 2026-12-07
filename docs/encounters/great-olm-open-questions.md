@@ -217,8 +217,8 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       changes the phase). A hit resolved before the switch is still healed on the following tick,
       since `completeNpcBand` applies pending head heals in every phase; a hit resolved after the
       switch is not healed.
-    - *Practice note*: a head hit outside the head phase is lethal only if the practice HP slider or
-      presets put the head below that hit. The simulator does not guard against this, by choice: the
+    - *Practice note*: a head hit outside the head phase is lethal only if the practice HP slider
+      puts the head below that hit (the phase chips rebuild their phase). The simulator does not guard against this, by choice: the
       head cannot die there in a normal fight.
 
 12. **Head stat drains before the head phase (to do)**: Olm's stat drains reset when it burrows

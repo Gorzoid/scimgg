@@ -2,6 +2,7 @@ import type React from 'react';
 import { Fragment, useRef } from 'react';
 import type { EncounterCommand } from '../core/encounters/commands';
 import type {
+  ApplyBossHpPreset,
   BossHpPreset,
   DebugActionInfo,
   EncounterSnapshot,
@@ -117,7 +118,7 @@ interface MechanicsSettingsProps {
   targetNpc?: NpcSnapshot;
   onSetBossHp?: (hp: number) => void;
   /** Applies a boss-HP preset as a phase jump (rebuilds phase actors). The slider stays on `onSetBossHp`. */
-  onApplyBossHpPreset?: (hp: number) => void;
+  onApplyBossHpPreset?: ApplyBossHpPreset;
   bossHpPresets?: readonly BossHpPreset[];
   /** Configurer variant only: a field leading the picker zone, sharing its seam and row inset. */
   setupField?: React.ReactNode;

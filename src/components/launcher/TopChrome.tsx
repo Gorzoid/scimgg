@@ -2,7 +2,7 @@ import type React from 'react';
 import { type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EncounterCommand } from '../../core/encounters/commands';
-import type { DebugActionInfo, MechanicsToggleInfo } from '../../core/encounters/types';
+import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '../../core/encounters/types';
 import type { SimulationEngine } from '../../core/SimulationEngine';
 import { encounterSetupStage } from '../../encounters/practiceChrome';
 import { ESC_PRIORITY, useEscapeLayer } from '../../hooks/useEscapeLayer';
@@ -132,7 +132,7 @@ export interface TopChromeProps {
   /** The encounter tool opening and closing, to hold the fight under it (`useEncounterTool`). */
   readonly onEncounterToolOpenChange?: (open: boolean) => void;
   readonly onSetBossHp: (hp: number) => void;
-  readonly onApplyBossHpPreset?: (hp: number) => void;
+  readonly onApplyBossHpPreset?: ApplyBossHpPreset;
   readonly replay: {
     readonly hasRecording: boolean;
     readonly isReplaying: boolean;
