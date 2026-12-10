@@ -232,23 +232,134 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     boundaries, P3-to-head persistence and the unattackable window; these are synthetic tests
     of the documented rule, not new gameplay observations.
 
-13. **Right Claw Death / Clench `+8t` Special-Slot Shift**: RSProx `sub-3282` and `sub-820` observed
-    remaining specials in that phase shifting by `+8` ticks (`SPECIAL -> NULL`) when Left Claw plays
-    `crippleFromOpen` (`7363`) or `crippleFromClench` (`7364`) on `SPECIAL` / near a special; exact
-    condition requires further packet verification.
+13. **Right Claw Death `+8t` Special-Slot Shift (resolved)**:
+    - *Implemented*: When Right Claw dies (`7352`) while Left Claw lives, Left Claw's solo-grip
+      transition (`7363` `crippleFromOpen` or `7364` `crippleFromClench`) is scheduled for Olm's
+      next 2-tick heartbeat `>= death + 3` (`3` or `4` ticks). If it lands on a `NULL` or `SPECIAL`
+      step, the Left Claw step on that tick is suppressed without advancing `specialIndex`, and
+      `NULL`/`SPECIAL` swap for the rest of the phase (`+8t` special shift while Head `AUTO`s stay
+      unshifted). Left Claw clenches never shift the special slot.
+    - *Evidence (RSProx all 5 raids + outside.wiki)*:
+      - `7352 -> 7363/7364` lands on `nextHeartbeatTick(death + 3)` on **22/22** Right Claw deaths
+        (20/20 RSProx, 2/2 outside.wiki; including `dt = 4` whenever `death + 3` is off-beat).
+        Specials cast during the 1–2 ticks before `7363` still play paired seqs (`sub-820 P1`:
+        `7352@5065 -> 7356@5066 -> 7363@5068`).
+      - **3/3** grips landing on `NULL` or `SPECIAL` shifted remaining specials by `+8t` without
+        advancing the rotation: `sub-820 P4` (`7363@6536` on `SPECIAL` -> Lightning `7368@6544` +
+        14 specials at `m16 = 8`), `sub-820 P6` (`7363@7458` on `SPECIAL` -> Crystal Burst
+        `7366@7466` + 13 specials at `m16 = 8`), and `sub-3282 P1` (`7364@7140` on `NULL` ->
+        no special at `7148`, Crystal Burst `7366@7156`).
+      - **0/16** grips landing on `AUTO` (`0/6`) or `2 mod 4` half-beats (`0/10`), and **0/2**
+        Left Claw clenches (`sub-3285 P1` at `16322` `SPECIAL` and `16378` `NULL`), shifted the
+        special slot.
 
-14. **Capture-fitted hazard values (provisional)**: fitted to the few solo-relevant samples in the
-    recordings (stems as in the facts spec), so each may change with more captures.
-    - *Lightning damage*: uniform `2–15` from 8 recorded hits (`2/5, 5, 5, 7, 7, 12, 15, 15`).
-    - *Crystal Burst damage*: uniform `24–32` from 5 recorded hits (`24, 27, 27, 30, 32`); the earlier
-      `20–30` is contradicted by the `32`.
-    - *Teleport Portal damage*: `5 * d + randomInt(0..floor(d / 2))`, `d` the Chebyshev distance from
-      the start-of-tick tile at `T + 8`; fits all 5 uncapped recorded hits (`d = 1 -> 5`,
-      `d = 4 -> 20, 21`, `d = 8 -> 40, 43`).
-    - *Life Siphon damage*: `floor(HP / 5) + 1`; exact on 5 of 7 recorded hits, the other two were 1
-      higher.
-    - *Crystal Burst detonation tick*: the simulator checks the player's tile in Band 3 four ticks after
-      the cast, which matches the game's end-of-`T + 3` position in 68% of recorded bursts; the rest
-      detonated a tick later. What decides the later detonation is unknown.
-    - *Falling crystal wave order*: every window (Head Phase, transition) opens with the single
-      targeted crystal by policy; the recordings open with either the single or the triple wave.
+14. **Capture-fitted hazard values (partially resolved)**:
+    - *Resolved (implemented)*:
+      - *Lightning damage, freeze bind & prayer lockout* (Normal RuneLogs `N = 100` confirmed hits:
+        `46` solo, `54` group; `N = 90` single hits): damage is **`5–15`** in P1/P2 (`n = 40`, zero
+        `< 5` or `>= 16`) and **`5–16`** (`floor(15 * 1.08)`) in P3 (`n = 50`, four `16`s, zero
+        `< 5` or `> 16`; matches RSProx `5–13` under Leagues V 15% DR). Movement bind is **`4`
+        ticks** in P1/P2 (`n = 42`: `firstMove` `+4: 20, +5: 5, +6: 2`, zero at `+1..+3`) and **`6`
+        ticks** in P3 (`n = 58`: zero at `+1..+5`, **`+6: 31`**, `+7: 8`). Protection prayer lockout
+        is confirmed **8 ticks** (`0` re-enabled at `+7`, `16` at `+8` in solo RuneLogs; RSProx
+        `sub-820@5484` clicked at `+7` and enabled at `+8`).
+      - *Teleport Portal damage* (clean 3-phase Normal RuneLogs `N = 207` non-lethal warps: `115`
+        solo, `92` group, `d = 3..11`): 100% deterministic and uncapped at 50 — **`5 * d`** in
+        P1/P2 (`109/109` + 1 transition, `0` exceptions) and **`floor(5.4 * d)`**
+        (`floor(27 * d / 5)`, +8% empowered scaling) in P3 (`95/95` + 2 transitions, `0`
+        exceptions; solo hits include `d = 10 -> 54`, `d = 11 -> 59`, and RSProx `sub-3282@7260` P2
+        `d = 13 -> 56 = 65 - floor(65 * 0.15)` under 15% DR). Explains all 5 outside.wiki hits
+        (`d = 1 -> 5`, `d = 4 -> 20` P1/P2 / `21` P3, `d = 8 -> 40` P1/P2 / `43` P3).
+      - *Crystal Burst damage*: **`20–40`** typeless — RSProx `N = 38` verified `30034` hits span
+        `17–34` (`sub-843` solo hit `17`; `sub-3282`, `sub-3285`, `sub-820` hit `34` in P2 and Head
+        Phase), which under Leagues V Tier IV 15% DR (`raw - floor(raw * 0.15)`) maps 1:1 to
+        `20–40`. Independently, main-game solo Normal RuneLogs non-transition P1–P3 stationary
+        diagonal shoves with protection prayer up reach `35, 36, 36, 36, 37, 37, 38, 39, 40` (zero
+        `> 40`).
+      - *Falling crystal wave order & fall delay*: driven by Olm's **2-tick heartbeat** aligned to
+        its 4-tick action beat: `0 mod 4` waves spawn `1` targeted crystal and
+        `2 mod 4` waves spawn `3` random (`24/24` across all 5 RSProx raids + outside.wiki). Last
+        claw death to head fall (or P3 final stand) is the next 2-tick heartbeat `>= death + 3`
+        (`3` or `4` ticks; `21/21`), which determines both `fall + 6` opening polarity (`0 mod 4`
+        fall -> `3`, `2 mod 4` fall -> `1`) and whether `rise + 10` shifts the next phase's 4-tick
+        clock by `+2`.
+    - *Still provisional / open*:
+      - *Life Siphon damage*: kept at `floor(HP / 5) + 1`; exact on 5 of 7 outside.wiki hits (the
+        other two were 1 higher) and corroborated by RSProx head heals (`sub-3282@7504` `preHp = 47
+        -> heal 50 = 5 × 10`; `sub-3389@5044` `preHp = 56 -> heal 60 = 5 × 12`; `outside-fight@5645`
+        `16 -> heal 80`), though `sub-820@9230` (`preHp = 124 -> hit 24, team heal 350`) leaves
+        overhealed/group rounding unverified.
+      - *Crystal Burst detonation tick*: cast (`7356`/`7366`) to `30033` is always `0t` (`291/291`
+        RSProx, `10/10` `outside-fight`), while `30033 -> 30034` is `3t` (`110/289` RSProx, `5/10`
+        `outside-fight`) or `4t` (`179/289` RSProx, `5/10` `outside-fight`). Sibling crystals within
+        a multi-crystal wave always erupt in lockstep (`92/92`), and successive waves cluster in
+        ~100–150t runs (`3->3: 18, 4->4: 35` vs `3->4: 10, 4->3: 8`); kept at `4t` in the simulator
+        until the underlying state/timer toggle is identified.
+
+15. **Crystal Burst shove as `exactmove` with knockback animation (to do)**: Crystal Burst shoves
+    are forced moves (`exactmove`), not walked steps and not snapping teleports.
+    - *Observed (RSProx `N = 38`: `sub-820` 29, `sub-3282` 3, `sub-3285` 3, `sub-3389` 2, `sub-843`
+      1; `11` east, `27` west)*:
+      - Every `"shunts you"` chat message matches 1:1 with a `player_info` `[teleport]` op paired
+        with `[exactmove]` (`to1 = from`, `delay1 = 0`, `to2 = to`, `delay2 = 30` client cycles =
+        1 tick) and player sequence `1114` (`agilityarena_player_spikedback`), with no player
+        spotanim.
+      - True tile updates to `to` immediately on the eruption tick `t` with no action lock (`17/38`
+        walk or run on `t + 1`). Unlike a scripted teleport, combat targeting stays intact: `24/38`
+        leave `face_pathingentity` unchanged, and `18/38` attack on `t + 1` with no `opnpc` packet
+        on `t` or `t + 1` (including `5` melee cases that automatically walk 1 tile back into range
+        and swing on `t + 1`, e.g. `sub-820@6163`, `sub-820@6211`, `sub-820@8020`, `sub-3285@16686`,
+        `sub-3389@5012`). *Unverified*: whether a standalone walk-only queue survives tick `t`,
+        since these RSProx transcripts omit `move_gameclick` / `move_minimapclick` packets.
+      - Destination selection fits uniform random over walkable 8-neighbors regardless of Olm's wall
+        (`χ² = 5.03`, `df = 7`, `p ≈ 0.66`; `toward = 9` vs `7.50` exp, `parallel = 15` vs `12.20`
+        exp, `away = 14` vs `18.30` exp; all 8 directions occur, including `6/20` diagonals on
+        interior tiles `x ∈ [29..36]`, and `1/38` — `sub-820@6115` — landed on a sibling erupting
+        `30034`). *Unverified nuance*: interior sample size is small (`n = 20`), and late in
+        `sub-820` (`t = 7731..9126`, phases 7 and 9) `7/7` interior west shoves went `(-1, 0)` or
+        `(-1, -1)` (whereas `0/11` did earlier in that same raid at `t = 4974..6970`).
+      - East vs. west wall affects only the visual `exactmove.angle`: `west` (`27/27`) sends
+        `256 * k - 1` aligned with `(dx, dy)`, while `east` (`11/11`) sends a cardinal multiple of
+        `512` (`0`, `512`, or `1536`) that stays fixed per source tile independent of `(dx, dy)`.
+      - One tick after the eruption (`loc_del` of `30034`), alongside `sound_area` `3821`, `map_anim`
+        `1338` (`raids_olm_central_shattercrystal`) plays on every crystal tile (`289/289` across
+        RSProx; also `20/20` in the sampled recording).
+    - *Implemented*: `GreatOlmEncounter.shovePlayerOffTile()` selects uniformly at random from the
+      walkable adjacent 8-neighbors via `this.random()`, then calls `ctx.teleportPlayer()`. That
+      matches the immediate true-tile move and lack of stun, but snaps the model instead of sliding
+      (`previousPosition = position`), clears the player's attack target via `endPlayerInteraction()`,
+      and does not play sequence `1114`.
+    - *To do*: implement a dedicated forced-move primitive instead of reusing walking (which drives
+      locomotion, tile-by-tile occupancy steps, facing overwrites, and primary-anim movement blocks)
+      or `teleportPlayer()` (which snaps and drops interaction):
+      1. **State (`SimulationState`)**: add an optional `playerExactMove?: { tick, from, to,
+         startDelayCycles, endDelayCycles, facingAngle }` (forwarded through `WorldState.ts` and
+         `src/replay/replayClipContext.ts` and cleared once expired). Keeping it separate from
+         `playerPreviousPosition` / `playerMovementPath` avoids being overwritten when Band 4
+         `applyPlayerMovement()` runs after Band 3 `completeNpcBand()`.
+      2. **Engine (`EncounterContext.exactMovePlayer`)**: keep `teleportPlayer()` for snap warps;
+         have `exactMovePlayer()` jump `player.position` straight to `to` with
+         `worldState.occupancy.reconcile()`, populate `player.exactMove`, clear `movementPath` /
+         `isMoving` / `isRunning`, suppress tick `t`'s Band 4 step without calling
+         `endPlayerInteraction()` unless `clearInteraction` is requested, emit a `player_exact_move`
+         core event (carrying optional `sequenceId`), update `src/test/helpers/playerControlStubs.ts`,
+         and bump `ENGINE_RUN_BOOTSTRAP_VERSION`.
+      3. **Render interpolation (idle base, no walk cycle)**:
+         - Stateless helper (`calculateVisualPlayerPosition()` in
+           `src/render/core/interpolation.ts`, feeding 2D `RenderViewport.tsx`,
+           `replayPresentation.ts`, `replayActorHistory.ts`, and `SceneCompositor.ts`'s fallback):
+           lerp `from -> to` over `[startDelayCycles, endDelayCycles]` from elapsed cycles, hold
+           `exactMove.facingAngle`, and report `isVisuallyMoving: false`.
+         - Live 3D (`PlayerVisualTracker` + `RenderViewport3D.tsx`): add `startExactMove(exactMove)`
+           and invoke it instead of `snapToUnwalkedPlacement()` when a new `playerExactMove` arrives;
+           clear `pathQueue`, ignore primary-anim movement blocking so `1114` never stalls the glide,
+           keep `isVisuallyMoving` / `simIsMoving` `false`, hold `facingAngle`, and settle on `to`.
+      4. **Player sequence `1114`**: add `1114` (`agilityarena_player_spikedback`) to
+         `PLAYER_ANIMATION_SEQ_IDS` in `src/data/weaponAnimations.ts` so `scripts/trim-cache.ts`
+         retains it in production builds (otherwise the player will T-pose). Dispatch
+         `player_exact_move.sequenceId` live in `SceneCompositor.ts` via `loadFrameBasedSeqById()`
+         and on replay seek in `describePlayerPrimaries()` (`src/render/core/replayPrimaryCues.ts`)
+         with `replaces: true` so the same-tick `hit_applied` defend flinch cannot suppress it.
+      5. **Shatter graphic `1338`**: check that spotanim `1338` (`raids_olm_central_shattercrystal`)
+         is retained in the trimmed cache and emit it on the crystal tile one tick after eruption
+         when `30034` is removed (alongside `sound_area` `3821`).
