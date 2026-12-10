@@ -304,13 +304,18 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         with `[exactmove]` (`to1 = from`, `delay1 = 0`, `to2 = to`, `delay2 = 30` client cycles =
         1 tick) and player sequence `1114` (`agilityarena_player_spikedback`), with no player
         spotanim.
-      - True tile updates to `to` immediately on the eruption tick `t` with no action lock (`17/38`
-        walk or run on `t + 1`). Unlike a scripted teleport, combat targeting stays intact: `24/38`
-        leave `face_pathingentity` unchanged, and `18/38` attack on `t + 1` with no `opnpc` packet
-        on `t` or `t + 1` (including `5` melee cases that automatically walk 1 tile back into range
-        and swing on `t + 1`, e.g. `sub-820@6163`, `sub-820@6211`, `sub-820@8020`, `sub-3285@16686`,
-        `sub-3389@5012`). *Unverified*: whether a standalone walk-only queue survives tick `t`,
-        since these RSProx transcripts omit `move_gameclick` / `move_minimapclick` packets.
+      - True tile updates to `to` immediately on the eruption tick `t`, with a **1-tick action lock
+        on tick `t` itself** (matching `delay2 = 30` cycles / `p_delay(1)`) and full control on
+        `t + 1` (`17/38` walk or run on `t + 1`). Across `16` shoves where a 2-tick weapon's attack
+        was due on tick `t`, `0/16` fired on `t` (`12/16` automatically shifted 1 tick to `t + 1`
+        with no re-click; the other `4` moved/acted on `t + 1`), while attacks due on `t + 1` fired
+        on schedule (`11` cases, zero extra delay). Unlike a scripted teleport, combat targeting
+        stays intact: `24/38` leave `face_pathingentity` unchanged, and `18/38` attack on `t + 1`
+        with no `opnpc` packet on `t` or `t + 1` (including `5` melee cases that automatically walk
+        1 tile back into range and swing on `t + 1`, e.g. `sub-820@6163`, `sub-820@6211`,
+        `sub-820@8020`, `sub-3285@16686`, `sub-3389@5012`). *Unverified*: whether a standalone
+        walk-only queue survives tick `t`, since these RSProx transcripts omit `move_gameclick` /
+        `move_minimapclick` packets.
       - Destination selection fits uniform random over walkable 8-neighbors regardless of Olm's wall
         (`χ² = 5.03`, `df = 7`, `p ≈ 0.66`; `toward = 9` vs `7.50` exp, `parallel = 15` vs `12.20`
         exp, `away = 14` vs `18.30` exp; all 8 directions occur, including `6/20` diagonals on
@@ -326,8 +331,9 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         RSProx; also `20/20` in the sampled recording).
     - *Implemented*: `GreatOlmEncounter.shovePlayerOffTile()` selects uniformly at random from the
       walkable adjacent 8-neighbors via `this.random()`, then calls `ctx.teleportPlayer()`. That
-      matches the immediate true-tile move and lack of stun, but snaps the model instead of sliding
-      (`previousPosition = position`), clears the player's attack target via `endPlayerInteraction()`,
+      matches the immediate true-tile move and lack of multi-tick stun, but snaps the model instead
+      of sliding (`previousPosition = position`), clears the player's attack target via
+      `endPlayerInteraction()` instead of holding a 1-tick action lock while keeping the target,
       and does not play sequence `1114`.
     - *To do*: implement a dedicated forced-move primitive instead of reusing walking (which drives
       locomotion, tile-by-tile occupancy steps, facing overwrites, and primary-anim movement blocks)
@@ -340,10 +346,10 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       2. **Engine (`EncounterContext.exactMovePlayer`)**: keep `teleportPlayer()` for snap warps;
          have `exactMovePlayer()` jump `player.position` straight to `to` with
          `worldState.occupancy.reconcile()`, populate `player.exactMove`, clear `movementPath` /
-         `isMoving` / `isRunning`, suppress tick `t`'s Band 4 step without calling
-         `endPlayerInteraction()` unless `clearInteraction` is requested, emit a `player_exact_move`
-         core event (carrying optional `sequenceId`), update `src/test/helpers/playerControlStubs.ts`,
-         and bump `ENGINE_RUN_BOOTSTRAP_VERSION`.
+         `isMoving` / `isRunning`, lock Band 4 actions/movement for tick `t` (`lockPlayerActionsUntil(t + 1)`)
+         without calling `endPlayerInteraction()` unless `clearInteraction` is requested, emit a
+         `player_exact_move` core event (carrying optional `sequenceId`), update
+         `src/test/helpers/playerControlStubs.ts`, and bump `ENGINE_RUN_BOOTSTRAP_VERSION`.
       3. **Render interpolation (idle base, no walk cycle)**:
          - Stateless helper (`calculateVisualPlayerPosition()` in
            `src/render/core/interpolation.ts`, feeding 2D `RenderViewport.tsx`,

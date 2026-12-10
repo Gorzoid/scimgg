@@ -2118,8 +2118,9 @@ export class GreatOlmEncounter implements Encounter {
     if (targets.length === 0) return;
     const target = targets[Math.floor(this.random() * targets.length)];
     // TODO: Reimplement shoves using a dedicated exactmove primitive (1-tick visual glide
-    // delay1=0/delay2=30, immediate true tile, keep attack target, play player seq 1114) instead of
-    // teleportPlayer(), which snaps and clears interaction. See docs/encounters/great-olm-open-questions.md #15.
+    // delay1=0/delay2=30, immediate true tile, 1-tick action lock on tick t while keeping attack
+    // target, play player seq 1114) instead of teleportPlayer(), which snaps and clears interaction.
+    // See docs/encounters/great-olm-open-questions.md #15.
     ctx.teleportPlayer(target, ctx.world.getPlayer()?.facing ?? 0);
   }
 
