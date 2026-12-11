@@ -341,8 +341,8 @@ export interface NpcState extends NpcSnapshot {
  * player there over the following tick, on the standing pose rather than a walk.
  */
 export interface PlayerForcedMove {
-  readonly from: Coordinate;
-  readonly to: Coordinate;
+  readonly from: Readonly<Coordinate>;
+  readonly to: Readonly<Coordinate>;
 }
 
 export interface SimulationState {

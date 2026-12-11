@@ -345,7 +345,14 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         Both timings come within one Head Phase on an unchanged heartbeat (`NnQw7JNV`: `+ 3` from
         3997, `+ 4` from 4025, `+ 3` again from 4095), so heartbeat parity does not select it; what
         does is unidentified, so the simulator keeps the `+ 4` timing
-        ([policy](./great-olm-policy.md)).
+        ([policy](./great-olm-policy.md)). Of the `5,438` recorded crystals (scene-load re-emissions
+        excluded), `3,288` land at `+ 3` and `2,141` at `+ 4`; of the `4,182` launched within 6 ticks
+        of the start of a head attack or turn seq, `4,169` pair `+ 3` with that seq returning after
+        `2` ticks and `+ 4` with `3` (measured from the seq's return instead, `4,157` of `4,176`).
+        Every recorded Crystal Burst with its claw return pairs a `+ 3` eruption with a `2`-tick
+        return (`123`) or `+ 4` with `3` (`75`), and the crystals launched within 12 ticks of a Life
+        Siphon cast land with its re-send pattern, but for 5 before a switch at `NnQw7JNV@4025` (the
+        counts are in `src/encounters/greatOlm/__tests__/fixtures/olmSpecialsCapture.ts`).
       - *Lightning injury line without a protection prayer*: every recorded hit dropped a
         protection prayer, so whether the red line also comes with none on (or with only
         Redemption, Smite or Retribution) is unrecorded; the simulator sends it only when a
@@ -468,7 +475,7 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     kept apart from the original corpus. Claw seq returns at `+ 3`: 22 solo observations, the
     truncated lightning casts and the `cEhyuva1@3025` / `@3121` bursts included.
 
-23. **Direct Head start and Head Phase entry (resolved this round)**: a Head Phase started directly
+23. **Direct Head start and Head Phase entry (resolved)**: a Head Phase started directly
     (or from a Head chip) opens its crystal waves, single, on the head's first action, as after a
     P3 final stand; a head that dies while the final stand is pending, or anywhere in P3, ends the
     fight; triples are one tile from each third of the 171 tiles of rows 35–51 (1,356/1,356, plus
@@ -506,7 +513,8 @@ small recurring gains, separate from the pre-final head damage restoration in it
     applies or whether other hazards do the same. Left as is.
 
 27. **Trimmed cache**: spotanims `147` and `1337`, seq `7506`, LOC `30028`, NPCs `7556` and `7557`
-    and sounds `124`, `200`, `3834` and `3887` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they play in a build.
+    and sounds `124`, `200`, `3834` and `3887` are new roots; the trimmed cache must be re-trimmed
+    (`fetch-cache`) before they play in a build.
 
 28. **A long portal warp's sound may go unheard (shared, not changed)**: the warp sound `200`
     (range 3) plays from the tile the player leaves, but the shared audio player judges its range

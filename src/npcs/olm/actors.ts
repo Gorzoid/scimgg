@@ -39,19 +39,17 @@ const NO_NPC_ANIMATIONS = {
   death: null,
 } as const;
 
-const makeOlmDef = (id: string, deathPolicy?: 'queued') =>
-  createNpcDefinition<object, undefined>({ id, move: false, ...(deathPolicy ? { deathPolicy } : {}) });
-
-/** The head's fall seq at its death, like a claw's, starts with its death processing (below). */
-export const olmHeadDefinition = makeOlmDef('olm_head', 'queued');
 /**
- * A claw's death is processed by the shared hit-queue rule (`src/core/npcDeath.ts`): on the lethal
+ * A part's death is processed by the shared hit-queue rule (`src/core/npcDeath.ts`): on the lethal
  * tick K when another hit follows the lethal one or is still queued, otherwise on K+1. Its fall seq
  * starts then (great-olm-facts-spec.md): 54/54 recorded claw deaths with a splat after the lethal one
- * fall on K, and 31/32 with nothing in flight fall on K+1.
+ * fall on K, and 31/32 with nothing in flight fall on K+1; the head's at its death likewise.
  */
-export const olmLeftClawDefinition = makeOlmDef('olm_left_claw', 'queued');
-export const olmRightClawDefinition = makeOlmDef('olm_right_claw', 'queued');
+const makeOlmDef = (id: string) => createNpcDefinition<object, undefined>({ id, move: false, deathPolicy: 'queued' });
+
+export const olmHeadDefinition = makeOlmDef('olm_head');
+export const olmLeftClawDefinition = makeOlmDef('olm_left_claw');
+export const olmRightClawDefinition = makeOlmDef('olm_right_claw');
 
 export interface CreateOlmPartOptions {
   readonly position: Coordinate;

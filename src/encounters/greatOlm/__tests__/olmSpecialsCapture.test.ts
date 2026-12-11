@@ -6,12 +6,7 @@
  * geometry and then drives the player as the recording did.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  type EncounterGraphicCue,
-  type EncounterGraphicTarget,
-  isEncounterVisualEvent,
-  type NpcProjectileCue,
-} from '../../../core/events/encounterVisual';
+import type { EncounterGraphicCue, NpcProjectileCue } from '../../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import { type GameEvent, isCoreEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
@@ -58,7 +53,16 @@ import {
   SOLO_PORTAL_CASTS,
   TRIPLE_CRYSTAL_BANDS,
 } from './fixtures/olmSpecialsCapture';
-import { createOlmTestEngine, createOlmTestObjTypeLoader, olmState } from './olmTestHelpers';
+import {
+  type ChatLine,
+  chatLinesOf,
+  createOlmTestEngine,
+  createOlmTestObjTypeLoader,
+  graphicsOf,
+  olmState,
+  projectilesOf,
+  tileOf,
+} from './olmTestHelpers';
 
 /** Inside the head's MIDDLE line of sight on the East wall, so every SPECIAL step fires. */
 const STAND: Coordinate = [37, 41];
@@ -76,44 +80,13 @@ const chebyshev = (a: Readonly<Coordinate>, b: Readonly<Coordinate>) =>
 const isBarrierColumn = (x: number) => x >= 31 && x <= 34;
 
 function messagesOf(events: readonly GameEvent[]): string[] {
-  return events.flatMap((ev) =>
-    ev.type === 'game_message'
-      ? (ev as { readonly segments: readonly { text: string }[] }).segments.map((s) => s.text)
-      : [],
-  );
-}
-
-type ChatLine = { readonly text: string; readonly color?: string };
-
-function chatLinesOf(events: readonly GameEvent[]): ChatLine[] {
-  return events.flatMap((ev) =>
-    ev.type === 'game_message' ? [...(ev as { readonly segments: readonly ChatLine[] }).segments] : [],
-  );
+  return chatLinesOf(events).map((line) => line.text);
 }
 
 /** A recorded chat line as the simulator sends it: the colour tag becomes the segment's colour. */
 function fromRecordedChat(line: string): ChatLine {
   const tag = '@mes_hl_red@';
   return line.startsWith(tag) ? { text: line.slice(tag.length), color: CHAT_HIGHLIGHT_COLORS.red } : { text: line };
-}
-
-function graphicsOf(events: readonly GameEvent[], spotAnimId: number): EncounterGraphicCue[] {
-  return events
-    .filter(isEncounterVisualEvent)
-    .flatMap((ev) => ev.graphics)
-    .filter((g) => g.spotAnimId === spotAnimId);
-}
-
-function projectilesOf(events: readonly GameEvent[], spotAnimId: number): NpcProjectileCue[] {
-  return events
-    .filter(isEncounterVisualEvent)
-    .flatMap((ev) => ev.projectiles)
-    .filter((p) => p.spotAnimId === spotAnimId);
-}
-
-function tileOf(target: EncounterGraphicTarget): Coordinate {
-  if (target.kind !== 'tile') throw new Error(`Expected a tile target, got ${target.kind}`);
-  return [...target.position];
 }
 
 const sourceTileOf = (projectile: NpcProjectileCue): Coordinate => [

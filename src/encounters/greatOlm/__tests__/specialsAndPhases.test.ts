@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type EncounterGraphicTarget, isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { GameEvent } from '../../../core/events/types';
 import { promoteHitQueueDeath, recordNpcLethalTransition } from '../../../core/npcDeath';
@@ -47,7 +47,16 @@ import {
 import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
-import { createOlmTestEngine, createOlmTestObjTypeLoader, olmState } from './olmTestHelpers';
+import {
+  type ChatLine,
+  chatLinesOf,
+  createOlmTestEngine,
+  createOlmTestObjTypeLoader,
+  graphicsOf,
+  olmState,
+  projectilesOf,
+  tileOf,
+} from './olmTestHelpers';
 
 function makeEngine(mechanics: Partial<MechanicsConfig> = {}, startPos: Coordinate = [37, 41], seed = 4242) {
   return createOlmTestEngine(
@@ -62,18 +71,6 @@ function makeEngine(mechanics: Partial<MechanicsConfig> = {}, startPos: Coordina
       ...mechanics,
     },
     seed,
-  );
-}
-
-type ChatLine = { text: string; color?: string };
-
-function messagesOf(events: readonly GameEvent[]): ChatLine[] {
-  return events.flatMap((ev) =>
-    ev.type === 'game_message'
-      ? (ev as { readonly segments: readonly ChatLine[] }).segments.map(({ text, color }) =>
-          color === undefined ? { text } : { text, color },
-        )
-      : [],
   );
 }
 
@@ -147,7 +144,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const clawHitTicks: number[] = [];
     for (let tick = 1; tick <= 80; tick++) {
       engine.advanceTick([37, 41]);
-      messages.push(...messagesOf(engine.getLastTickEvents()));
+      messages.push(...chatLinesOf(engine.getLastTickEvents()));
       for (const ev of engine.getLastTickEvents()) {
         if (ev.type === 'hit_applied' && ev.targetId === OLM_LEFT_CLAW_ACTOR_ID) clawHitTicks.push(ev.tick);
       }
@@ -163,11 +160,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // The threshold hitsplat landed in the 8-tick bucket ending on this NULL step (including the NULL tick itself).
     expect(clawHitTicks.some((t) => t <= clenchedAtTick && t > clenchedAtTick - 8)).toBe(true);
     expect(olmState(engine).leftClaw.clenchTicks).toBe(44);
-    expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
+    expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({
       text: "The Great Olm's left claw clenches to protect itself temporarily.",
     });
     // The attack under way stops on the clench tick with the refusal line.
-    expect(messagesOf(engine.getLastTickEvents())).toContainEqual({ text: OLM_CLENCHED_CLAW_ATTACK_MESSAGE });
+    expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({ text: OLM_CLENCHED_CLAW_ATTACK_MESSAGE });
     expect(engine.getAttackTarget()).toBeNull();
 
     // A new attack (an Elder maul spec) is refused outright: no swing, roll, hit, damage or drain.
@@ -182,7 +179,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
     expect(refused.some((ev) => ev.type === 'attack_started' && ev.sourceId === 'player')).toBe(false);
     expect(refused.some((ev) => ev.type === 'hit_applied' && ev.targetId === OLM_LEFT_CLAW_ACTOR_ID)).toBe(false);
-    expect(messagesOf(refused).filter((m) => m.text === OLM_CLENCHED_CLAW_ATTACK_MESSAGE)).toHaveLength(8);
+    expect(chatLinesOf(refused).filter((m) => m.text === OLM_CLENCHED_CLAW_ATTACK_MESSAGE)).toHaveLength(8);
     expect(engine.getAttackTarget()).toBeNull();
     expect(engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID)?.hp).toBe(clawBefore?.hp);
 
@@ -201,7 +198,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         (ev) => ev.type === 'attack_started' && ev.sourceId === 'player' && ev.targetId === OLM_LEFT_CLAW_ACTOR_ID,
       ),
     ).toBe(true);
-    expect(messagesOf(reopened).some((m) => m.text === OLM_CLENCHED_CLAW_ATTACK_MESSAGE)).toBe(false);
+    expect(chatLinesOf(reopened).some((m) => m.text === OLM_CLENCHED_CLAW_ATTACK_MESSAGE)).toBe(false);
   });
 
   it('erupts a Crystal Burst 4 ticks after the cast for 20–40, shoving onto a random neighbour, with a sound event and no graphic', () => {
@@ -223,7 +220,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       if (hit) damages.push(hit.baseDamage);
       expect(events).toContainEqual(expect.objectContaining({ type: OLM_CRYSTAL_BURST_EVENT, position: [33, 44] }));
       expect(events.filter(isEncounterVisualEvent).flatMap((ev) => ev.graphics)).toEqual([]);
-      expect(messagesOf(events)).toContainEqual({
+      expect(chatLinesOf(events)).toContainEqual({
         text: 'The crystal beneath your feet grows rapidly and shunts you to the side.',
       });
       const [x, y] = engine.getState().playerPosition;
@@ -373,7 +370,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(hit?.baseDamage).toBeGreaterThanOrEqual(minDmg);
     expect(hit?.baseDamage).toBeLessThanOrEqual(maxDmg);
     // With a protection prayer on, the red injury line follows (12/12 recorded hits, each protected).
-    expect(messagesOf(stepOut.getLastTickEvents())).toEqual([
+    expect(chatLinesOf(stepOut.getLastTickEvents())).toEqual([
       { text: "You've been electrocuted to the spot!" },
       { text: "You've been injured and can't use protection prayers!", color: CHAT_HIGHLIGHT_COLORS.red },
     ]);
@@ -413,7 +410,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       if (h) {
         sampled.push(h.baseDamage);
         // No protection prayer to drop: no injury line (policy; no such hit recorded).
-        expect(messagesOf(e.getLastTickEvents())).toEqual([{ text: "You've been electrocuted to the spot!" }]);
+        expect(chatLinesOf(e.getLastTickEvents())).toEqual([{ text: "You've been electrocuted to the spot!" }]);
       }
     }
     expect(Math.min(...sampled)).toBe(minDmg);
@@ -586,7 +583,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       }
       if (t === 8) {
         expect(engine.getState().playerPosition).toEqual([portal.x, portal.y]);
-        expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
+        expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({
           text: 'As you had no pairing... you are taken to a random spot.',
         });
         expect(engine.getState().damageHistory.some((h) => h.source === 'OlmPortal')).toBe(false);
@@ -658,7 +655,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     for (let t = 3; t <= 7; t++) engine.advanceTick([portal.x, portal.y]);
     expect(engine.getState().playerPosition).toEqual([portal.x, portal.y]);
     engine.advanceTick([portal.x, portal.y]);
-    expect(messagesOf(engine.getLastTickEvents())).toContainEqual({ text: 'The teleport attack has no effect!' });
+    expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({ text: 'The teleport attack has no effect!' });
     expect(olmState(engine).portals).toEqual([]);
     engine.advanceTick([portal.x, portal.y]);
     expect(engine.getState().damageHistory.some((h) => h.source === 'OlmPortal')).toBe(false);
@@ -710,7 +707,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     engine.advanceTick([33, 44]);
     const hit = engine.getState().damageHistory.find((h) => h.source === 'OlmLifeSiphon');
     expect(hit).toMatchObject({ tick: 8, baseDamage: Math.floor(hp / 5) + 1 });
-    expect(messagesOf(engine.getLastTickEvents())).toContainEqual({ text: 'Your health is sapped!' });
+    expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({ text: 'Your health is sapped!' });
     expect(engine.getState().npcs.find((n) => n.id === OLM_HEAD_ACTOR_ID)?.hp).toBe(500 + 5 * (Math.floor(hp / 5) + 1));
     expect(olmState(engine).lifeSiphons).toEqual([]);
   });
@@ -728,7 +725,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       }
     }
     expect(castTick).toBeGreaterThan(0);
-    expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
+    expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({
       text: 'The Great Olm prepares to absorb energy from anyone unprotected...',
     });
     advanceToTick(engine, castTick + 8, [33, 44]);
@@ -849,7 +846,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const claw = olmState(engine).leftClaw;
       if (claw.seqStartTick === t && claw.seqId === OLM_SEQS.leftClaw.autoHealSoloSpec) {
         castTick = t;
-        messages.push(...messagesOf(engine.getLastTickEvents()));
+        messages.push(...chatLinesOf(engine.getLastTickEvents()));
       }
     }
     expect(castTick).toBeGreaterThan(0);
@@ -1063,7 +1060,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     engine.advanceTick([33, 44]);
     expect(olmState(engine).leftClaw.state).toBe('active');
     expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.unclench);
-    expect(messagesOf(engine.getLastTickEvents()).some((m) => m.text.includes('unclenches'))).toBe(false);
+    expect(chatLinesOf(engine.getLastTickEvents()).some((m) => m.text.includes('unclenches'))).toBe(false);
     advanceTo(73);
     expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.unclench);
     advanceTo(74);
@@ -1134,7 +1131,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(launched.prayerState.points).toBeLessThanOrEqual(Math.ceil(pointsBefore / 2));
     expect(launched.prayerState.points).toBeGreaterThanOrEqual(Math.ceil(pointsBefore / 2) - 1);
     expect(launched.stats.prayer.current).toBeLessThanOrEqual(Math.ceil(statBefore / 2));
-    expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
+    expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({
       text: 'The Great Olm fires a sphere of magical power your way. Your prayers have been sapped.',
       color: CHAT_HIGHLIGHT_COLORS.blue,
     });
@@ -1171,7 +1168,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     unprayed.advanceTick([33, 44]);
     expect(unprayed.getState().prayerState.points).toBeGreaterThanOrEqual(points - 1);
     expect(unprayed.getState().boostPrayers).toContain(PrayerType.Augury);
-    expect(messagesOf(unprayed.getLastTickEvents())).toContainEqual({
+    expect(chatLinesOf(unprayed.getLastTickEvents())).toContainEqual({
       text: 'The Great Olm fires a sphere of accuracy and dexterity your way.',
       color: CHAT_HIGHLIGHT_COLORS.green,
     });
@@ -1184,7 +1181,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     infinite.advanceTick([33, 44]);
     expect(infinite.getState().activePrayer).toBeNull();
     expect(infinite.getState().prayerState.points).toBe(99);
-    expect(messagesOf(infinite.getLastTickEvents())).toContainEqual({
+    expect(chatLinesOf(infinite.getLastTickEvents())).toContainEqual({
       text: 'The Great Olm fires a sphere of aggression your way. Your prayers have been sapped.',
       color: CHAT_HIGHLIGHT_COLORS.red,
     });
@@ -1369,7 +1366,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     let damage = 0;
     for (let tick = 1; tick <= 60 && damage === 0; tick++) {
       engine.advanceTick([33, 44]);
-      messages.push(...messagesOf(engine.getLastTickEvents()));
+      messages.push(...chatLinesOf(engine.getLastTickEvents()));
       const head = engine.getState().npcs.find((n) => n.id === OLM_HEAD_ACTOR_ID);
       damage = (head?.maxHp ?? 0) - (head?.hp ?? 0);
     }
@@ -1591,7 +1588,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     let crippled = false;
     for (let tick = 1; tick <= 400; tick++) {
       p3Engine.advanceTick([37, 41]);
-      messages.push(...messagesOf(p3Engine.getLastTickEvents()));
+      messages.push(...chatLinesOf(p3Engine.getLastTickEvents()));
       if (olmState(p3Engine).leftClaw.state === 'crippled') {
         crippled = true;
         break;
@@ -1604,12 +1601,12 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     p3Engine.setAttackTarget(null);
     for (let i = 0; i < 33; i++) {
       p3Engine.advanceTick([37, 41]);
-      messages.push(...messagesOf(p3Engine.getLastTickEvents()));
+      messages.push(...chatLinesOf(p3Engine.getLastTickEvents()));
     }
     expect(olmState(p3Engine).leftClaw.state).toBe('crippled');
     p3Engine.advanceTick([37, 41]);
     const reviveTick = p3Engine.getState().currentTick;
-    expect(messagesOf(p3Engine.getLastTickEvents())).toContainEqual({
+    expect(chatLinesOf(p3Engine.getLastTickEvents())).toContainEqual({
       text: 'The Great Olm regains control of its left claw!',
     });
     expect(olmState(p3Engine).leftClaw.state).toBe('active');
@@ -1645,7 +1642,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const headMessages: { text: string; color?: string }[] = [];
     for (let tick = 1; tick <= 30; tick++) {
       headEngine.advanceTick([33, 44]);
-      headMessages.push(...messagesOf(headEngine.getLastTickEvents()));
+      headMessages.push(...chatLinesOf(headEngine.getLastTickEvents()));
       if (headEngine.getEncounterOutcome().phase === 'victory') break;
     }
     expect(headEngine.getEncounterOutcome().phase).toBe('victory');
@@ -1685,7 +1682,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const other = olmState(engine)[hand === 'left' ? 'rightClaw' : 'leftClaw'];
       if (deathTick > 0 && other.seqStartTick === tick) otherSeqStarts.push([tick, other.seqId]);
       if (
-        messagesOf(engine.getLastTickEvents()).some(
+        chatLinesOf(engine.getLastTickEvents()).some(
           (m) => m.text === `The Great Olm regains control of its ${hand} claw!`,
         )
       ) {
@@ -1732,7 +1729,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     while (regain < 0 || engine.currentTick < regain + 30) {
       const tick = stepTick(engine, [37, 41]);
       if (olmState(engine).leftClaw.state === 'crippled') engine.setAttackTarget(null);
-      if (messagesOf(engine.getLastTickEvents()).some((m) => m.text.includes('regains control of its left claw'))) {
+      if (chatLinesOf(engine.getLastTickEvents()).some((m) => m.text.includes('regains control of its left claw'))) {
         regain = tick;
       }
       const left = olmState(engine).leftClaw;
@@ -1811,7 +1808,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const exitChat = 'As the Great Olm collapses, the crystal blocking your exit has been shattered.';
     stepTick(engine, [33, 44]);
     expect(engine.getEncounterOutcome().phase).toBe('resolving');
-    expect(messagesOf(engine.getLastTickEvents()).map((m) => m.text)).not.toContain(exitChat);
+    expect(chatLinesOf(engine.getLastTickEvents()).map((m) => m.text)).not.toContain(exitChat);
     // The practice commands are refused through the closeout; Restart is the way back in.
     expect(engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' })).toBe(false);
     expect(engine.executeEncounterCommand({ encounter: 'great_olm', type: 'jump-phase', phase: 1 })).toBe(false);
@@ -1820,7 +1817,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     stepTick(engine, [33, 44]);
     const events = engine.getLastTickEvents();
     expect(engine.getEncounterOutcome().phase).toBe('resolving');
-    expect(messagesOf(events).map((m) => m.text)).toContain(exitChat);
+    expect(chatLinesOf(events).map((m) => m.text)).toContain(exitChat);
     expect(events.filter((ev) => ev.type === OLM_EXIT_CRYSTAL_EVENT).map(positionOf)).toEqual([[32, 53]]);
     expect(graphicsOf(events, OLM_SPOTANIMS.exitCrystalShatter)).toMatchObject([{ delayCycles: 5 }]);
     expect(graphicsOf(events, OLM_SPOTANIMS.exitCrystalShatter).map((g) => tileOf(g.target))).toEqual([[33, 55]]);
@@ -1896,7 +1893,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     let standTick = -1;
     for (let t = 0; t < 8 && standTick < 0; t++) {
       const tick = stepTick(probe, [37, 40]);
-      if (messagesOf(probe.getLastTickEvents()).some((m) => m.text === HEAD_PHASE_STAND_MESSAGE)) standTick = tick;
+      if (chatLinesOf(probe.getLastTickEvents()).some((m) => m.text === HEAD_PHASE_STAND_MESSAGE)) standTick = tick;
     }
     const engine = killLastP3Claw();
     const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
@@ -1932,7 +1929,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     let standTick = -1;
     for (let t = 0; t < 8 && standTick < 0; t++) {
       const tick = stepTick(probe, [37, 40]);
-      if (messagesOf(probe.getLastTickEvents()).some((m) => m.text === HEAD_PHASE_STAND_MESSAGE)) standTick = tick;
+      if (chatLinesOf(probe.getLastTickEvents()).some((m) => m.text === HEAD_PHASE_STAND_MESSAGE)) standTick = tick;
     }
     expect(standTick).toBeGreaterThan(0);
 
@@ -1945,7 +1942,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     let crystals = 0;
     for (let t = 0; t < 12 && engine.getEncounterOutcome().phase !== 'victory'; t++) {
       stepTick(engine, [37, 40]);
-      messages.push(...messagesOf(engine.getLastTickEvents()).map((m) => m.text));
+      messages.push(...chatLinesOf(engine.getLastTickEvents()).map((m) => m.text));
       crystals += projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).length;
     }
     expect(engine.getEncounterOutcome().phase).toBe('victory');
@@ -1953,7 +1950,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     if (wait < 0) expect(engine.getState().currentTick).toBe(standTick + 5);
     for (let t = 0; t < 8; t++) {
       engine.advanceTick([37, 40]);
-      messages.push(...messagesOf(engine.getLastTickEvents()).map((m) => m.text));
+      messages.push(...chatLinesOf(engine.getLastTickEvents()).map((m) => m.text));
       crystals += projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).length;
     }
     expect(messages).toContain('As the Great Olm collapses, the crystal blocking your exit has been shattered.');
@@ -2351,7 +2348,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       }
       const events = soloSpecEngine.getLastTickEvents();
       if (
-        messagesOf(events).some(
+        chatLinesOf(events).some(
           (m) => m.text === 'The Great Olm had no one to pair you with! The magical power will enact soon...',
         )
       ) {
@@ -2453,7 +2450,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const hits = engine.getState().damageHistory.filter((h) => h.tick === 8);
     expect(hits.map((h) => h.source)[0]).toBe('OlmFallingCrystal');
     const siphon = hits.find((h) => h.source === 'OlmLifeSiphon');
-    const sapped = messagesOf(engine.getLastTickEvents()).some((m) => m.text === 'Your health is sapped!');
+    const sapped = chatLinesOf(engine.getLastTickEvents()).some((m) => m.text === 'Your health is sapped!');
     const cues = engine.getLastTickEvents().filter((ev) => ev.type === OLM_LIFE_SIPHON_HIT_EVENT);
     const onPlayer = graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.lifeSiphonHit);
     if (lands === 'lands') {
@@ -3105,26 +3102,7 @@ function triggeredLightning(seed: number, startPos: Coordinate) {
   return olmState(engine).lightningBolts;
 }
 
-function projectilesOf(events: readonly GameEvent[], spotAnimId: number) {
-  return events
-    .filter(isEncounterVisualEvent)
-    .flatMap((ev) => ev.projectiles)
-    .filter((p) => p.spotAnimId === spotAnimId);
-}
-
-function graphicsOf(events: readonly GameEvent[], spotAnimId: number) {
-  return events
-    .filter(isEncounterVisualEvent)
-    .flatMap((ev) => ev.graphics)
-    .filter((g) => g.spotAnimId === spotAnimId);
-}
-
 /** An encounter event's `position` (encounter events are untyped in the `GameEvent` union). */
 function positionOf(event: GameEvent): unknown {
   return (event as { readonly position?: unknown }).position;
-}
-
-function tileOf(target: EncounterGraphicTarget): Coordinate {
-  if (target.kind !== 'tile') throw new Error(`Expected a tile target, got ${target.kind}`);
-  return [...target.position];
 }

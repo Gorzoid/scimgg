@@ -140,10 +140,11 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
       );
     }
 
-    // The exit crystal stands until the Great Olm's death, then shatters and is gone.
+    // The exit crystal stands until the Great Olm's death, then shatters and is gone, and the crystal
+    // on the chest's tile becomes the Ancient chest.
     const shatter = s.exitCrystalShatterTick;
-    const currentTick = context.currentTick;
-    if (shatter === null || currentTick < shatter + OLM_EXIT_CRYSTAL_SHATTER_TICKS) {
+    const exitGone = shatter !== null && context.currentTick >= shatter + OLM_EXIT_CRYSTAL_SHATTER_TICKS;
+    if (!exitGone) {
       const [x, y] = OLM_EXIT_CRYSTAL_TILE;
       specs.push(
         makeLocSpec(
@@ -152,18 +153,16 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
           x,
           y,
           0,
-          shatter !== null && currentTick >= shatter
+          shatter !== null && context.currentTick >= shatter
             ? { seqId: OLM_SEQS.exitCrystal.shatter, animationStartTick: shatter }
             : {},
         ),
       );
     }
-    // The crystal on the chest's tile becomes the Ancient chest as the exit crystal goes.
-    const chestOpen = shatter !== null && currentTick >= shatter + OLM_EXIT_CRYSTAL_SHATTER_TICKS;
     specs.push(
       makeLocSpec(
         'olm-chest',
-        chestOpen ? OLM_ANCIENT_CHEST_LOC_ID : OLM_CHEST_CRYSTAL_LOC_ID,
+        exitGone ? OLM_ANCIENT_CHEST_LOC_ID : OLM_CHEST_CRYSTAL_LOC_ID,
         OLM_CHEST_TILE[0],
         OLM_CHEST_TILE[1],
         0,

@@ -643,7 +643,7 @@ export class CombatSystem {
         equipmentHitEffects: attack.equipmentHitEffects,
         sourceDeathPolicy,
         ...(attack.creditedToId === undefined ? {} : { creditedToId: attack.creditedToId }),
-        ...(attack.splashesOnMiss ? { splashesOnMiss: true } : {}),
+        splashesOnMiss: attack.splashesOnMiss,
       };
       this.queuePendingHit(world, pendingHit, { source: attacker, target, prayerReduction: attack.prayerReduction });
       return true;
@@ -823,7 +823,7 @@ export class CombatSystem {
           equipmentHitEffects: pendingHit.equipmentHitEffects,
           prayerCheckAt: pendingHit.prayerCheckAt,
           creditedToId: pendingHit.creditedToId,
-          ...(pendingHit.splashesOnMiss ? { splashesOnMiss: true } : {}),
+          splashesOnMiss: pendingHit.splashesOnMiss,
         },
         // The multipliers are the LAUNCH tick's, not this bridge's — see
         // {@link PendingHitDamageMultipliers}. Spreading `{}` would silently leave the
@@ -1114,7 +1114,7 @@ export class CombatSystem {
       ricochets: override.ricochets,
       weaponMotion: override.weaponMotion,
       sourceDeathPolicy: override.sourceDeathPolicy,
-      ...(override.splashesOnMiss ? { splashesOnMiss: true } : {}),
+      splashesOnMiss: override.splashesOnMiss,
     };
   }
 

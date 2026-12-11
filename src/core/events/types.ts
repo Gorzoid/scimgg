@@ -123,7 +123,7 @@ export type CoreGameEvent =
       to: PrayerType | null;
       /**
        * Taken down by the game, not by a click (a boss's prayer sap or lockout, an expiry, a
-       * restriction): the prayer-off sound is the click's, so it is silent (Great Olm recordings).
+       * restriction), so without the click's prayer-off sound (`coreAudioRules`).
        */
       forced?: true;
     } & BaseGameEvent)

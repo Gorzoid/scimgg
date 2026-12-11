@@ -177,10 +177,8 @@ const OLM_CRIPPLE_FALL_TO_REGAIN_TICKS = 33;
 /** A down hand's regeneration bar stands from 3 ticks after its fall seq to the regain. */
 const OLM_REGEN_BAR_TICKS = OLM_CRIPPLE_FALL_TO_REGAIN_TICKS - 3;
 /**
- * The rise seqs start this many ticks after the parts appear (a phase rise or a P3 claw's regain),
- * and the active LOCs come {@link OLM_RISE_ANIM_TICKS} later. Recordings, in the later delayed-action
- * timing the simulator keeps (great-olm-policy.md): phase rises 21/24 at +2 and +7, regains 3/3; in
- * the other timing +1 and +6 (38/43, `kyaBh0bd@7966`).
+ * The rise seqs start this many ticks after the parts appear (a phase rise or a P3 claw's regain), in
+ * the later delayed-action timing the simulator keeps (great-olm-policy.md).
  */
 const OLM_RISE_SEQ_DELAY_TICKS = 2;
 /** Clench and unclench seqs return to idle this many ticks after they start (later timing: 8/8, 5/5; the other 2). */
@@ -203,6 +201,8 @@ const OLM_MIN_FALL_DELAY_TICKS = 3;
 const OLM_FALL_TO_RISE_TICKS = 34;
 /** Length of the rise LOC animations (cache 2772 seqs 7335/7383/7350/7354), from {@link OLM_RISE_SEQ_DELAY_TICKS} after the rise. */
 const OLM_RISE_ANIM_TICKS = 5;
+/** A risen or regained part's active object returns when its rise seq ends. */
+const OLM_RISE_TO_ACTIVE_LOC_TICKS = OLM_RISE_SEQ_DELAY_TICKS + OLM_RISE_ANIM_TICKS;
 /** Ticks between head actions; after a P2/P3 rise the first action follows the 6t unattackable window by 4t (+10t total). */
 const OLM_ACTION_INTERVAL_TICKS = 4;
 /** Phase 1 opening first head action timing (+7t after rise; 5/5 RSProx, 7/9 outside.wiki recordings, d3mGPAE2M9C0wqIw0EclVA). */
@@ -268,8 +268,7 @@ const OLM_LIFE_SIPHON_CYCLES_PER_TILE = 10;
 const OLM_LIFE_SIPHON_HEAL_MULTIPLIER = 5;
 /**
  * Each pool graphic (`1363`, 183 cycles) is re-sent at cast + 3 and + 6, on top of the first one timed to
- * its projectile's landing (11 of 19 recorded casts; the others re-send at + 2 and + 5, in the stretches
- * whose crystals land at + 3; great-olm-policy.md).
+ * its projectile's landing, in the later delayed-action timing (great-olm-policy.md).
  */
 const OLM_LIFE_SIPHON_POOL_RESEND_TICKS: readonly number[] = [3, 6];
 const CYCLES_PER_TICK = 30;
@@ -453,6 +452,8 @@ function parseSidePreference(value: unknown): OlmSidePreference {
   return 'east';
 }
 
+const OLM_CLAW_REGEN_ACTOR_IDS = { left: OLM_LEFT_CLAW_REGEN_ACTOR_ID, right: OLM_RIGHT_CLAW_REGEN_ACTOR_ID } as const;
+
 function tileKey(x: number, y: number): string {
   return `${x},${y}`;
 }
@@ -529,15 +530,13 @@ export class GreatOlmEncounter implements Encounter {
 
   /** Hits the head took outside the head phase, each healed back in full on the tick after it landed. */
   private pendingHeadHeals: { readonly tick: number; readonly amount: number }[] = [];
-  /** The head's heal from this tick's landed Life Siphon hits, applied in `processPostTick`. */
-  private lifeSiphonHealDue = 0;
+  /** The head's heal from each Life Siphon hit landed this tick, applied with its cues in `processPostTick`. */
+  private landedLifeSiphonHeals: number[] = [];
   /** The head's death: its fall seq tick, the exit's and the win's (`completeVictory`). */
   private victory: { readonly fallTick: number; readonly exitTick: number; readonly completionTick: number } | null =
     null;
   /** The cues the renderer drops, issued before a rebuild or the head's death (`OlmCueCut`). */
   private cueCut: OlmCueCut | null = null;
-  /** This tick's landed Life Siphon hits, whose cues `processPostTick` sends. */
-  private lifeSiphonHitsDue = 0;
 
   // Cooldowns
   private phaseHeadAttackCount = 0;
@@ -674,7 +673,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Ticks from a claw's defeat (now) to Olm's next 2-tick heartbeat at least 3 ticks after the claw's
-   * fall seq, which starts `fallOffset` (0 or 1) ticks after the defeat (`clawFallTick`). Recordings:
+   * fall seq, which starts `fallOffset` (0 or 1) ticks after the defeat (`onNpcDefeated`). Recordings:
    * 42/42 P1/P2 head falls and 48/48 grips from the fall seq (great-olm-facts-spec.md).
    */
   private transitionFallDelay(fallOffset: number): number {
@@ -780,8 +779,7 @@ export class GreatOlmEncounter implements Encounter {
     this.pendingHazardDamage = [];
     this.queuedDebugSpheres = [];
     this.pendingHeadHeals = [];
-    this.lifeSiphonHealDue = 0;
-    this.lifeSiphonHitsDue = 0;
+    this.landedLifeSiphonHeals = [];
     this.crystalBursts = [];
     this.lightningBolts = [];
     this.portals = [];
@@ -835,10 +833,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * The part shows `kind` from now and, if given, `next` from its tick (recordings, every transition:
-   * the active object becomes the empty pocket 2 ticks after the part's fall seq; at a rise or regain the
-   * hidden object comes at once and the active one 7 ticks later in the later delayed-action timing,
-   * 16/16, `OeNrkmq8@3447`).
+   * The part shows `kind` from now (`null` keeps the object it shows now) and, if given, `next` from its
+   * tick (timings: great-olm-policy.md, Wall Objects).
    */
   private setPartLoc(part: OlmPart, tick: number, kind: OlmPartLoc | null, next?: PartLocState['next']): void {
     const loc = this.partLocs[part];
@@ -885,9 +881,8 @@ export class GreatOlmEncounter implements Encounter {
    * damage on the same tick (recordings 10/10), in `processPostTick`, which can emit its heal splat.
    */
   private onLifeSiphonHit(info: EncounterPlayerDamageInfo): HookResult {
-    this.lifeSiphonHitsDue++;
     // Five times the HP it took: no more than the player had.
-    this.lifeSiphonHealDue += OLM_LIFE_SIPHON_HEAL_MULTIPLIER * Math.min(info.hpBefore, info.effectiveDamage);
+    this.landedLifeSiphonHeals.push(OLM_LIFE_SIPHON_HEAL_MULTIPLIER * Math.min(info.hpBefore, info.effectiveDamage));
     return { gameMessage: [{ text: 'Your health is sapped!' }] };
   }
 
@@ -1112,15 +1107,17 @@ export class GreatOlmEncounter implements Encounter {
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
     this.stepVictory(ctx);
-    if (this.lifeSiphonHealDue > 0) {
+    const landed = this.landedLifeSiphonHeals;
+    this.landedLifeSiphonHeals = [];
+    const heal = landed.reduce((sum, amount) => sum + amount, 0);
+    if (heal > 0) {
       const head = ctx.world.getNpc(OLM_HEAD_ACTOR_ID);
-      if (head?.alive) applyNpcHealing(head, this.lifeSiphonHealDue, ctx.tickEvents);
-      this.lifeSiphonHealDue = 0;
+      if (head?.alive) applyNpcHealing(head, heal, ctx.tickEvents);
     }
     // A landed siphon hit's cues (recordings): graphic `147` on the player (9/10 saps, 0/13 unsapped)
     // and a sound from the head's NPC tile (14/14, `LkQFdwRQ@4017+8`).
     const player = ctx.world.getPlayer();
-    if (this.lifeSiphonHitsDue > 0 && player) {
+    if (landed.length > 0 && player) {
       const graphic: EncounterGraphicCue = {
         spotAnimId: OLM_SPOTANIMS.lifeSiphonHit,
         target: { kind: 'attached', actorId: player.id },
@@ -1128,11 +1125,10 @@ export class GreatOlmEncounter implements Encounter {
         height: OLM_LIFE_SIPHON_HIT_GRAPHIC_HEIGHT,
       };
       emitEncounterVisual(ctx.tickEvents, { animations: [], projectiles: [], graphics: [graphic] });
-      for (let i = 0; i < this.lifeSiphonHitsDue; i++) {
+      for (let i = 0; i < landed.length; i++) {
         ctx.tickEvents.emit({ type: OLM_LIFE_SIPHON_HIT_EVENT, position: [...OLM_NPC_SPAWNS[this.side].head] });
       }
     }
-    this.lifeSiphonHitsDue = 0;
     return [];
   }
 
@@ -1140,31 +1136,26 @@ export class GreatOlmEncounter implements Encounter {
     if (this.isComplete || this.transitionTicks > 0) return;
     // A defeat adjudicated after a `jump-phase` rebuilt the fight names a part that has since been
     // replaced under the same id by a living one.
-    if (ctx.world.getNpc(defeat.npcId)?.alive) return;
+    const part = ctx.world.getNpc(defeat.npcId);
+    if (part?.alive) return;
+    // The part's fall seq starts with its death processing (`makeOlmDef`), the defeat tick or the
+    // next; the part has not been despawned yet.
+    const fallTick = part?.death?.processTick ?? defeat.tick;
 
     // A head that dies in P3 (only the practice HP slider can kill it before the Head Phase) ends the
     // fight as one in the Head Phase would: P3's head carries into it, so nothing would revive it, and
     // the Head Phase never opens. In P1 and P2 the next rise brings a fresh head.
     if (defeat.npcId === OLM_HEAD_ACTOR_ID && (this.phase === 'head' || this.phase === 3)) {
       this.headPhaseStartTick = null;
-      // The head's fall seq starts with its death processing, as a claw's (`clawFallTick`).
-      this.completeVictory(defeat.tick, this.clawFallTick(defeat, ctx), ctx, ownership);
+      this.completeVictory(defeat.tick, fallTick, ctx, ownership);
       return;
     }
 
     if (defeat.npcId === OLM_LEFT_CLAW_ACTOR_ID) {
-      this.handleClawDefeated('left', defeat.tick, this.clawFallTick(defeat, ctx), ctx);
+      this.handleClawDefeated('left', defeat.tick, fallTick, ctx);
     } else if (defeat.npcId === OLM_RIGHT_CLAW_ACTOR_ID) {
-      this.handleClawDefeated('right', defeat.tick, this.clawFallTick(defeat, ctx), ctx);
+      this.handleClawDefeated('right', defeat.tick, fallTick, ctx);
     }
-  }
-
-  /**
-   * The tick a defeated claw's fall seq starts: its death processing (`olmLeftClawDefinition`), the
-   * defeat tick or the next. The claw has not been despawned yet.
-   */
-  private clawFallTick(defeat: EncounterNpcDefeat, ctx: EncounterContext): number {
-    return ctx.world.getNpc(defeat.npcId)?.death?.processTick ?? defeat.tick;
   }
 
   executeCommand(command: EncounterCommand, ctx: EncounterCommandContext): EncounterCommandResult | undefined {
@@ -1428,7 +1419,6 @@ export class GreatOlmEncounter implements Encounter {
   private canLeftClawPerformSpecials(ctx: EncounterContext): boolean {
     return (
       this.leftClawState === 'active' &&
-      ctx.tick >= this.leftClawRiseEndTick &&
       this.transitionTicks <= 0 &&
       !this.isComplete &&
       ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)?.alive === true
@@ -1890,8 +1880,7 @@ export class GreatOlmEncounter implements Encounter {
   private stepRegenBar(hand: 'left' | 'right', crippleTicks: number, ctx: EncounterContext): void {
     if (crippleTicks > OLM_REGEN_BAR_TICKS) return;
     const filled = OLM_REGEN_BAR_TICKS - crippleTicks;
-    const id = hand === 'left' ? OLM_LEFT_CLAW_REGEN_ACTOR_ID : OLM_RIGHT_CLAW_REGEN_ACTOR_ID;
-    const bar = ctx.world.getNpc(id);
+    const bar = ctx.world.getNpc(OLM_CLAW_REGEN_ACTOR_IDS[hand]);
     if (bar) {
       bar.healthBarVitals = { hp: filled, maxHp: OLM_REGEN_BAR_TICKS };
       return;
@@ -1911,23 +1900,25 @@ export class GreatOlmEncounter implements Encounter {
     );
   }
 
-  private despawnRegenBars(ctx: Pick<EncounterContext, 'world' | 'despawnNpc'>, hand?: 'left' | 'right'): void {
-    for (const [side, id] of [
-      ['left', OLM_LEFT_CLAW_REGEN_ACTOR_ID],
-      ['right', OLM_RIGHT_CLAW_REGEN_ACTOR_ID],
-    ] as const) {
-      if ((hand === undefined || hand === side) && ctx.world.getNpc(id)) ctx.despawnNpc(id);
+  private despawnRegenBars(
+    ctx: Pick<EncounterContext, 'world' | 'despawnNpc'>,
+    hands: readonly ('left' | 'right')[] = ['left', 'right'],
+  ): void {
+    for (const hand of hands) {
+      const id = OLM_CLAW_REGEN_ACTOR_IDS[hand];
+      if (ctx.world.getNpc(id)) ctx.despawnNpc(id);
     }
   }
 
   /** P3: a claw left down for the whole window comes back at full HP, unattackable for its first ticks. */
   private reviveClaw(hand: 'left' | 'right', ctx: EncounterContext): void {
-    this.despawnRegenBars(ctx, hand);
+    this.despawnRegenBars(ctx, [hand]);
     const spawns = OLM_NPC_SPAWNS[this.side];
     const targetableFromTick = ctx.tick + OLM_PART_UNATTACKABLE_TICKS;
+    const riseEndTick = ctx.tick + OLM_RISE_TO_ACTIVE_LOC_TICKS;
     this.setPartLoc(hand === 'left' ? 'leftClaw' : 'rightClaw', ctx.tick, 'hidden', {
       kind: 'active',
-      tick: ctx.tick + OLM_RISE_SEQ_DELAY_TICKS + OLM_RISE_ANIM_TICKS,
+      tick: riseEndTick,
     });
     if (hand === 'left') {
       this.leftClawState = 'active';
@@ -1937,7 +1928,7 @@ export class GreatOlmEncounter implements Encounter {
       // the rise is over; the SPECIAL step during the rise is skipped without using it up (3/3 recorded
       // regains: `aubQPjl1@6175`, `kyaBh0bd@7966`, `gUS5-fHs@4980`).
       this.specialIndex = 0;
-      this.leftClawRiseEndTick = ctx.tick + OLM_RISE_SEQ_DELAY_TICKS + OLM_RISE_ANIM_TICKS;
+      this.leftClawRiseEndTick = riseEndTick;
       this.schedulePartOneShotAnim(
         this.leftClawAnim,
         OLM_SEQS.leftClaw.rise,
@@ -2056,25 +2047,9 @@ export class GreatOlmEncounter implements Encounter {
       kind: 'empty',
       tick: fallTick + OLM_FALL_TO_EMPTY_LOC_TICKS,
     });
-    if (hand === 'left') {
-      this.schedulePartOneShotAnim(
-        this.leftClawAnim,
-        OLM_SEQS.leftClaw.fall,
-        fallTick,
-        tick,
-        3,
-        OLM_SEQS.leftClaw.hidden,
-      );
-    } else {
-      this.schedulePartOneShotAnim(
-        this.rightClawAnim,
-        OLM_SEQS.rightClaw.fall,
-        fallTick,
-        tick,
-        3,
-        OLM_SEQS.rightClaw.hidden,
-      );
-    }
+    const [anim, seqs] =
+      hand === 'left' ? [this.leftClawAnim, OLM_SEQS.leftClaw] : [this.rightClawAnim, OLM_SEQS.rightClaw];
+    this.schedulePartOneShotAnim(anim, seqs.fall, fallTick, tick, 3, seqs.hidden);
   }
 
   /**
@@ -2094,15 +2069,10 @@ export class GreatOlmEncounter implements Encounter {
     this.headState = 'fallen';
     this.setPartLoc('head', ctx.tick, null, { kind: 'empty', tick: ctx.tick + OLM_FALL_TO_EMPTY_LOC_TICKS });
     this.setPartOneShotAnim(this.headAnim, OLM_SEQS.headNormal.fall, ctx.tick, 3, OLM_SEQS.headNormal.hidden);
-    ctx.tickEvents.emit({
-      type: OLM_PHASE_ANIM_EVENT,
-      kind: 'fall',
-      position: [...OLM_SOUND_ORIGINS[this.side].head],
-    });
+    this.emitPhaseAnimSound(ctx, 'fall');
     this.clearTemporaryEffects();
     if (ctx.world.getNpc(OLM_HEAD_ACTOR_ID)) ctx.despawnNpc(OLM_HEAD_ACTOR_ID);
     // Waves from fall + 6 through the rise (fall + 34): 15 waves (recordings: 22/22 transitions).
-    // `fall + 6` has opposite mod-4 parity from `fall`, so a `2 mod 4` fall opens single (1) and `0 mod 4` opens triple (3).
     // The action clock ran until this tick (not on it): `fall + 6` is an action beat when the timer,
     // which would reach 0 on `fall + headActionTimer - 1`, is 3 mod 4 now.
     this.crystalWaves = {
@@ -2146,7 +2116,7 @@ export class GreatOlmEncounter implements Encounter {
     this.rightClawState = 'active';
     this.resetClawTimers();
 
-    const activeLocAt = { kind: 'active', tick: ctx.tick + OLM_RISE_SEQ_DELAY_TICKS + OLM_RISE_ANIM_TICKS } as const;
+    const activeLocAt = { kind: 'active', tick: ctx.tick + OLM_RISE_TO_ACTIVE_LOC_TICKS } as const;
     for (const part of ['head', 'leftClaw', 'rightClaw'] as const)
       this.setPartLoc(part, ctx.tick, 'hidden', activeLocAt);
     // Still below the wall until the rise animations start (OLM_RISE_SEQ_DELAY_TICKS).
@@ -2208,11 +2178,7 @@ export class GreatOlmEncounter implements Encounter {
       OLM_RISE_ANIM_TICKS,
       OLM_SEQS.rightClaw.idle,
     );
-    ctx.tickEvents.emit({
-      type: OLM_PHASE_ANIM_EVENT,
-      kind: 'rise',
-      position: [...OLM_SOUND_ORIGINS[this.side].head],
-    });
+    this.emitPhaseAnimSound(ctx, 'rise');
   }
 
   /**
@@ -2226,12 +2192,10 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * The head's death, which decides the fight. Its fall seq starts with the death processing
-   * (`fallTick`, the death tick or the next); 2 ticks later (recordings 22/22, the chat 21/21) its
-   * object becomes the empty pocket, the exit crystal shatters and the exit chat comes; 4 more and the
-   * crystal is gone and the chest stands (`stepVictory`), and the win is declared then. Hits already
-   * in flight still land (`gUS5-fHs@5354+1`, `ByLHHnoS@4818+1`); one that kills the player ends the
-   * closeout as a win at once.
+   * The head's death, which decides the fight (great-olm-policy.md, Victory Cleanup). Its fall seq
+   * starts with the death processing (`fallTick`, the death tick or the next); the exit comes
+   * {@link OLM_FALL_TO_EMPTY_LOC_TICKS} later and the win {@link OLM_EXIT_CRYSTAL_SHATTER_TICKS} after
+   * that (`stepVictory`).
    */
   private completeVictory(
     tick: number,
@@ -2256,9 +2220,8 @@ export class GreatOlmEncounter implements Encounter {
     this.victory = { fallTick, exitTick, completionTick };
     // The cleared hazards' cues go too; the head's autos in flight still land, so theirs stay.
     this.cueCut = { beforeTick: tick + 1, includesAutos: false };
-    if (fallTick <= tick) this.emitHeadFallSound(ctx);
-    // Policy: the fight is over, so the hazards still in flight are cleared. In the game they play out
-    // (fresh crystal shatters after the head's death in 22/22 recorded full views; great-olm-policy.md).
+    if (fallTick <= tick) this.emitPhaseAnimSound(ctx, 'fall');
+    // Policy: the hazards still in flight are cleared; in the game they play out.
     this.clearAllHazardState();
     this.reinstallArenaConfig();
     if (ownership === 'encounter-owned') {
@@ -2273,8 +2236,8 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
-  private emitHeadFallSound(ctx: EncounterContext): void {
-    ctx.tickEvents.emit({ type: OLM_PHASE_ANIM_EVENT, kind: 'fall', position: [...OLM_SOUND_ORIGINS[this.side].head] });
+  private emitPhaseAnimSound(ctx: EncounterContext, kind: 'fall' | 'rise'): void {
+    ctx.tickEvents.emit({ type: OLM_PHASE_ANIM_EVENT, kind, position: [...OLM_SOUND_ORIGINS[this.side].head] });
   }
 
   /**
@@ -2285,7 +2248,7 @@ export class GreatOlmEncounter implements Encounter {
     const victory = this.victory;
     if (victory === null) return;
     this.tickPartAnimReturn(this.headAnim, ctx.tick);
-    if (ctx.tick === victory.fallTick) this.emitHeadFallSound(ctx);
+    if (ctx.tick === victory.fallTick) this.emitPhaseAnimSound(ctx, 'fall');
     if (ctx.tick === victory.exitTick) {
       // The exit crystal (LOC `30018`) shatters: seq `7506`, its sounds from its corner tile, and
       // graphic `1337` on the floor of the chest's tile, 5 cycles late (recordings 22/22).
@@ -2426,9 +2389,8 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * A bolt keeps travelling after a hit (recordings). Its graphic (`1356`, 45 cycles) is sent anew on
-   * each tile it moves to, so the last one fades out behind it: one per bolt per tick in the late
-   * timing the simulator keeps (great-olm-policy.md). In the other timing every recorded bolt (542)
-   * has two on the cast tick, its start tile and the next.
+   * each tile it moves to, so the last one fades out behind it: one per bolt per tick in the later
+   * delayed-action timing the simulator keeps (great-olm-policy.md).
    */
   private stepLightningBolts(
     ctx: EncounterContext,

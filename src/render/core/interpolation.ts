@@ -1,4 +1,4 @@
-import type { Coordinate } from '../../types/simulation';
+import type { Coordinate, PlayerForcedMove } from '../../types/simulation';
 import type { StartPositionPreparation } from '../../types/startPositionPreparation';
 
 /**
@@ -201,11 +201,11 @@ export class PlayerVisualTracker {
 
   /**
    * Glide onto `tile` as a forced move (`SimulationState.playerForcedMove`) over `durationMs` of
-   * animation time, at 1x speed: a tick, less whatever part of it is already drawn. Any route still
+   * animation time (a tick at 1x speed, less whatever part of it is already drawn). Any route still
    * queued is finished first (it ends on the move's start), then the actor slides straight there on
    * the standing pose: not walking, facing left alone, and never held back by a primary animation.
    */
-  startForcedMove([tileX, tileY]: Coordinate, durationMs: number): void {
+  startForcedMove([tileX, tileY]: Readonly<Coordinate>, durationMs: number): void {
     const end = this.pathLength > 0 ? this.pathQueue[this.pathQueue.length - 1] : null;
     if (end) this.placeAt(end.x * TILE_UNITS, end.y * TILE_UNITS);
     this.pathQueue = [];
@@ -228,7 +228,7 @@ export class PlayerVisualTracker {
    * `remainingMs` of it still to run onto `to`. A replay step can span time from before the move
    * began, which a glide timed from its first frame would spend on the move.
    */
-  syncForcedMove([x, y]: readonly [number, number], to: Coordinate, remainingMs: number): void {
+  syncForcedMove([x, y]: readonly [number, number], to: Readonly<Coordinate>, remainingMs: number): void {
     this.pathQueue = [];
     this.pathHead = 0;
     this.placeAt(x * TILE_UNITS, y * TILE_UNITS);
@@ -244,10 +244,10 @@ export class PlayerVisualTracker {
       this.finishForcedGlide();
       return;
     }
-    this.worldXFloat = glide.fromX + (glide.toX - glide.fromX) * progress;
-    this.worldYFloat = glide.fromY + (glide.toY - glide.fromY) * progress;
-    this.worldX = Math.trunc(this.worldXFloat);
-    this.worldY = Math.trunc(this.worldYFloat);
+    this.placeAt(
+      glide.fromX + (glide.toX - glide.fromX) * progress,
+      glide.fromY + (glide.toY - glide.fromY) * progress,
+    );
   }
 
   private finishForcedGlide(): void {
@@ -654,7 +654,7 @@ export function calculateVisualPlayerPosition(
   currentPos: Readonly<Coordinate>,
   tickProgress: number,
   fallbackAngle = 0,
-  forcedMove?: { readonly from: Readonly<Coordinate>; readonly to: Readonly<Coordinate> },
+  forcedMove?: PlayerForcedMove,
 ): { position: [number, number]; isVisuallyMoving: boolean; facingAngle: number } {
   if (forcedMove) {
     const progress = Math.max(0, Math.min(tickProgress, 1));

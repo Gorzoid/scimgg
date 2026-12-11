@@ -1,4 +1,11 @@
 import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
+import {
+  type EncounterGraphicCue,
+  type EncounterGraphicTarget,
+  isEncounterVisualEvent,
+  type NpcProjectileCue,
+} from '../../../core/events/encounterVisual';
+import type { GameEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import type { ObjType } from '../../../rs/config/objtype/ObjType';
 import type { ObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
@@ -184,4 +191,36 @@ export function olmState(engine: SimulationEngine) {
   const snapshot = engine.getEncounterSnapshot();
   if (!isGreatOlmSnapshot(snapshot)) throw new Error('Expected great_olm snapshot');
   return snapshot.state;
+}
+
+export type ChatLine = { readonly text: string; readonly color?: string };
+
+/** Every chat line the events send, with its colour only when it has one. */
+export function chatLinesOf(events: readonly GameEvent[]): ChatLine[] {
+  return events.flatMap((ev) =>
+    ev.type === 'game_message'
+      ? (ev as { readonly segments: readonly ChatLine[] }).segments.map(({ text, color }) =>
+          color === undefined ? { text } : { text, color },
+        )
+      : [],
+  );
+}
+
+export function graphicsOf(events: readonly GameEvent[], spotAnimId: number): EncounterGraphicCue[] {
+  return events
+    .filter(isEncounterVisualEvent)
+    .flatMap((ev) => ev.graphics)
+    .filter((g) => g.spotAnimId === spotAnimId);
+}
+
+export function projectilesOf(events: readonly GameEvent[], spotAnimId: number): NpcProjectileCue[] {
+  return events
+    .filter(isEncounterVisualEvent)
+    .flatMap((ev) => ev.projectiles)
+    .filter((p) => p.spotAnimId === spotAnimId);
+}
+
+export function tileOf(target: EncounterGraphicTarget): Coordinate {
+  if (target.kind !== 'tile') throw new Error(`Expected a tile target, got ${target.kind}`);
+  return [...target.position];
 }

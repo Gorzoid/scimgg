@@ -19,16 +19,24 @@ const OLM_SPHERE_PROJECTILES = new Set<number>([
   OLM_SPOTANIMS.meleeSphere,
 ]);
 
+/** Sound `id` from the event's `position`, heard within `range` tiles (unplaced without a position). */
+function areaSoundRule(type: string, id: number, range: number): SoundRule {
+  return {
+    resolve: (event) => {
+      if (event.type !== type) return silent;
+      const position = coordinateFrom('position' in event ? event.position : undefined);
+      return play({ id, ...(position ? { position, range, channel: 'area' as const } : {}) });
+    },
+    preloadIds: [id],
+  };
+}
+
 /**
  * Great Olm audio layer, mapped 1:1 from verified RSProx packet captures (`sub-843`,
  * `sub-3282`, `sub-3285`, `sub-3389`, `sub-820`) and OpenRS2 cache 2772 synth patches. Delays and
- * ranges follow the outside.wiki encounter recordings (local archive, revisions 242/243): magic auto
- * 3749 (12 cycles, range 13), ranged auto 1784 (12, 15), sphere launch 1784 (10, 15), Life Siphon
- * launch 1784 (12, 15), Crystal Burst 3821 (30, range 2, a tick after the eruption), falling crystal
- * shatter 1021 (0, range 4), rise 3405 (15, 15) and fall 3405 (0, 15), Left Claw specials and the Auto-Heal's
- * cast and end 1551 (0, 15), lightning tiles 3887 (0, range 3), a P1/P2 transition wave 3834 (0, range 15), a missed magic auto's splash 227 (at its arrival, range 2, from the player's tile), a portal warp 200 (0, range 3, from the
- * tile left), a landed Life Siphon 124 (0, range 10, from the head's NPC tile) and the exit crystal's
- * shatter 1021 (0, 10) with 3821 (5, 10). Positions are where the game plays them from (`OLM_SOUND_ORIGINS`).
+ * ranges follow the outside.wiki encounter recordings (local archive, revisions 242/243; each sound's
+ * evidence in great-olm-facts-spec.md). Each event carries the position the game plays its sound from
+ * (`OLM_SOUND_ORIGINS`), not necessarily an NPC's tile.
  */
 export const olmAudioRules: Record<string, SoundRule> = {
   encounter_visual: {
@@ -101,6 +109,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
     resolve: (event) => {
       if (event.type !== OLM_CRYSTAL_BURST_EVENT) return silent;
       const position = coordinateFrom(event.position);
+      // A tick after the eruption, as its large crystals go.
       return play({
         id: 3821,
         delayCycles: 30,
@@ -109,17 +118,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
     },
     preloadIds: [3821],
   },
-  [OLM_CLAW_SPECIAL_EVENT]: {
-    resolve: (event) => {
-      if (event.type !== OLM_CLAW_SPECIAL_EVENT) return silent;
-      const position = coordinateFrom(event.position);
-      return play({
-        id: 1551,
-        ...(position ? { position, range: 15, channel: 'area' as const } : {}),
-      });
-    },
-    preloadIds: [1551],
-  },
+  [OLM_CLAW_SPECIAL_EVENT]: areaSoundRule(OLM_CLAW_SPECIAL_EVENT, 1551, 15),
   [OLM_MAGIC_SPLASH_EVENT]: {
     resolve: (event) => {
       if (event.type !== OLM_MAGIC_SPLASH_EVENT) return silent;
@@ -133,30 +132,9 @@ export const olmAudioRules: Record<string, SoundRule> = {
     },
     preloadIds: [227],
   },
-  [OLM_TRANSITION_WAVE_EVENT]: {
-    resolve: (event) => {
-      if (event.type !== OLM_TRANSITION_WAVE_EVENT) return silent;
-      const position = coordinateFrom(event.position);
-      return play({ id: 3834, ...(position ? { position, range: 15, channel: 'area' as const } : {}) });
-    },
-    preloadIds: [3834],
-  },
-  [OLM_PORTAL_WARP_EVENT]: {
-    resolve: (event) => {
-      if (event.type !== OLM_PORTAL_WARP_EVENT) return silent;
-      const position = coordinateFrom(event.position);
-      return play({ id: 200, ...(position ? { position, range: 3, channel: 'area' as const } : {}) });
-    },
-    preloadIds: [200],
-  },
-  [OLM_LIFE_SIPHON_HIT_EVENT]: {
-    resolve: (event) => {
-      if (event.type !== OLM_LIFE_SIPHON_HIT_EVENT) return silent;
-      const position = coordinateFrom(event.position);
-      return play({ id: 124, ...(position ? { position, range: 10, channel: 'area' as const } : {}) });
-    },
-    preloadIds: [124],
-  },
+  [OLM_TRANSITION_WAVE_EVENT]: areaSoundRule(OLM_TRANSITION_WAVE_EVENT, 3834, 15),
+  [OLM_PORTAL_WARP_EVENT]: areaSoundRule(OLM_PORTAL_WARP_EVENT, 200, 3),
+  [OLM_LIFE_SIPHON_HIT_EVENT]: areaSoundRule(OLM_LIFE_SIPHON_HIT_EVENT, 124, 10),
   [OLM_EXIT_CRYSTAL_EVENT]: {
     resolve: (event) => {
       if (event.type !== OLM_EXIT_CRYSTAL_EVENT) return silent;
@@ -169,17 +147,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
     },
     preloadIds: [1021, 3821],
   },
-  [OLM_AUTO_HEAL_END_EVENT]: {
-    resolve: (event) => {
-      if (event.type !== OLM_AUTO_HEAL_END_EVENT) return silent;
-      const position = coordinateFrom(event.position);
-      return play({
-        id: 1551,
-        ...(position ? { position, range: 15, channel: 'area' as const } : {}),
-      });
-    },
-    preloadIds: [1551],
-  },
+  [OLM_AUTO_HEAL_END_EVENT]: areaSoundRule(OLM_AUTO_HEAL_END_EVENT, 1551, 15),
   [OLM_PHASE_ANIM_EVENT]: {
     resolve: (event) => {
       if (event.type !== OLM_PHASE_ANIM_EVENT) return silent;

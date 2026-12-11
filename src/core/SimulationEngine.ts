@@ -711,14 +711,13 @@ export class SimulationEngine {
   /** See {@link EncounterContext.forceMovePlayer}. */
   private forceMovePlayer(position: Coordinate, sequenceId: number | undefined): void {
     const player = this.player();
-    const tick = this.worldState.tick;
     const from = [...player.position] as Coordinate;
     player.position = [...position] as Coordinate;
     player.previousPosition = player.position;
     player.movementPath = [];
     player.isMoving = false;
     player.isRunning = false;
-    player.forcedMove = { tick, from, to: [...position] as Coordinate };
+    player.forcedMove = { tick: this.worldState.tick, from, to: [...position] as Coordinate };
     // A pickup is walked to along the walk target, which ends here. The attack target and an NPC
     // interaction are walked to on their own, so they survive, idle for this tick only.
     player.pendingItemPickup = null;
@@ -730,14 +729,6 @@ export class SimulationEngine {
       to: [...position] as Coordinate,
       ...(sequenceId === undefined ? {} : { sequenceId }),
     });
-  }
-
-  /**
-   * Whether a forced move this tick holds the player's own turn (no step, attack or NPC interaction)
-   * while keeping their targets for the next ({@link EncounterContext.forceMovePlayer}).
-   */
-  private isPlayerTurnHeld(tick: number): boolean {
-    return this.player().forcedMove?.tick === tick;
   }
 
   /** See {@link EncounterContext.lockPlayerActionsUntil}. */
@@ -1691,7 +1682,8 @@ export class SimulationEngine {
 
     // BAND 4 — PLAYER post-move interaction. A forced move holds it for the tick, target kept, so an
     // attack due now fires next tick (Great Olm Crystal Burst recordings: 0 of 16 fired on the shove).
-    if (!this.isPlayerTurnHeld(nextTick)) {
+    // Its discarded walk target already held the step and the NPC interaction.
+    if (player.forcedMove?.tick !== nextTick) {
       processPlayerAutoAttack(player, {
         random: this.rollCombat,
         world: this.worldState,

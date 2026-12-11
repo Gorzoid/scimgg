@@ -1000,7 +1000,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
           state.playerMovementPath,
           state.playerPosition,
           tickProgress,
-          undefined,
+          state.playerFacingAngle,
           state.playerForcedMove,
         );
 

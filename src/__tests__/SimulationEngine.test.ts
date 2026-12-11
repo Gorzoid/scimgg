@@ -1982,7 +1982,6 @@ describe('SimulationEngine', () => {
         activationClock: null,
         logged: [{ tick: callback.tick, type: EventType.PRAYER_CHANGE, from: PrayerType.ProtectMagic, to: null }],
         emitted: [
-          // Taken down by the game, not a click, so without the click's prayer-off sound.
           {
             type: 'prayer_changed',
             tick: callback.tick,
