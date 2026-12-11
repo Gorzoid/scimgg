@@ -3772,6 +3772,36 @@ describe('RenderViewport3D replay history', () => {
     expect(view.projection3D.getCameraState()).toMatchObject({ targetX: 31.5, targetY: 44.5 });
   });
 
+  it('draws a replayed forced move from the playhead, whether stepped onto or stepped across', () => {
+    const before: SimulationState = { ...makeSimulationState(), currentTick: 26, playerPosition: [22, 22] };
+    before.playerPreviousPosition = before.playerPosition;
+    const shoved: SimulationState = {
+      ...makeSimulationState(),
+      currentTick: 27,
+      playerPosition: [24, 22],
+      playerPreviousPosition: [24, 22],
+      playerForcedMove: { from: [22, 22], to: [24, 22] },
+    };
+    const frames = [
+      { state: before, events: [] },
+      { state: shoved, events: [] },
+    ];
+    for (const [fromMs, toMs, expected] of [
+      [0, 600, [22, 22]],
+      [300, 900, [23, 22]],
+    ] as const) {
+      const store = new ReplayFrameStore();
+      store.setHistory(frames);
+      const view = mountWithStore(store, { replayIsReplaying: true, replayFrameIndex: 0 });
+      act(() => store.set(fromMs, undefined));
+      view.renderFrame();
+      act(() => store.set(toMs, undefined));
+      expect(view.renderFrame()?.playerVisual?.position, `${fromMs} -> ${toMs}`).toEqual(expected);
+      act(() => store.set(1200, undefined));
+      expect(view.renderFrame()?.playerVisual?.position).toEqual([24, 22]);
+    }
+  });
+
   it('cancels an existing drag when camera ownership arrives through the raw store', () => {
     const store = new ReplayFrameStore();
     const view = mountWithStore(store, { replayIsReplaying: true, replayFrameIndex: 0 });

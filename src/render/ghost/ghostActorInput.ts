@@ -57,6 +57,8 @@ export interface GhostFrame {
   readonly tile: GhostTile;
   /** The tiles stepped this tick, in order (empty when standing). */
   readonly path: readonly GhostTile[];
+  /** A forced move this tick, glided from `from` rather than walked. */
+  readonly forcedMove?: { readonly from: GhostTile; readonly to: GhostTile };
   /** OSRS angle after the tick (0 = south, 512 = west, 1024 = north, 1536 = east). */
   readonly facing: number;
   readonly running: boolean;

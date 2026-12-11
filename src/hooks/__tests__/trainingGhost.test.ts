@@ -1,17 +1,21 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { GameEvent } from '../../core/events/types';
+import { SimulationEngine } from '../../core/SimulationEngine';
 import { getPlayerBlockAnimations } from '../../data/weaponAnimations';
+import { LobbyEncounter } from '../../encounters/lobby/LobbyEncounter';
+import { sampleGhostPose } from '../../render/ghost/ghostSampling';
 import { type FakeFrame, FakeHost } from '../../training/__tests__/fakeHost';
 import { open, prayerSwitch, waveLane } from '../../training/__tests__/sessionFixtures';
 import { engineFor, saveArena } from '../../training/__tests__/testEngine';
 import { createAuthoring } from '../../training/authoring';
-import type { ActorFrame, PlayerCue } from '../../training/performance';
+import { type ActorFrame, actorFrameOf, type PlayerCue } from '../../training/performance';
 import { spokenTicks } from '../../training/reading';
 import { TrainingSession } from '../../training/session';
 import { walkTo } from '../../training/tech';
 import { type ExampleTrack, upcomingFootprints } from '../../training/track';
-import { PrayerType } from '../../types/simulation';
+import { PrayerType, type SimulationState } from '../../types/simulation';
 import { setStorageNamespace } from '../../util/storage';
 import { GHOST_LABEL, GhostInputSource, ghostFrame, ghostFrames } from '../trainingGhost';
 
@@ -228,6 +232,23 @@ describe('frame mapping', () => {
       clicks: [{ tile: [10, 12] }],
     });
     expect(ghostFrame({ ...base, prayers: { ...base.prayers, protection: null } }).overheadPrayer).toBeNull();
+  });
+
+  it('glides a forced move and plays its sequence, as the replay draws the player', () => {
+    const state = {
+      ...new SimulationEngine({ encounter: new LobbyEncounter() }).getState(),
+      currentTick: 40,
+      playerPreviousPosition: [33, 25],
+      playerPosition: [33, 25],
+      playerMovementPath: [],
+      playerForcedMove: { from: [31, 25], to: [33, 25] },
+    } satisfies SimulationState;
+    const shove = { type: 'player_forced_move', eventId: 7, tick: 40, from: [31, 25], to: [33, 25], sequenceId: 1114 };
+    const frame = ghostFrame(
+      actorFrameOf({ tick: 40, state, events: [shove as GameEvent], walkHeld: false, walkTarget: null }, []),
+    );
+    expect(sampleGhostPose([frame], 40, 0.5)?.visual).toMatchObject({ position: [32, 25], isVisuallyMoving: false });
+    expect(frame.cues).toEqual([{ kind: 'forced_move', sequenceIds: [1114] }]);
   });
 
   it('carries a gear change, and flinches with the gear worn after the tick', () => {

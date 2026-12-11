@@ -1935,8 +1935,19 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       };
       tracker.setPrimaryAnimBlocking(primaryAnimMovementBlock.blocksRunning, primaryAnimMovementBlock.blocksWalking);
 
+      const forcedMove = currentState.playerForcedMove;
+      // A replay step can start before the forced move does, so its pose comes from the playhead.
+      // Turning still runs on the step's time.
+      if (replayPresentation && forcedMove) {
+        tracker.advance(replayDeltaMs, 1);
+        tracker.syncForcedMove(
+          replayPresentation.playerVisual.position,
+          forcedMove.to,
+          (1 - replayPresentation.tickProgress) * OSRS_TICK_MS,
+        );
+      }
       const playerVisual = replayPresentation
-        ? tracker.advance(replayDeltaMs, 1)
+        ? tracker.advance(forcedMove ? 0 : replayDeltaMs, 1)
         : tracker.advance(
             restoredSample?.firstFrame && !restoredSample.held ? tickProgress * tickIntervalMs : actorDeltaMs,
             speedMultiplierRef.current,

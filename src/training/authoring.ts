@@ -185,6 +185,7 @@ const FRAME_FIELDS = [
   'tile',
   'previousTile',
   'path',
+  'forcedMove',
   'facing',
   'moving',
   'running',

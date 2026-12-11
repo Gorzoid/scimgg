@@ -1114,6 +1114,7 @@ export class CombatSystem {
       ricochets: override.ricochets,
       weaponMotion: override.weaponMotion,
       sourceDeathPolicy: override.sourceDeathPolicy,
+      ...(override.splashesOnMiss ? { splashesOnMiss: true } : {}),
     };
   }
 

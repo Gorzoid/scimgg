@@ -39,6 +39,7 @@ export function ghostFrame(frame: ActorFrame): GhostFrame {
     previousTile: frame.previousTile,
     tile: frame.tile,
     path: frame.path,
+    ...(frame.forcedMove ? { forcedMove: frame.forcedMove } : {}),
     facing: frame.facing,
     running: frame.running,
     attackTarget: frame.target,

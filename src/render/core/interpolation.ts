@@ -1,4 +1,4 @@
-import type { Coordinate, PlayerForcedMove } from '../../types/simulation';
+import type { Coordinate } from '../../types/simulation';
 import type { StartPositionPreparation } from '../../types/startPositionPreparation';
 
 /**
@@ -223,6 +223,18 @@ export class PlayerVisualTracker {
     if (!(durationMs > 0)) this.finishForcedGlide();
   }
 
+  /**
+   * Put a forced move's glide at `position`, sampled from an absolute playhead (a replay frame), with
+   * `remainingMs` of it still to run onto `to`. A replay step can span time from before the move
+   * began, which a glide timed from its first frame would spend on the move.
+   */
+  syncForcedMove([x, y]: readonly [number, number], to: Coordinate, remainingMs: number): void {
+    this.pathQueue = [];
+    this.pathHead = 0;
+    this.placeAt(x * TILE_UNITS, y * TILE_UNITS);
+    this.startForcedMove(to, remainingMs);
+  }
+
   private advanceForcedGlide(deltaMs: number): void {
     const glide = this.forcedGlide;
     if (!glide) return;
@@ -248,8 +260,8 @@ export class PlayerVisualTracker {
   private placeAt(subX: number, subY: number): void {
     this.worldXFloat = subX;
     this.worldYFloat = subY;
-    this.worldX = subX;
-    this.worldY = subY;
+    this.worldX = Math.trunc(subX);
+    this.worldY = Math.trunc(subY);
   }
 
   /**
@@ -642,7 +654,7 @@ export function calculateVisualPlayerPosition(
   currentPos: Readonly<Coordinate>,
   tickProgress: number,
   fallbackAngle = 0,
-  forcedMove?: Readonly<PlayerForcedMove>,
+  forcedMove?: { readonly from: Readonly<Coordinate>; readonly to: Readonly<Coordinate> },
 ): { position: [number, number]; isVisuallyMoving: boolean; facingAngle: number } {
   if (forcedMove) {
     const progress = Math.max(0, Math.min(tickProgress, 1));

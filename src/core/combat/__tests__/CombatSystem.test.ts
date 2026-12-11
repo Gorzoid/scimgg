@@ -1220,6 +1220,27 @@ describe('CombatSystem', () => {
     });
   });
 
+  it('keeps a bridge-resolved miss that splashes free of a block splat on the player', () => {
+    const system = new CombatSystem();
+    const world = makeWorldState(10);
+    const attacker = world.actors.get('yama');
+    const target = world.getPlayer();
+    if (!attacker || !target) throw new Error('Expected combat fixtures');
+    const bridge = makeBridge({
+      resolveAttack: () => ({
+        style: 'magic',
+        rolledDamage: 0,
+        accuracySucceeded: false,
+        impactDelayTicks: 0,
+        splashesOnMiss: true,
+      }),
+    });
+    system.processAttack(world, attacker, target, bridge);
+    const events = bridge.events.flush();
+    expect(events.some((event) => event.type === 'hit_applied')).toBe(true);
+    expect(events.some((event) => event.type === 'hitsplat_spawned')).toBe(false);
+  });
+
   describe('processAttackRequest', () => {
     it('delivers an encounter-approved request while the attacker has a private cooldown', () => {
       // Given: a normal attack has scheduled the NPC's next attack for tick 14.

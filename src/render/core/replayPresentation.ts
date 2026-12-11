@@ -1,6 +1,6 @@
 import type { ReplayFramePreview, ReplayFrameSnapshot } from '../../core/replayFrameStore';
 import { frameIndexAtMs, frameStartMs } from '../../core/replayTimeline';
-import { type Coordinate, OSRS_TICK_MS, type PlayerForcedMove } from '../../types/simulation';
+import { type Coordinate, OSRS_TICK_MS } from '../../types/simulation';
 import { calculateVisualPlayerPosition, type PlayerVisualState } from './interpolation';
 
 /** The player facts of one recorded tick that its pose is sampled from. */
@@ -9,7 +9,7 @@ export interface RecordedPlayerMotion {
   readonly path: readonly Readonly<Coordinate>[];
   readonly tile: Readonly<Coordinate>;
   /** A forced move this tick, glided rather than walked (`SimulationState.playerForcedMove`). */
-  readonly forcedMove?: Readonly<PlayerForcedMove>;
+  readonly forcedMove?: { readonly from: Readonly<Coordinate>; readonly to: Readonly<Coordinate> };
   readonly facing: number;
   /** Holding an attack target: the recorded facing wins over the step direction. */
   readonly attacking: boolean;
