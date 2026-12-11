@@ -79,7 +79,6 @@ export interface GreatOlmPublicState {
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];
   readonly lifeSiphons: readonly OlmLifeSiphonSnapshot[];
-  readonly playerFrozenTicks: number;
 }
 
 export interface GreatOlmVisuals {

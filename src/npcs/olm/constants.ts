@@ -109,6 +109,11 @@ export const OLM_SEQS = {
 } as const;
 
 export const OLM_SPOTANIMS = {
+  /**
+   * `raids_olm_central_shattercrystal`: a Crystal Burst tile's shatter as its large crystal goes
+   * (cache 2772: model 27229, seq 7502).
+   */
+  crystalBurstShatter: 1338,
   magicAuto: 1339,
   rangeAuto: 1340,
   magicSphere: 1341,

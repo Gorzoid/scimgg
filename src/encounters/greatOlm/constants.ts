@@ -13,6 +13,22 @@ export const OLM_CLAW_SPECIAL_EVENT = 'olm_claw_special';
 /** A Crystal Burst erupting at `position` (its sound cue; the eruption has no graphic). */
 export const OLM_CRYSTAL_BURST_EVENT = 'olm_crystal_burst';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
+/** The Left Claw's Auto-Heal running its course (its end sound). */
+export const OLM_AUTO_HEAL_END_EVENT = 'olm_auto_heal_end';
+
+/**
+ * Where the game plays Olm's area sounds from, per wall (recordings, every `area_sound`): the Left
+ * Claw's specials `1551` (East `[38, 38]` 281, West `[25, 48]` 265), its Auto-Heal cast and end, also
+ * `1551` (West `[20, 48]` 55; on the East at the specials' origin), and the head's fall and rise `3405`
+ * (120). Not the NPCs' tiles.
+ */
+export const OLM_SOUND_ORIGINS: Record<
+  OlmSide,
+  { readonly clawSpecial: Coordinate; readonly autoHeal: Coordinate; readonly head: Coordinate }
+> = {
+  east: { clawSpecial: [38, 38], autoHeal: [38, 38], head: [38, 44] },
+  west: { clawSpecial: [25, 48], autoHeal: [20, 48], head: [25, 44] },
+};
 
 /** Region 12889 = map square (50, 89). */
 export const OLM_MAP_X = 50;

@@ -214,9 +214,11 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       P3 ticks, or on the tick the second claw dies, is still healed, and whether the head enters the
       head phase at full HP.
     - *Implemented*: the head keeps its P3 actor and HP into the head phase (`enterHeadPhase` only
-      changes the phase). A hit resolved before the switch is still healed on the following tick,
-      since `completeNpcBand` applies pending head heals in every phase; a hit resolved after the
-      switch is not healed.
+      changes the phase). The switch comes with the final stand message, 3 or 4 ticks after the last
+      claw's defeat in the simulator (item 14), so hits in those ticks are still P3 hits; a head
+      killed in them (only the practice HP slider can) ends the fight without a Head Phase. A hit resolved before the switch
+      is still healed on the following tick, since `completeNpcBand` applies pending head heals in
+      every phase; a hit resolved after the switch is not healed.
     - *Practice note*: a head hit outside the head phase is lethal only if the practice HP slider
       puts the head below that hit (the phase chips rebuild their phase). The simulator does not guard against this, by choice: the
       head cannot die there in a normal fight.
@@ -235,13 +237,17 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
 13. **Right Claw Death `+8t` Special-Slot Shift (resolved)**:
     - *Implemented*: When Right Claw dies (`7352`) while Left Claw lives, Left Claw's solo-grip
       transition (`7363` `crippleFromOpen` or `7364` `crippleFromClench`) is scheduled for Olm's
-      next 2-tick heartbeat `>= death + 3` (`3` or `4` ticks). If it lands on a `NULL` or `SPECIAL`
+      next 2-tick heartbeat at least 3 ticks after the Right Claw's fall seq (`3` or `4` ticks). If it lands on a `NULL` or `SPECIAL`
       step, the Left Claw step on that tick is suppressed without advancing `specialIndex`, and
       `NULL`/`SPECIAL` swap for the rest of the phase (`+8t` special shift while Head `AUTO`s stay
       unshifted). Left Claw clenches never shift the special slot.
     - *Evidence (RSProx all 5 raids + outside.wiki)*:
-      - `7352 -> 7363/7364` lands on `nextHeartbeatTick(death + 3)` on **22/22** Right Claw deaths
-        (20/20 RSProx, 2/2 outside.wiki; including `dt = 4` whenever `death + 3` is off-beat).
+      - `7352 -> 7363/7364` lands on `nextHeartbeatTick(fall + 3)` on **22/22** Right Claw deaths
+        (20/20 RSProx, 2/2 outside.wiki; including `dt = 4` whenever `fall + 3` is off-beat), measured
+        from the `7352` fall seq, which starts with the claw's death processing (the claw fall seq
+        anchor in item 14). Solo `cEhyuva1@2988`: one lethal 15 and nothing else in flight, the fall
+        seq at 2989, the grip at 2993 on a `NULL` step, so the 3001 `SPECIAL` is skipped and Portals
+        comes at 3009 (`olmSpecialsCapture.test.ts`).
         Specials cast during the 1–2 ticks before `7363` still play paired seqs (`sub-820 P1`:
         `7352@5065 -> 7356@5066 -> 7363@5068`).
       - **3/3** grips landing on `NULL` or `SPECIAL` shifted remaining specials by `+8t` without
@@ -278,23 +284,68 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         `> 40`).
       - *Falling crystal wave order & fall delay*: driven by Olm's **2-tick heartbeat** aligned to
         its 4-tick action beat: `0 mod 4` waves spawn `1` targeted crystal and
-        `2 mod 4` waves spawn `3` random (`24/24` across all 5 RSProx raids + outside.wiki). Last
-        claw death to head fall (or P3 final stand) is the next 2-tick heartbeat `>= death + 3`
-        (`3` or `4` ticks; `21/21`), which determines both `fall + 6` opening polarity (`0 mod 4`
-        fall -> `3`, `2 mod 4` fall -> `1`) and whether `rise + 10` shifts the next phase's 4-tick
-        clock by `+2`.
+        `2 mod 4` waves spawn `3` random (`24/24` across all 5 RSProx raids + outside.wiki). The
+        head fall (or P3 final stand) comes on the next 2-tick heartbeat at least 3 ticks after the
+        last claw's fall seq (`3` or `4` ticks; outside.wiki: 42/42 head falls, 21/21 final
+        stands), which determines both `fall + 6` opening polarity (`0 mod 4` fall -> `3`,
+        `2 mod 4` fall -> `1`) and whether `rise + 10` shifts the next phase's 4-tick clock by `+2`.
+      - *Head Phase opening*: in all 21 recorded final stands (19 raids, all group) the message and
+        the first Head Phase wave share a tick, `3` (13) or `4` (8) ticks after the last claw's
+        fall seq, on the heartbeat: `1` crystal on an action beat (11), `3` between (10). The head
+        acts through the wait, and on that tick already as the Head Phase head (`NGECvgVC@5261`
+        casts Life Siphon on it).
+      - *Lightning start rows*: a bolt starts on its column's floor row furthest from where it
+        heads, the entrance row `y = 34` in the barrier columns `x = 31..34` (10/10 solo bolts
+        there; every barrier-column bolt in the group recordings as well).
+      - *Lightning chat*: "You've been electrocuted to the spot!" (untagged) and then
+        `@mes_hl_red@`"You've been injured and can't use protection prayers!" on the hit tick, in
+        all 12 recorded hits (1 solo, 11 group).
     - *Still provisional / open*:
+      - *Claw fall seq anchor*: the claw's fall seq (`7370` / `7352`) starts on the tick of its
+        death (lethal splat and NPC death) or one tick later. The splats on the lethal tick K
+        select it, as the engine's queued NPC death does (`src/core/npcDeath.ts`, which both claws
+        now use): when another splat follows the lethal one, the fall seq is on K (54/54 recorded
+        claw deaths); when nothing else is at the claw, neither a later splat nor a projectile in
+        flight, it is on K+1 (31/32; the exception is `gUS5-fHs@4309`, a single lethal hit from
+        another player). When a projectile at the claw is still in flight on K, the engine
+        processes the death on K if that hit was queued before the claw's hit pass; the
+        recordings give K in 23 and K+1 in 22 such deaths, but show neither another player's
+        launch tick relative to the pass nor the hit tick a projectile carries, so they cannot
+        test it. From the fall seq the heartbeat rule holds in every view (42/42 head falls,
+        21/21 final stands, 48/48 grips); counting every projectile that had not landed by K as
+        queued, the simulator's timing matches 41/42 head falls, 19/21 final stands and 46/48
+        grips from the death, where starting every fall seq on K matched 35/42, 18/21 and 44/48.
       - *Life Siphon damage*: kept at `floor(HP / 5) + 1`; exact on 5 of 7 outside.wiki hits (the
         other two were 1 higher) and corroborated by RSProx head heals (`sub-3282@7504` `preHp = 47
         -> heal 50 = 5 × 10`; `sub-3389@5044` `preHp = 56 -> heal 60 = 5 × 12`; `outside-fight@5645`
         `16 -> heal 80`), though `sub-820@9230` (`preHp = 124 -> hit 24, team heal 350`) leaves
         overhealed/group rounding unverified.
-      - *Crystal Burst detonation tick*: cast (`7356`/`7366`) to `30033` is always `0t` (`291/291`
+      - *Delayed-action timing (Crystal Burst detonation, falling crystal landing, Life Siphon
+        re-sends, part seq returns)*: cast (`7356`/`7366`) to `30033` is always `0t` (`291/291`
         RSProx, `10/10` `outside-fight`), while `30033 -> 30034` is `3t` (`110/289` RSProx, `5/10`
         `outside-fight`) or `4t` (`179/289` RSProx, `5/10` `outside-fight`). Sibling crystals within
         a multi-crystal wave always erupt in lockstep (`92/92`), and successive waves cluster in
-        ~100–150t runs (`3->3: 18, 4->4: 35` vs `3->4: 10, 4->3: 8`); kept at `4t` in the simulator
-        until the underlying state/timer toggle is identified.
+        ~100–150t runs (`3->3: 18, 4->4: 35` vs `3->4: 10, 4->3: 8`). The outside.wiki recordings
+        tie this to one switch across Olm's delayed actions: in a `+ 3` stretch falling crystals
+        also land at `+ 3`, Life Siphon pools are re-sent at `+ 2, + 5`, and the head and Left Claw
+        seqs return to idle after `2` ticks, and each lightning bolt shows its start tile and the next
+        on the cast tick (542/542); in a `+ 4` stretch, `+ 4`, `+ 3, + 6`, `3` and the start tile
+        only (268/268, the solo raid's 40 included)
+        (recorded eruptions: 268 at `+ 3`, all group; 169 at `+ 4`, the solo raid's 3 included;
+        the solo raid is in the `+ 4` timing throughout).
+        Both timings come within one Head Phase on an unchanged heartbeat (`NnQw7JNV`: `+ 3` from
+        3997, `+ 4` from 4025, `+ 3` again from 4095), so heartbeat parity does not select it; what
+        does is unidentified, so the simulator keeps the `+ 4` timing
+        ([policy](./great-olm-policy.md)).
+      - *Lightning injury line without a protection prayer*: every recorded hit dropped a
+        protection prayer, so whether the red line also comes with none on (or with only
+        Redemption, Smite or Retribution) is unrecorded; the simulator sends it only when a
+        protection prayer is on at the hit.
+      - *Falling crystal damage*: kept at `16–25` on the tile and `10–16` on the 8 around it, the
+        solo values. The 29 on-tile splats in the outside.wiki recordings attributable to one
+        crystal (the start-of-tick tile its target, a single splat) span `15–25`, the two `15`s
+        both in duos (`gUS5-fHs@5321`, `KTDPcgC9@4184`); none are solo, so whether `15` is the
+        solo minimum or a group value (item 9) is open.
 
 15. **Crystal Burst shove as `exactmove` with knockback animation (to do)**: Crystal Burst shoves
     are forced moves (`exactmove`), not walked steps and not snapping teleports.
@@ -366,6 +417,65 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
          `player_exact_move.sequenceId` live in `SceneCompositor.ts` via `loadFrameBasedSeqById()`
          and on replay seek in `describePlayerPrimaries()` (`src/render/core/replayPrimaryCues.ts`)
          with `replaces: true` so the same-tick `hit_applied` defend flinch cannot suppress it.
-      5. **Shatter graphic `1338`**: check that spotanim `1338` (`raids_olm_central_shattercrystal`)
-         is retained in the trimmed cache and emit it on the crystal tile one tick after eruption
-         when `30034` is removed (alongside `sound_area` `3821`).
+      5. **Shatter graphic `1338` (done)**: `raids_olm_central_shattercrystal` plays on the crystal
+         tile one tick after the eruption, as `30034` is removed (delay `0`, floor height; all 439
+         recorded), alongside `sound_area` `3821`. It is in `OLM_SPOTANIMS`, so the trimmed cache
+         keeps it.
+
+16. **Off-style hits during P3 Auto-Heal**: from cast + 1 through cast + 16, hits on the Left Claw
+    heal it instead of damaging it (OSRS Wiki
+    [`Great_Olm#Claw_mechanics`](https://oldschool.runescape.wiki/w/Great_Olm#Claw_mechanics)).
+    - *Implemented*: the heal is the hit's full, undivided damage whatever its style
+      (`Math.abs(damage)` in `resolvePlayerHitOnOlm`), so a Magic or Ranged hit heals what it would
+      have dealt before the off-style `floor(dmg / 3)` reduction (item 6).
+    - *Unverified*: whether an off-style hit heals that full amount or only `floor(dmg / 3)`; the
+      evidence does not say which.
+
+17. **How long a claw hit keeps the head ready to turn**: a claw hit (a launched, accurate player
+    attack) marks its side until the head's next free slot (`NULL` or `SPECIAL`) reads it.
+    - *Implemented*: an ordinary auto keeps the mark; a shifted auto (fired on a `NULL` or
+      `SPECIAL` slot after a turn on an auto slot) clears it. Solo `cEhyuva1`: the head turns
+      RIGHT→MIDDLE on the 3221 auto slot, a Left Claw swing hits 17 at 3222, the head attacks
+      MIDDLE at 3225 (shifted) and 3229, does not turn on the 3233 SPECIAL (Lightning) and attacks
+      MIDDLE at 3237 (`olmSpecialsCapture.test.ts` replays the trace).
+    - *Alternative that fits as well*: an 8-tick expiry of the mark. Replaying the head's decisions
+      over the whole solo raid with the recorder's hits, both rules match all 155 beats after the
+      first (whose prior state the recording does not show); keeping the mark through every auto
+      misses 2 (`@2993`, `@3233`) and clearing it on every auto misses 5 turns (`@2905`, `@2961`,
+      `@3169`, `@3185`, `@3329`). Group raids are left out: the turns there
+      also answer other players' positions and hits.
+
+18. **NPC magic misses on the player (to do, shared)**: in the recordings a missed Olm magic auto
+    shows the splash `85` on the player (height 320, delayed to the projectile's end) and no
+    hitsplat (`cEhyuva1@3005`; 83 of 98 splashing autos have no splat near the landing, the rest
+    other sources' splats). The engine has no NPC-on-player splash: such a miss shows a `0` splat and
+    `hit_applied` carries no accuracy for NPC hits, so the fix belongs in the shared hit path for
+    every NPC magic attack, not in this encounter. Left as is.
+
+19. **Exit chat after the head's death (policy)**: "As the Great Olm collapses..." comes 2 ticks
+    after the head's fall seq in all 22 recorded kills (on the death tick or one later, so `K + 2` in
+    13 and `K + 3` in 8); the simulator sends it, the fall seq and the terminal cleanup on `K`. The
+    game lets the hazards in flight play out (fresh shatters after the death in 22/22 full views);
+    the simulator clears them, the fight being over.
+
+20. **Lightning lockout and Redemption (provisional)**: the lightning hit's protection-prayer
+    lockout goes through the engine's shared lockout, which also clears and refuses Redemption. No
+    recording shows Redemption against Olm's lightning.
+
+21. **Projectile-in-flight claw deaths (open)**: see the claw fall seq anchor in item 14. A claw
+    death with another player's projectile still in flight falls on `K` in 23 and `K + 1` in 22
+    recorded cases; whether that hit was already queued before the claw's hit pass is not recorded.
+    The simulator follows the engine's queued-death rule.
+
+22. **Fixture inclusion rules**: Life Siphon counts are by projectile: 22 views of 21 casts (12 in
+    the later delayed-action timing, 9 complete in the earlier one, 1 interrupted; `kyaBh0bd@9100`
+    and `@9244` seen from outside the room), plus one complete earlier-timing cast in `WyrlE3Pn`,
+    kept apart from the original corpus. Claw seq returns at `+ 3`: 22 solo observations, the
+    truncated lightning casts and the `cEhyuva1@3025` / `@3121` bursts included.
+
+23. **Direct Head start and Head Phase entry (resolved this round)**: a Head Phase started directly
+    (or from a Head chip) opens its crystal waves, single, on the head's first action, as after a
+    P3 final stand; a head that dies while the final stand is pending, or anywhere in P3, ends the
+    fight; triples are one tile from each third of the 171 tiles of rows 35–51 (1,356/1,356, plus
+    43/43 in `WyrlE3Pn`); and after a P1/P2 last claw's death the head keeps acting on its beat
+    until it falls (13/42 transitions), hits on it still refused.

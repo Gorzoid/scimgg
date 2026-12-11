@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EncounterVisualEvent } from '../../core/events/encounterVisual';
 import {
+  OLM_AUTO_HEAL_END_EVENT,
   OLM_CLAW_SPECIAL,
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
@@ -129,7 +130,7 @@ describe('olmAudioRules', () => {
     ]);
   });
 
-  it('plays Left Claw special and phase rise/fall sounds, the rise delayed 15 cycles and without a 1021', () => {
+  it('plays Left Claw special, Auto-Heal end and phase rise/fall sounds, the rise delayed 15 cycles and without a 1021', () => {
     const { player, playSpy } = createPlayer();
 
     player.onEvents(
@@ -139,10 +140,11 @@ describe('olmAudioRules', () => {
           tick: 40,
           type: OLM_CLAW_SPECIAL_EVENT,
           special: OLM_CLAW_SPECIAL.LIGHTNING,
-          position: [38, 37],
+          position: [38, 38],
         },
-        { eventId: 21, tick: 41, type: OLM_PHASE_ANIM_EVENT, kind: 'fall', position: [38, 42] },
-        { eventId: 22, tick: 76, type: OLM_PHASE_ANIM_EVENT, kind: 'rise', position: [23, 42] },
+        { eventId: 21, tick: 41, type: OLM_PHASE_ANIM_EVENT, kind: 'fall', position: [38, 44] },
+        { eventId: 22, tick: 76, type: OLM_PHASE_ANIM_EVENT, kind: 'rise', position: [25, 44] },
+        { eventId: 23, tick: 92, type: OLM_AUTO_HEAL_END_EVENT, position: [38, 38] },
       ],
       [33, 44],
     );
@@ -151,6 +153,7 @@ describe('olmAudioRules', () => {
       [1551, 'area', undefined],
       [3405, 'area', undefined],
       [3405, 'area', 300],
+      [1551, 'area', undefined],
     ]);
   });
 });

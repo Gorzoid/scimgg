@@ -1,5 +1,6 @@
 import { isEncounterVisualEvent } from '../core/events/encounterVisual';
 import {
+  OLM_AUTO_HEAL_END_EVENT,
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
   OLM_PHASE_ANIM_EVENT,
@@ -19,7 +20,8 @@ const OLM_SPHERE_PROJECTILES = new Set<number>([
  * ranges follow the outside.wiki encounter recordings (local archive, revisions 242/243): magic auto
  * 3749 (12 cycles, range 13), ranged auto 1784 (12, 15), sphere launch 1784 (10, 15), Life Siphon
  * launch 1784 (12, 15), Crystal Burst 3821 (30, range 2, a tick after the eruption), falling crystal
- * shatter 1021 (0, range 4), rise 3405 (15, 15) and fall 3405 (0, 15).
+ * shatter 1021 (0, range 4), rise 3405 (15, 15) and fall 3405 (0, 15), Left Claw specials and the Auto-Heal's
+ * cast and end 1551 (0, 15). Positions are where the game plays them from (`OLM_SOUND_ORIGINS`).
  */
 export const olmAudioRules: Record<string, SoundRule> = {
   encounter_visual: {
@@ -100,6 +102,17 @@ export const olmAudioRules: Record<string, SoundRule> = {
   [OLM_CLAW_SPECIAL_EVENT]: {
     resolve: (event) => {
       if (event.type !== OLM_CLAW_SPECIAL_EVENT) return silent;
+      const position = coordinateFrom(event.position);
+      return play({
+        id: 1551,
+        ...(position ? { position, range: 15, channel: 'area' as const } : {}),
+      });
+    },
+    preloadIds: [1551],
+  },
+  [OLM_AUTO_HEAL_END_EVENT]: {
+    resolve: (event) => {
+      if (event.type !== OLM_AUTO_HEAL_END_EVENT) return silent;
       const position = coordinateFrom(event.position);
       return play({
         id: 1551,

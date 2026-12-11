@@ -21,6 +21,9 @@ import {
 import { type Coordinate, type MechanicsConfig, PrayerType } from '../../../types/simulation';
 import {
   isOlmMainFloorTile,
+  OLM_AUTO_HEAL_END_EVENT,
+  OLM_CLAW_SPECIAL,
+  OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
   OLM_CYCLE_STEP,
   OLM_NPC_SPAWNS,
@@ -61,6 +64,7 @@ function messagesOf(events: readonly GameEvent[]): ChatLine[] {
   );
 }
 
+const HEAD_PHASE_STAND_MESSAGE = 'The Great Olm is giving its all. This is its final stand.';
 const LANCE_GEAR = { weapon: 22978, shield: 12954, amulet: 29804, body: 30779, legs: 30781, hands: 22981 };
 
 describe('Great Olm combat rules, specials, and phase progression', () => {
@@ -170,7 +174,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID)?.hp).toBe(clawBefore?.hp);
 
     // Once it opens (44 ticks after the clench) the claw can be attacked again.
-    while (engine.getState().currentTick < clenchedAtTick + 44) engine.advanceTick([37, 41]);
+    advanceToTick(engine, clenchedAtTick + 44, [37, 41]);
     expect(olmState(engine).leftClaw.state).toBe('active');
     engine.setEquipment({ weapon: 22978 });
     engine.applyAction({ type: 'attackTarget', targetId: OLM_LEFT_CLAW_ACTOR_ID });
@@ -219,6 +223,82 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(Math.max(...damages)).toBeGreaterThan(32);
   });
 
+  it('erupts a live (queued) Crystal Burst trigger at cast + 4, large crystals shown for exactly that tick', () => {
+    // Live input is queued and runs at the very start of its tick, before Olm's NPC band.
+    const engine = makeEngine({}, [33, 44], 3);
+    engine.advanceTick([33, 44]);
+    engine.applyAction({
+      type: 'encounterCommand',
+      command: { encounter: 'great_olm', type: 'trigger-crystal-burst' },
+    });
+    const castTick = engine.getState().currentTick + 1;
+    const burstTicks: { tick: number; erupted: boolean; ticksRemaining: number }[] = [];
+    for (let t = castTick; t <= castTick + 6; t++) {
+      engine.advanceTick([33, 44]);
+      for (const burst of olmState(engine).crystalBursts) {
+        burstTicks.push({ tick: t, erupted: burst.erupted, ticksRemaining: burst.ticksRemaining });
+      }
+    }
+    expect(burstTicks).toEqual(
+      [0, 1, 2, 3, 4].map((dt) => ({ tick: castTick + dt, erupted: dt === 4, ticksRemaining: 4 - dt })),
+    );
+    const hits = engine.getState().damageHistory.filter((h) => h.source === 'OlmCrystalBurst');
+    expect(hits.map((h) => h.tick)).toEqual([castTick + 4]);
+  });
+
+  it('erupts a real Crystal Burst cast 4 ticks after its claw animation', () => {
+    const engine = makeEngine({ olmAttacks: true }, [33, 44], 5);
+    let castTick = -1;
+    for (let t = 1; t <= 80 && castTick < 0; t++) {
+      engine.advanceTick([33, 44]);
+      const claw = olmState(engine).leftClaw;
+      if (claw.seqStartTick === t && claw.seqId === OLM_SEQS.leftClaw.crystalBurstSpec) castTick = t;
+    }
+    expect(castTick).toBeGreaterThan(0);
+    expect(olmState(engine).crystalBursts).toMatchObject([{ x: 33, y: 44, ticksRemaining: 4, erupted: false }]);
+    for (let dt = 1; dt <= 4; dt++) {
+      engine.advanceTick([33, 44]);
+      expect(
+        olmState(engine).crystalBursts.map((b) => b.erupted),
+        `cast + ${dt}`,
+      ).toEqual([dt === 4]);
+    }
+    engine.advanceTick([33, 44]);
+    expect(olmState(engine).crystalBursts).toEqual([]);
+    const hits = engine.getState().damageHistory.filter((h) => h.source === 'OlmCrystalBurst');
+    expect(hits.map((h) => h.tick)).toEqual([castTick + 4]);
+  });
+
+  it('clears every hazard on victory, a falling crystal in flight included, and spawns no more', () => {
+    const engine = makeEngine({ olmStartPhase: 'head', olmAttacks: true }, [33, 44], 83);
+    // The first crystal wave comes with the head's first action, on tick 4.
+    for (let t = 1; t <= 3; t++) engine.advanceTick([33, 44]);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
+    engine.advanceTick([33, 44]);
+    engine.advanceTick([33, 44]);
+    const before = olmState(engine);
+    expect(before.fallingCrystals.length).toBeGreaterThan(0);
+    expect(before.crystalBursts).toHaveLength(1);
+    expect(before.lightningBolts.length).toBeGreaterThan(0);
+    expect(before.portals).toHaveLength(1);
+
+    engine.setBossHp(0);
+    for (let t = 0; t < 12; t++) {
+      engine.advanceTick([33, 44]);
+      if (engine.getEncounterOutcome().phase !== 'victory') continue;
+      const state = olmState(engine);
+      expect(state.isComplete).toBe(true);
+      expect(
+        [state.crystalBursts, state.lightningBolts, state.portals, state.fallingCrystals, state.lifeSiphons],
+        `tick ${engine.getState().currentTick}`,
+      ).toEqual([[], [], [], [], []]);
+    }
+    expect(engine.getEncounterOutcome().phase).toBe('victory');
+  });
+
   it('sends four lightning bolts in distinct columns, each north or south at random', () => {
     const northboundCounts = new Set<number>();
     for (let seed = 1; seed <= 20; seed++) {
@@ -226,7 +306,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       expect(bolts).toHaveLength(4);
       expect(new Set(bolts.map((b) => b.x)).size).toBe(4);
       for (const bolt of bolts) {
-        expect(bolt.y).toBe(bolt.dy === 1 ? 35 : bolt.x === 37 ? 51 : 52);
+        // Each column's southernmost and northernmost floor rows: the entrance row y = 34 in x = 31..34.
+        const southY = bolt.x >= 31 && bolt.x <= 34 ? 34 : 35;
+        expect(bolt.y).toBe(bolt.dy === 1 ? southY : bolt.x === 37 ? 51 : 52);
       }
       northboundCounts.add(bolts.filter((b) => b.dy === 1).length);
     }
@@ -277,18 +359,19 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(hit?.tick).toBe(3);
     expect(hit?.baseDamage).toBeGreaterThanOrEqual(minDmg);
     expect(hit?.baseDamage).toBeLessThanOrEqual(maxDmg);
-    expect(messagesOf(stepOut.getLastTickEvents())).toContainEqual({
-      text: "You've been electrocuted to the spot!",
-      color: '#ef4444',
-    });
+    // With a protection prayer on, the red injury line follows (12/12 recorded hits, each protected).
+    expect(messagesOf(stepOut.getLastTickEvents())).toEqual([
+      { text: "You've been electrocuted to the spot!" },
+      { text: "You've been injured and can't use protection prayers!", color: CHAT_HIGHLIGHT_COLORS.red },
+    ]);
     // Bound from the hit tick: this tick's step is held too.
     expect(stepOut.getState().playerPosition).toEqual([bolt.x, row]);
     expect(stepOut.getState().activePrayer).toBeNull();
-    expect(olmState(stepOut).playerFrozenTicks).toBe(bindTicks - 1);
 
     // The bolt keeps travelling after the hit.
     stepOut.queueProtectionPrayer(PrayerType.ProtectMagic);
     stepOut.advanceTick([side, row]);
+    expect(stepOut.getState().playerPosition).toEqual([bolt.x, row]);
     expect(olmState(stepOut).lightningBolts.find((b) => b.id === bolt.id)?.y).toBe(row + bolt.dy);
     // Protection prayers are refused while tick < 3 + 8; movement is bound while tick < 3 + bindTicks.
     for (let tick = 5; tick <= 11; tick++) {
@@ -311,10 +394,51 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       e.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' });
       e.advanceTick([sampleBolt.x, hitRow]);
       const h = lightningHits(e)[0];
-      if (h) sampled.push(h.baseDamage);
+      if (h) {
+        sampled.push(h.baseDamage);
+        // No protection prayer to drop: no injury line (policy; no such hit recorded).
+        expect(messagesOf(e.getLastTickEvents())).toEqual([{ text: "You've been electrocuted to the spot!" }]);
+      }
     }
     expect(Math.min(...sampled)).toBe(minDmg);
     expect(Math.max(...sampled)).toBe(maxDmg);
+  });
+
+  it('leaves the lightning bind and prayer lockout to the engine, untouched by a phase chip', () => {
+    const seed = 12;
+    const bolts = triggeredLightning(seed, [32, 38]);
+    const bolt = bolts.find((b) =>
+      [b.x - 1, b.x + 1].some((x) => isOlmMainFloorTile(x, b.y + 3 * b.dy) && !bolts.some((o) => o.x === x)),
+    );
+    if (!bolt) throw new Error('No bolt with a free neighbouring column');
+    const row = bolt.y + 3 * bolt.dy;
+    const side = [bolt.x - 1, bolt.x + 1].find((x) => isOlmMainFloorTile(x, row) && !bolts.some((o) => o.x === x));
+    if (side === undefined) throw new Error('unreachable');
+
+    const engine = makeEngine({}, [bolt.x, row], seed);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' });
+    for (let t = 1; t <= 3; t++) engine.advanceTick([bolt.x, row]);
+    expect(
+      engine
+        .getState()
+        .damageHistory.filter((h) => h.source === 'OlmLightning')
+        .map((h) => h.tick),
+    ).toEqual([3]);
+
+    // A P2 chip right after the hit rebuilds the fight but leaves the player's debuffs as they are.
+    const p2 = buildGreatOlmControls().bossHpPresets?.find((preset) => preset.phase === '2');
+    if (!p2) throw new Error('No P2 chip');
+    engine.applyAction({ type: 'applyBossHpPreset', hp: p2.hp, phase: p2.phase });
+    expect(olmState(engine).phase).toBe(2);
+    // Olm keeps no copy of the bind that could disagree with the engine after the chip.
+    expect(olmState(engine)).not.toHaveProperty('playerFrozenTicks');
+    for (let tick = 4; tick <= 11; tick++) {
+      engine.queueProtectionPrayer(PrayerType.ProtectMagic);
+      engine.advanceTick([side, row]);
+      // P1 bind: 4 ticks from the hit on tick 3; protection prayers refused while tick < 3 + 8.
+      expect(engine.getState().playerPosition, `tick ${tick}`).toEqual(tick < 7 ? [bolt.x, row] : [side, row]);
+      expect(engine.getState().activePrayer, `tick ${tick}`).toBe(tick < 11 ? null : PrayerType.ProtectMagic);
+    }
   });
 
   it('sends a fresh lightning graphic on each bolt tile every tick, from the start tile on the cast tick', () => {
@@ -340,7 +464,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const waves: [number, Coordinate[]][] = [];
     const shatterTicks = new Set<number>();
     const sourceOffsets = new Set<string>();
-    for (let t = 1; t <= 12; t++) {
+    for (let t = 1; t <= 15; t++) {
       engine.advanceTick([33, 44]);
       const events = engine.getLastTickEvents();
       const crystals = projectilesOf(events, OLM_SPOTANIMS.fallingCrystal);
@@ -368,20 +492,21 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       for (const shatter of shatters) expect(shatter.height).toBe(20);
       if (shatters.length > 0) shatterTicks.add(t);
     }
+    // The first with the head's first action (tick 4), then every 2 ticks.
     expect(waves.map(([tick, tiles]) => [tick, tiles.length])).toEqual([
-      [1, 1],
-      [3, 3],
-      [5, 1],
-      [7, 3],
-      [9, 1],
-      [11, 3],
+      [4, 1],
+      [6, 3],
+      [8, 1],
+      [10, 3],
+      [12, 1],
+      [14, 3],
     ]);
     for (const [tick, tiles] of waves) {
       if (tiles.length === 1) expect(tiles, `tick ${tick}`).toEqual([[33, 44]]);
       else expect(new Set(tiles.map((tile) => tile.join(','))).size, `tick ${tick}`).toBe(3);
     }
-    // Each lands 3 ticks after its wave.
-    expect([...shatterTicks]).toEqual([4, 6, 8, 10, 12]);
+    // Each lands 4 ticks after its wave (great-olm-policy.md).
+    expect([...shatterTicks]).toEqual([8, 10, 12, 14]);
     expect(sourceOffsets.size).toBeGreaterThan(3);
   });
 
@@ -389,23 +514,24 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const crystalHits = (engine: SimulationEngine) =>
       engine.getState().damageHistory.filter((h) => h.source === 'OlmFallingCrystal');
 
-    // The tick-1 crystal falls on [33, 44] and lands on tick 4. Starting tick 4 on it hits in full.
+    // The tick-4 crystal falls on [33, 44] and lands on tick 8. Starting tick 8 on it hits in full.
     const stepOut = makeEngine({ olmStartPhase: 'head', olmAttacks: true }, [33, 44], 83);
-    for (let t = 1; t <= 3; t++) stepOut.advanceTick([33, 44]);
+    for (let t = 1; t <= 7; t++) stepOut.advanceTick([33, 44]);
     stepOut.advanceTick([36, 44]);
     expect(stepOut.getState().playerPosition).not.toEqual([33, 44]);
     const [hit] = crystalHits(stepOut);
-    expect(hit?.tick).toBe(4);
+    expect(hit?.tick).toBe(8);
     expect(hit?.baseDamage).toBeGreaterThanOrEqual(16);
     expect(hit?.baseDamage).toBeLessThanOrEqual(25);
 
-    // Starting tick 4 two tiles away and stepping next to it does not.
+    // Starting tick 8 two tiles away and stepping next to it does not.
     const stepIn = makeEngine({ olmStartPhase: 'head', olmAttacks: true }, [33, 44], 83);
-    for (let t = 1; t <= 3; t++) stepIn.advanceTick([35, 44]);
+    // On [33, 44] for the tick-4 single, then two tiles off by the start of tick 8.
+    for (let t = 1; t <= 7; t++) stepIn.advanceTick(t <= 4 ? [33, 44] : [35, 44]);
     expect(stepIn.getState().playerPosition).toEqual([35, 44]);
     stepIn.advanceTick([34, 44]);
     expect(stepIn.getState().playerPosition).toEqual([34, 44]);
-    expect(crystalHits(stepIn).filter((h) => h.tick === 4)).toEqual([]);
+    expect(crystalHits(stepIn).filter((h) => h.tick === 8)).toEqual([]);
   });
 
   it('places the solo portal on any other floor tile and resolves it at cast + 8, damage a tick later, without healing Olm', () => {
@@ -413,7 +539,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const engine = makeEngine({}, [32, 38], seed);
       engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
-      const [portal] = olmState(engine).portals;
+      const portal = revealedPortal(engine, [32, 38]);
       distances.push(Math.max(Math.abs(portal.x - 32), Math.abs(portal.y - 38)));
     }
     expect(Math.min(...distances)).toBeGreaterThan(0);
@@ -421,13 +547,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
 
     const engine = makeEngine({}, [34, 44], 97);
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
-    const [portal] = olmState(engine).portals;
-    const d = Math.max(Math.abs(portal.x - 34), Math.abs(portal.y - 44));
+    let portal = { x: Number.NaN, y: Number.NaN };
     const graphicTicks: number[] = [];
     const floorTicks: number[] = [];
     const events: GameEvent[] = [];
     for (let t = 1; t <= 9; t++) {
       engine.advanceTick([34, 44]);
+      // Published from cast + 2, with its first floor graphic.
+      if (t === 2) [portal] = olmState(engine).portals;
       events.push(...engine.getLastTickEvents());
       const portalGraphics = graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.portalWhite);
       const onPlayer = portalGraphics.filter((g) => g.target.kind === 'attached' && g.target.actorId === 'player');
@@ -450,6 +577,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // The cast tick (0) is not simulated here; a real cast plays it on its own tick too.
     expect(graphicTicks).toEqual([2, 4, 6, 8]);
     expect(floorTicks).toEqual([2, 4, 6, 8]);
+    const d = Math.max(Math.abs(portal.x - 34), Math.abs(portal.y - 44));
     const hit = engine.getState().damageHistory.find((h) => h.source === 'OlmPortal');
     expect(hit?.tick).toBe(9);
     expect(hit?.baseDamage).toBe(5 * d);
@@ -463,9 +591,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     for (let seed = 1; seed <= 25; seed++) {
       const p3 = makeEngine({ olmStartPhase: '3' }, [32, 38], seed);
       p3.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
-      const [p3Portal] = olmState(p3).portals;
+      const p3Portal = revealedPortal(p3, [32, 38]);
       const dist = Math.max(Math.abs(p3Portal.x - 32), Math.abs(p3Portal.y - 38));
-      for (let t = 1; t <= 9; t++) p3.advanceTick([32, 38]);
+      for (let t = 3; t <= 9; t++) p3.advanceTick([32, 38]);
       const p3Hit = p3.getState().damageHistory.find((h) => h.source === 'OlmPortal');
       expect(p3Hit?.baseDamage, `seed ${seed} d=${dist}`).toBe(Math.floor((27 * dist) / 5));
       if ((p3Hit?.baseDamage ?? 0) > 50) sawOver50 = true;
@@ -473,17 +601,41 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(sawOver50).toBe(true);
   });
 
-  it('does nothing when the player already stands on the portal at cast + 8', () => {
-    let seed = 1;
-    let engine = makeEngine({}, [33, 44], seed);
-    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
-    // A portal close enough to walk onto (running, 2 tiles a tick) before it resolves.
-    while (Math.max(Math.abs(olmState(engine).portals[0].x - 33), Math.abs(olmState(engine).portals[0].y - 44)) > 6) {
-      engine = makeEngine({}, [33, 44], ++seed);
-      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+  it('publishes the portal tile from cast + 2, with its first floor graphic, through the teleport', () => {
+    const engine = makeEngine({}, [34, 44], 97);
+    engine.advanceTick([34, 44]);
+    engine.applyAction({ type: 'encounterCommand', command: { encounter: 'great_olm', type: 'trigger-portal' } });
+    const castTick = engine.getState().currentTick + 1;
+    const shown: [number, number][] = [];
+    let floorTile: Coordinate | null = null;
+    for (let dt = 0; dt <= 9; dt++) {
+      engine.advanceTick([34, 44]);
+      const floor = graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.portalWhite).filter(
+        (g) => g.target.kind === 'tile',
+      );
+      if (floor.length > 0 && floorTile === null) floorTile = tileOf(floor[0].target);
+      for (const portal of olmState(engine).portals) {
+        expect([portal.x, portal.y]).toEqual(floorTile);
+        shown.push([dt, portal.ticksRemaining]);
+      }
+      if (dt === 8) expect(engine.getState().playerPosition).toEqual(floorTile);
     }
-    const [portal] = olmState(engine).portals;
-    for (let t = 1; t <= 7; t++) engine.advanceTick([portal.x, portal.y]);
+    expect(engine.getState().currentTick).toBe(castTick + 9);
+    expect(shown).toEqual([2, 3, 4, 5, 6, 7].map((dt) => [dt, 8 - dt]));
+  });
+
+  it('does nothing when the player already stands on the portal at cast + 8', () => {
+    // A portal close enough to walk onto (running, 2 tiles a tick) once it shows, before it resolves.
+    let found: { engine: SimulationEngine; portal: { readonly x: number; readonly y: number } } | null = null;
+    for (let seed = 1; seed <= 40 && !found; seed++) {
+      const candidate = makeEngine({}, [33, 44], seed);
+      candidate.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+      const tile = revealedPortal(candidate, [33, 44]);
+      if (Math.max(Math.abs(tile.x - 33), Math.abs(tile.y - 44)) <= 6) found = { engine: candidate, portal: tile };
+    }
+    if (!found) throw new Error('No seed in 1..40 put the portal within 6 tiles of [33, 44]');
+    const { engine, portal } = found;
+    for (let t = 3; t <= 7; t++) engine.advanceTick([portal.x, portal.y]);
     expect(engine.getState().playerPosition).toEqual([portal.x, portal.y]);
     engine.advanceTick([portal.x, portal.y]);
     expect(messagesOf(engine.getLastTickEvents())).toContainEqual({ text: 'The teleport attack has no effect!' });
@@ -492,17 +644,25 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(engine.getState().damageHistory.some((h) => h.source === 'OlmPortal')).toBe(false);
   });
 
-  it('shows Life Siphon pools as their 46 + 10d projectiles land and resolves them at cast + 8 for floor(HP / 5) + 1, healing the head 5x', () => {
-    const engine = makeEngine({ olmStartPhase: 'head', infiniteHealth: false }, [33, 44], 34);
+  it('shows Life Siphon pools as their 46 + 10d projectiles land or their graphic is re-sent at cast + 3, and resolves them at cast + 8 for floor(HP / 5) + 1, healing the head 5x', () => {
+    // A seed with a pool far enough away that its projectile lands after the cast + 3 re-send.
+    let found: { engine: SimulationEngine; projectiles: ReturnType<typeof projectilesOf> } | null = null;
+    for (let seed = 34; seed < 80 && !found; seed++) {
+      const candidate = makeEngine({ olmStartPhase: 'head', infiniteHealth: false }, [33, 44], seed);
+      candidate.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
+      const cast = projectilesOf(candidate.getLastTickEvents(), OLM_SPOTANIMS.healSpit);
+      if (cast.some((p) => Math.ceil(p.endDelayCycles / 30) > 3)) found = { engine: candidate, projectiles: cast };
+    }
+    if (!found) throw new Error('No seed in 34..79 sent a pool landing after cast + 3');
+    const { engine, projectiles } = found;
     engine.setBossHp(500);
-    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
-    const projectiles = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.healSpit);
     expect(projectiles).toHaveLength(2);
     const pools = projectiles.map((p) => {
       const tile = tileOf(p.target);
       // East, facing MIDDLE: the mouth tile is [38, 44].
       expect(p.endDelayCycles).toBe(46 + 10 * Math.max(Math.abs(tile[0] - 38), Math.abs(tile[1] - 44)));
-      return { tile, visibleFromTick: Math.ceil(p.endDelayCycles / 30) };
+      // Shown in the snapshot once the game shows it: at its landing, or the undelayed re-send if earlier.
+      return { tile, visibleFromTick: Math.min(Math.ceil(p.endDelayCycles / 30), 3) };
     });
     expect(pools.some(({ tile }) => tile[0] === 33 && tile[1] === 44)).toBe(false);
     // Each pool graphic is sent with the cast, timed to its projectile's landing...
@@ -551,7 +711,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
       text: 'The Great Olm prepares to absorb energy from anyone unprotected...',
     });
-    while (engine.getState().currentTick < castTick + 8) engine.advanceTick([33, 44]);
+    advanceToTick(engine, castTick + 8, [33, 44]);
     const onPool = pools.some(([x, y]) => x === 33 && y === 44);
     const hits = engine.getState().damageHistory.filter((h) => h.source === 'OlmLifeSiphon');
     expect(hits.map((h) => h.tick)).toEqual(onPool ? [] : [castTick + 8]);
@@ -700,7 +860,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         combatSeed: 5,
       });
       const indexAfter = (tick: number) => {
-        while (engine.getState().currentTick < tick) engine.advanceTick([33, 44]);
+        advanceToTick(engine, tick, [33, 44]);
         return olmState(engine).specialIndex;
       };
       // P1 SPECIAL steps fall on ticks 19, 35, 51, 67. A 30-damage hitsplat landing on tick 19
@@ -814,7 +974,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         {} as never,
       );
     const advanceTo = (tick: number) => {
-      while (engine.getState().currentTick < tick) engine.advanceTick([33, 44]);
+      advanceToTick(engine, tick, [33, 44]);
     };
 
     // 25 at tick 8: below 30, so the tick-11 NULL_1 step does not clench and resets the bucket.
@@ -843,6 +1003,12 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     advanceTo(27);
     expect(olmState(engine).leftClaw.state).toBe('clenched');
     expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.clench);
+    // Clench and unclench seqs return 3 ticks after they start (the later delayed-action timing:
+    // recordings 8/8 and 5/5; 2 in the other).
+    advanceTo(29);
+    expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.clench);
+    advanceTo(30);
+    expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.clenchedIdle);
 
     // 44 ticks later it opens again, silently.
     advanceTo(70);
@@ -851,6 +1017,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(olmState(engine).leftClaw.state).toBe('active');
     expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.unclench);
     expect(messagesOf(engine.getLastTickEvents()).some((m) => m.text.includes('unclenches'))).toBe(false);
+    advanceTo(73);
+    expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.unclench);
+    advanceTo(74);
+    expect(olmState(engine).leftClaw.seqId).toBe(OLM_SEQS.leftClaw.idle);
 
     // A threshold hitsplat landing on a NULL step's own tick (Band 3 NPC turn, before Olm's action)
     // triggers the clench on that same tick (RSProx sub-3285@16378, sub-3282@7092; RuneLogs d84e6a2c, b62734a2, 08337367).
@@ -909,10 +1079,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const launched = engine.getState();
     expect(launched.activePrayer).toBeNull();
     expect(launched.boostPrayers).toContain(PrayerType.Augury);
-    // Halved at launch; this tick's ordinary drain may take one more point.
-    expect(launched.prayerState.points).toBeLessThanOrEqual(Math.floor(pointsBefore / 2));
-    expect(launched.prayerState.points).toBeGreaterThanOrEqual(Math.floor(pointsBefore / 2) - 1);
-    expect(launched.stats.prayer.current).toBeLessThanOrEqual(Math.floor(statBefore / 2));
+    // Halved at launch, keeping the larger half; this tick's ordinary drain may take one more point.
+    expect(launched.prayerState.points).toBeLessThanOrEqual(Math.ceil(pointsBefore / 2));
+    expect(launched.prayerState.points).toBeGreaterThanOrEqual(Math.ceil(pointsBefore / 2) - 1);
+    expect(launched.stats.prayer.current).toBeLessThanOrEqual(Math.ceil(statBefore / 2));
     expect(messagesOf(engine.getLastTickEvents())).toContainEqual({
       text: 'The Great Olm fires a sphere of magical power your way. Your prayers have been sapped.',
       color: CHAT_HIGHLIGHT_COLORS.blue,
@@ -927,7 +1097,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
 
     // Pray Magic again before the impact: no damage, and no second halving at impact.
     engine.queueProtectionPrayer(PrayerType.ProtectMagic);
-    while (engine.getState().currentTick < launchTick + 5) engine.advanceTick([33, 44]);
+    advanceToTick(engine, launchTick + 5, [33, 44]);
     const pointsBeforeImpact = engine.getState().prayerState.points;
     engine.advanceTick([33, 44]); // impact
     expect(
@@ -941,7 +1111,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(engine.getState().damageHistory.some((h) => h.source === 'OlmPrayerSphere')).toBe(false);
   });
 
-  it('launches a sphere without touching prayer when no protection prayer is on, and depletes prayer when halving reaches 0', () => {
+  it('launches a sphere without touching prayer when no protection prayer is on', () => {
     const unprayed = makeEngine({ infiniteHealth: false }, [33, 44], 22);
     unprayed.applyAction({ type: 'offensivePrayer', prayer: PrayerType.Augury });
     unprayed.advanceTick([33, 44]);
@@ -967,19 +1137,24 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       text: 'The Great Olm fires a sphere of aggression your way. Your prayers have been sapped.',
       color: CHAT_HIGHLIGHT_COLORS.red,
     });
+  });
 
-    // Halving 1 Prayer point to 0 at launch shuts every prayer down and emits prayer_depleted.
-    const lowPrayer = makeEngine({ infiniteHealth: false }, [33, 44], 24);
-    lowPrayer.queueProtectionPrayer(PrayerType.ProtectMagic);
-    lowPrayer.applyAction({ type: 'offensivePrayer', prayer: PrayerType.Augury });
-    lowPrayer.advanceTick([33, 44]);
-    lowPrayer.prayerState.points = 1;
-    lowPrayer.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-prayer-sphere', sphere: 'magic' });
-    lowPrayer.advanceTick([33, 44]);
-    expect(lowPrayer.getState().prayerState.points).toBe(0);
-    expect(lowPrayer.getState().activePrayer).toBeNull();
-    expect(lowPrayer.getState().boostPrayers).toEqual([]);
-    expect(lowPrayer.getLastTickEvents().some((ev) => ev.type === 'prayer_depleted')).toBe(true);
+  it.each([
+    // [points before, after]: the sap takes the smaller half, so it never empties prayer.
+    [39, 20], // cEhyuva1@3029
+    [87, 44], // LkQFdwRQ@3761
+    [1, 1], // NnQw7JNV@3437
+    [40, 20],
+  ])('saps %i prayer points to %i', (before, after) => {
+    const engine = makeEngine({ infiniteHealth: false }, [33, 44], 24);
+    engine.queueProtectionPrayer(PrayerType.ProtectMagic);
+    engine.advanceTick([33, 44]);
+    engine.prayerState.points = before;
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-prayer-sphere', sphere: 'magic' });
+    engine.advanceTick([33, 44]);
+    expect(engine.getState().prayerState.points).toBe(after);
+    expect(engine.getState().activePrayer).toBeNull();
+    expect(engine.getLastTickEvents().some((ev) => ev.type === 'prayer_depleted')).toBe(false);
   });
 
   it('deals floor(HP / 2) for an unmatched sphere one tick after the impact, judged on the HP before that tick’s other damage', () => {
@@ -994,7 +1169,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-prayer-sphere', sphere: 'melee' });
     engine.advanceTick([33, 44]); // launch B (tick 3)
 
-    while (engine.getState().currentTick < launchA + 6) engine.advanceTick([33, 44]);
+    advanceToTick(engine, launchA + 6, [33, 44]);
     // Impact A: graphic now, no damage yet.
     expect(
       engine
@@ -1317,6 +1492,133 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     });
   });
 
+  it.each([
+    // [hand, its fall seq, its rise seq]; recordings `aubQPjl1@6142` / `gUS5-fHs@4911`.
+    ['left', OLM_SEQS.leftClaw.fall, OLM_SEQS.leftClaw.rise],
+    ['right', OLM_SEQS.rightClaw.fall, OLM_SEQS.rightClaw.rise],
+  ] as const)('drops a killed P3 %s claw with its fall seq and regains it 33 ticks after the fall, its rise seq 2 ticks later', (hand, fallSeq, riseSeq) => {
+    const engine = makeEngine({ olmStartPhase: '3', olmAttacks: false, olmSpecials: false }, [37, 44], 11);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    const clawId = hand === 'left' ? OLM_LEFT_CLAW_ACTOR_ID : OLM_RIGHT_CLAW_ACTOR_ID;
+    // Lowered HP only to make one cast lethal; the kill is a real hit with nothing else in flight.
+    world.getNpc(clawId)!.vitals.hp = 1;
+    engine.setEquipment({ weapon: 12899 });
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(clawId);
+    const part = () => olmState(engine)[hand === 'left' ? 'leftClaw' : 'rightClaw'];
+    const seqStarts: [number, number][] = [];
+    const otherSeqStarts: [number, number][] = [];
+    let deathTick = -1;
+    let regainTick = -1;
+    for (let t = 1; t <= 80 && (regainTick < 0 || engine.getState().currentTick < regainTick + 8); t++) {
+      const tick = stepTick(engine, [37, 44]);
+      if (deathTick < 0 && part().state === 'crippled') {
+        deathTick = tick;
+        engine.setAttackTarget(null);
+      }
+      if (part().seqStartTick === tick) seqStarts.push([tick, part().seqId]);
+      const other = olmState(engine)[hand === 'left' ? 'rightClaw' : 'leftClaw'];
+      if (deathTick > 0 && other.seqStartTick === tick) otherSeqStarts.push([tick, other.seqId]);
+      if (
+        messagesOf(engine.getLastTickEvents()).some(
+          (m) => m.text === `The Great Olm regains control of its ${hand} claw!`,
+        )
+      ) {
+        regainTick = tick;
+        expect(world.getNpc(clawId)?.targetableFromTick).toBe(tick + 6);
+      }
+    }
+    expect(deathTick).toBeGreaterThan(0);
+    const fallTick = deathTick + 1;
+    expect(regainTick).toBe(fallTick + 33);
+    // Its own fall seq (never the living Left Claw's grip), then nothing until the rise.
+    expect(seqStarts.filter(([tick]) => tick >= deathTick)).toEqual([
+      [fallTick, fallSeq],
+      [fallTick + 3, hand === 'left' ? OLM_SEQS.leftClaw.hidden : OLM_SEQS.rightClaw.hidden],
+      [regainTick + 2, riseSeq],
+      [regainTick + 7, hand === 'left' ? OLM_SEQS.leftClaw.idle : OLM_SEQS.rightClaw.idle],
+    ]);
+    if (hand === 'right') {
+      // The living Left Claw grips on the first heartbeat at least 3 ticks after the fall.
+      const grip = otherSeqStarts.find(([, seq]) => seq === OLM_SEQS.leftClaw.crippleFromOpen);
+      expect(grip?.[0]).toBeGreaterThanOrEqual(fallTick + 3);
+      expect(grip?.[0]).toBeLessThanOrEqual(fallTick + 4);
+    } else {
+      expect(otherSeqStarts).toEqual([]);
+    }
+  });
+
+  /** P3 with the mage hand down; the last (left) claw is killed by a real hit. Returns the engine on the kill tick. */
+  function killLastP3Claw() {
+    const engine = makeEngine(
+      { olmStartPhase: '3', olmMageHandDead: true, olmAttacks: true, olmSpecials: true },
+      [37, 40],
+      7,
+    );
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    // Lower the last claw's HP only to shorten the setup; the kill is a real hit.
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    for (let i = 0; i < 60 && olmState(engine).leftClaw.state !== 'defeated'; i++) stepTick(engine, [37, 40]);
+    expect(olmState(engine).leftClaw.state).toBe('defeated');
+    expect(olmState(engine).phase).toBe(3);
+    engine.setAttackTarget(null);
+    return engine;
+  }
+
+  it('ends the fight when the head dies in P3 before the claws, which the Head Phase would keep', () => {
+    const engine = makeEngine({ olmStartPhase: '3', olmMageHandDead: true, olmAttacks: true }, [37, 40], 7);
+    advanceToTick(engine, 5, [37, 40]);
+    // The raw HP slider: P3's head carries into the Head Phase, so nothing would revive it.
+    engine.setBossHp(0);
+    stepTick(engine, [37, 40]);
+    expect(engine.getEncounterOutcome().phase).toBe('victory');
+    expect(olmState(engine).isComplete).toBe(true);
+  });
+
+  it.each([
+    ['right after the kill', 0],
+    ['on the stand tick itself', -1],
+  ] as const)('ends the fight when the head dies while the final stand is pending (%s), without opening the Head Phase', (_, wait) => {
+    // The stand's tick, from an undisturbed run of the same fight.
+    const probe = killLastP3Claw();
+    let standTick = -1;
+    for (let t = 0; t < 8 && standTick < 0; t++) {
+      const tick = stepTick(probe, [37, 40]);
+      if (messagesOf(probe.getLastTickEvents()).some((m) => m.text === HEAD_PHASE_STAND_MESSAGE)) standTick = tick;
+    }
+    expect(standTick).toBeGreaterThan(0);
+
+    const engine = killLastP3Claw();
+    // `wait = -1`: the slider is set after the tick before the stand, so the head dies on the stand tick.
+    if (wait < 0) while (engine.getState().currentTick < standTick - 1) stepTick(engine, [37, 40]);
+    // The raw HP slider, not a phase chip.
+    engine.setBossHp(0);
+    const messages: string[] = [];
+    let crystals = 0;
+    for (let t = 0; t < 12 && engine.getEncounterOutcome().phase !== 'victory'; t++) {
+      stepTick(engine, [37, 40]);
+      messages.push(...messagesOf(engine.getLastTickEvents()).map((m) => m.text));
+      crystals += projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).length;
+    }
+    expect(engine.getEncounterOutcome().phase).toBe('victory');
+    if (wait < 0) expect(engine.getState().currentTick).toBe(standTick);
+    for (let t = 0; t < 8; t++) {
+      engine.advanceTick([37, 40]);
+      messages.push(...messagesOf(engine.getLastTickEvents()).map((m) => m.text));
+      crystals += projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).length;
+    }
+    expect(messages).toContain('As the Great Olm collapses, the crystal blocking your exit has been shattered.');
+    expect(messages).not.toContain(HEAD_PHASE_STAND_MESSAGE);
+    expect(crystals).toBe(0);
+    const state = olmState(engine);
+    expect(state.isComplete).toBe(true);
+    expect(state.phase).not.toBe('head');
+    expect([state.crystalBursts, state.lightningBolts, state.portals, state.fallingCrystals]).toEqual([[], [], [], []]);
+  });
+
   it('offers a chip per phase, named by phase because the head is full HP in all of them', () => {
     const presets = buildGreatOlmControls().bossHpPresets ?? [];
     const headHp = presets[0]?.hp ?? 0;
@@ -1328,6 +1630,20 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       ['Head', headHp, 'head'],
       ['Head 50%', Math.floor(headHp / 2), 'head'],
     ]);
+  });
+
+  it("drops the replaced head's auto still in flight when a phase chip rebuilds the fight", () => {
+    const preset = buildGreatOlmControls().bossHpPresets?.find((candidate) => candidate.label === 'Head 50%');
+    if (!preset) throw new Error('No Head 50% chip');
+    const engine = makeEngine({ olmAttacks: true, infiniteHealth: false }, [31, 44], 2);
+    advanceToTick(engine, 7, [31, 44]);
+    const autos = [OLM_SPOTANIMS.magicAuto, OLM_SPOTANIMS.rangeAuto].flatMap((id) =>
+      projectilesOf(engine.getLastTickEvents(), id),
+    );
+    expect(autos).toHaveLength(1);
+    engine.applyAction({ type: 'applyBossHpPreset', hp: preset.hp, phase: preset.phase });
+    advanceToTick(engine, 12, [31, 44]);
+    expect(engine.getState().damageHistory.filter((h) => h.tick > 7 && h.source === 'GreatOlm')).toEqual([]);
   });
 
   it.each(['Head', 'Head 50%'])('rebuilds the Head Phase on the current wall at the %s chip HP', (label) => {
@@ -1346,9 +1662,53 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const npcs = engine.getState().npcs;
     expect(npcs.map((npc) => npc.id)).toEqual([OLM_HEAD_ACTOR_ID]);
     expect(npcs[0].hp).toBe(preset.hp);
-    // The Head Phase's crystal waves start with it.
-    engine.advanceTick([33, 44]);
-    expect(projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal)).toHaveLength(1);
+    // The Head Phase's crystal waves start, single, with its first head action.
+    let first: number[] = [];
+    for (let t = 0; t < 4 && first.length === 0; t++) {
+      engine.advanceTick([33, 44]);
+      first = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).map(() => 1);
+    }
+    expect(first).toEqual([1]);
+  });
+
+  it.each([
+    'start',
+    'Head',
+    'Head 50%',
+  ])('opens a direct Head Phase (%s) on an action beat: singles with the head actions, triples between', (how) => {
+    const engine =
+      how === 'start'
+        ? makeEngine({ olmStartPhase: 'head', olmAttacks: true }, [33, 44], 11)
+        : makeEngine({ olmAttacks: true }, [33, 44], 11);
+    if (how !== 'start') {
+      for (let t = 1; t <= 6; t++) engine.advanceTick([33, 44]);
+      const preset = buildGreatOlmControls().bossHpPresets?.find((candidate) => candidate.label === how);
+      if (!preset) throw new Error(`No ${how} chip`);
+      engine.applyAction({ type: 'applyBossHpPreset', hp: preset.hp, phase: preset.phase });
+    }
+    const actionSeqs = new Set<number>(
+      [OLM_SEQS.headNormal, OLM_SEQS.headEmpowered].flatMap((set) =>
+        Object.entries(set)
+          .filter(([name]) => name.startsWith('attack') || name.startsWith('turn'))
+          .map(([, seqId]) => seqId),
+      ),
+    );
+    const waves: [number, number][] = [];
+    const actions: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      const tick = stepTick(engine, [33, 44]);
+      const crystals = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).length;
+      if (crystals > 0) waves.push([tick, crystals]);
+      const head = olmState(engine).head;
+      if (head.seqStartTick === tick && actionSeqs.has(head.seqId)) actions.push(tick);
+    }
+    expect(waves[0][1]).toBe(1);
+    expect(actions[0]).toBe(waves[0][0]);
+    for (const tick of actions) expect((tick - actions[0]) % 4, `action at ${tick}`).toBe(0);
+    // 0 mod 4 action beats spawn the single crystal, 2 mod 4 half-beats the triple.
+    expect(waves.map(([tick, crystals]) => [(tick - actions[0]) % 4, crystals])).toEqual(
+      waves.map((_, i) => (i % 2 === 0 ? [0, 1] : [2, 3])),
+    );
   });
 
   it.each([
@@ -1432,7 +1792,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const meleeTile: Coordinate = currentSide === 'east' ? [37, 40] : [28, 48];
 
       // Kill Right Claw first with Tumeken's shadow so Left Claw transitions to solo idle (7363 -> 7365)
-      // on Olm's next 2-tick heartbeat >= death + 3 (3 or 4 ticks later).
+      // on Olm's next 2-tick heartbeat >= fall + 3 (3 or 4 ticks after the claw's fall seq, which starts
+      // with its death processing: the death tick or the next).
       engine.setEquipment({ weapon: 27275, head: 21018, body: 21021, legs: 21024, amulet: 12002 });
       engine.setSelectedAttackStyleIndex(0);
       engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
@@ -1443,16 +1804,20 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       expect(olmState(engine).rightClaw.state).toBe('defeated');
       const rightDeathTick = engine.getState().currentTick;
       engine.setAttackTarget(null);
+      let rightFallTick = -1;
       let gripTick = -1;
-      for (let i = 1; i <= 4; i++) {
-        engine.advanceTick(mageTile);
-        if (olmState(engine).leftClaw.seqId === OLM_SEQS.leftClaw.crippleFromOpen) {
-          gripTick = engine.getState().currentTick;
-          break;
+      for (let i = 0; i <= 5 && gripTick < 0; i++) {
+        if (i > 0) engine.advanceTick(mageTile);
+        const { rightClaw, leftClaw } = olmState(engine);
+        if (rightClaw.seqId === OLM_SEQS.rightClaw.fall && rightClaw.seqStartTick === engine.getState().currentTick) {
+          rightFallTick = engine.getState().currentTick;
         }
+        if (leftClaw.seqId === OLM_SEQS.leftClaw.crippleFromOpen) gripTick = engine.getState().currentTick;
       }
-      expect(gripTick - rightDeathTick).toBeGreaterThanOrEqual(3);
-      expect(gripTick - rightDeathTick).toBeLessThanOrEqual(4);
+      expect(rightFallTick - rightDeathTick).toBeGreaterThanOrEqual(0);
+      expect(rightFallTick - rightDeathTick).toBeLessThanOrEqual(1);
+      expect(gripTick - rightFallTick).toBeGreaterThanOrEqual(3);
+      expect(gripTick - rightFallTick).toBeLessThanOrEqual(4);
 
       // Kill Left Claw with Dragon hunter lance: head falls 3–4 ticks later on the 2-tick heartbeat and rises 34 after that.
       engine.setEquipment(LANCE_GEAR);
@@ -1474,8 +1839,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         if (olmState(engine).transitionTicks === 0 && olmState(engine).phase === expectedNextPhase) break;
       }
       const riseTick = engine.getState().currentTick;
+      // Fall seq (death + 0..1), head fall 3..4 later, rise 34 after that.
       expect(riseTick - deathTick).toBeGreaterThanOrEqual(37);
-      expect(riseTick - deathTick).toBeLessThanOrEqual(38);
+      expect(riseTick - deathTick).toBeLessThanOrEqual(39);
 
       const nextSnap = olmState(engine);
       expect(nextSnap.phase).toBe(expectedNextPhase);
@@ -1614,7 +1980,136 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(portalGraphicTicks).toEqual([51, 53, 55]);
   });
 
-  it('falls on the next 2-tick heartbeat 3–4 ticks after the last claw dies, rises 34 later, opens parts at rise + 6 and acts at rise + 10, with heartbeat-aligned crystal waves', () => {
+  it.each([
+    // One lance hit: nothing follows the lethal one, so death processing (and the fall seq) is on K+1.
+    ['a lone lethal hit', 'lance', 1],
+    // The scythe's three hits on the size-5 claw: the second and third follow the lethal first in the
+    // claw's hit pass, so its death is processed on K and the fall seq starts then.
+    ['hits after the lethal one', 'scythe', 0],
+  ] as const)('starts a claw fall seq on its death processing tick (%s)', (_name, weapon, fallOffset) => {
+    const engine = makeEngine({ olmMageHandDead: true, olmSpecials: false }, [37, 40], 7);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    if (weapon === 'lance') engine.setEquipment(LANCE_GEAR);
+    else engine.setEquipment({ weapon: 22325 });
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    let deathTick = -1;
+    let fallTick = -1;
+    for (let t = 1; t <= 30 && fallTick < 0; t++) {
+      const tick = stepTick(engine, [37, 40]);
+      const { leftClaw } = olmState(engine);
+      if (deathTick < 0 && leftClaw.state === 'defeated') deathTick = tick;
+      if (leftClaw.seqId === OLM_SEQS.leftClaw.fall && leftClaw.seqStartTick === tick) fallTick = tick;
+    }
+    expect(deathTick).toBeGreaterThan(0);
+    expect(fallTick - deathTick).toBe(fallOffset);
+  });
+
+  it.each([
+    ['east', [37, 44], [38, 38], [38, 38]],
+    ['west', [28, 44], [25, 48], [20, 48]],
+  ] as const)('plays %s Left Claw special sounds where the game does, and the Auto-Heal cast and end at its own origin', (side, stand, specialOrigin, healOrigin) => {
+    const engine = makeEngine(
+      { olmStartPhase: '3', olmSide: side, olmMageHandDead: true, olmAttacks: true },
+      [...stand],
+      5,
+    );
+    const specials: { tick: number; special: number; position: unknown }[] = [];
+    const healEnds: { tick: number; position: unknown }[] = [];
+    for (let t = 1; t <= 120 && healEnds.length === 0; t++) {
+      const tick = stepTick(engine, [...stand]);
+      for (const ev of engine.getLastTickEvents()) {
+        if (ev.type === OLM_CLAW_SPECIAL_EVENT)
+          specials.push({ tick, special: ev.special as number, position: ev.position });
+        if (ev.type === OLM_AUTO_HEAL_END_EVENT) healEnds.push({ tick, position: ev.position });
+      }
+    }
+    const heal = specials.find((s) => s.special === OLM_CLAW_SPECIAL.LEFT_HAND_HEAL);
+    expect(heal?.position).toEqual(healOrigin);
+    for (const s of specials) if (s !== heal) expect(s.position).toEqual(specialOrigin);
+    expect(specials.length).toBeGreaterThan(1);
+    // Its end sound 16 ticks after the cast (recordings: East 18/18, West 26/33 in range).
+    expect(healEnds).toEqual([{ tick: heal!.tick + 16, position: healOrigin }]);
+  });
+
+  it.each([
+    ['lands', 99],
+    // A falling crystal on the same tick kills the player first: the siphon's hit never lands.
+    ['never lands', 5],
+  ] as const)('heals the head and says "Your health is sapped!" only when a Life Siphon hit %s', (lands, playerHp) => {
+    const engine = makeEngine({ olmStartPhase: 'head', infiniteHealth: false, olmAttacks: true }, [33, 44], 1);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    // Cast on tick 0, resolving on tick 8, the tick a falling crystal lands on the player's tile.
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
+    advanceToTick(engine, 7, [33, 44]);
+    const head = world.getNpc(OLM_HEAD_ACTOR_ID)!;
+    head.vitals.hp = 400;
+    world.getPlayer()!.vitals.hp = playerHp;
+    engine.advanceTick([33, 44]);
+    const hits = engine.getState().damageHistory.filter((h) => h.tick === 8);
+    expect(hits.map((h) => h.source)[0]).toBe('OlmFallingCrystal');
+    const siphon = hits.find((h) => h.source === 'OlmLifeSiphon');
+    const sapped = messagesOf(engine.getLastTickEvents()).some((m) => m.text === 'Your health is sapped!');
+    if (lands === 'lands') {
+      expect(siphon).toBeDefined();
+      expect(sapped).toBe(true);
+      expect(head.vitals.hp).toBe(400 + 5 * siphon!.effectiveDamage);
+    } else {
+      expect(engine.getState().playerHP).toBe(0);
+      expect(siphon).toBeUndefined();
+      expect(sapped).toBe(false);
+      expect(head.vitals.hp).toBe(400);
+    }
+  });
+
+  it('keeps the head acting on its 4-tick beat after the last P1 claw dies, until it falls', () => {
+    const headSeqs = new Set<number>(
+      Object.entries(OLM_SEQS.headNormal)
+        .filter(([name]) => name.startsWith('attack') || name.startsWith('turn'))
+        .map(([, seqId]) => seqId),
+    );
+    let gapAttacks = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const engine = makeEngine({ olmAttacks: true, olmSpecials: false, olmMageHandDead: true }, [37, 40], seed);
+      const world = Reflect.get(engine, 'worldState') as WorldState;
+      // Lower the claw's HP only to shorten the setup; the kill is a real hit, started on a
+      // seed-dependent tick so the death moves against Olm's beat.
+      world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 20;
+      engine.setEquipment(LANCE_GEAR);
+      engine.setSelectedAttackStyleIndex(0);
+      const actions: number[] = [];
+      const attacks: number[] = [];
+      let deathTick = -1;
+      let fallTick = -1;
+      for (let t = 1; t <= 120 && fallTick < 0; t++) {
+        if (t === 1 + (seed % 8)) engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+        const tick = stepTick(engine, [37, 40]);
+        const snap = olmState(engine);
+        if (snap.head.seqStartTick === tick && headSeqs.has(snap.head.seqId)) actions.push(tick);
+        const events = engine.getLastTickEvents();
+        if (
+          projectilesOf(events, OLM_SPOTANIMS.magicAuto).length +
+            projectilesOf(events, OLM_SPOTANIMS.rangeAuto).length >
+          0
+        )
+          attacks.push(tick);
+        if (deathTick < 0 && snap.transitionTicks > 0) deathTick = tick;
+        if (events.some((ev) => ev.type === OLM_PHASE_ANIM_EVENT && (ev as { kind?: string }).kind === 'fall'))
+          fallTick = tick;
+      }
+      expect(fallTick, `seed ${seed}`).toBeGreaterThan(deathTick);
+      // P1 acts on 3 mod 4 (ticks 7, 11, ...): in the gap only there, never on the fall tick itself.
+      const gap = actions.filter((tick) => tick > deathTick && tick < fallTick);
+      for (const tick of gap) expect(tick % 4, `seed ${seed} action ${tick}`).toBe(3);
+      expect(actions.includes(fallTick) || attacks.includes(fallTick), `seed ${seed}`).toBe(false);
+      gapAttacks += attacks.filter((tick) => tick > deathTick && tick < fallTick).length;
+    }
+    // Recordings: 11 fresh head attacks and 2 turns between the last claw's death and the fall (13/42).
+    expect(gapAttacks).toBeGreaterThan(0);
+  });
+
+  it('falls on the next 2-tick heartbeat 3–4 ticks after the last claw falls, rises 34 later, opens parts at rise + 6 and acts at rise + 10, with heartbeat-aligned crystal waves', () => {
     const mechanics = { olmAttacks: true, olmSpecials: false, olmMageHandDead: true };
     const engine = makeEngine(mechanics, [37, 40], 86);
     engine.setEquipment(LANCE_GEAR);
@@ -1629,8 +2124,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       }
     }
     expect(deathTick).toBeGreaterThan(0);
+    // The lone lance hit leaves nothing queued: the claw's fall seq starts a tick after its death.
+    const clawFallTick = deathTick + 1;
     // P1 acts at ticks 7, 11, 15, ... (3 mod 4); 2-tick heartbeat ticks are odd.
-    const expectedFallDelay = (deathTick + 3) % 2 === 1 ? 3 : 4;
+    const expectedFallDelay = (clawFallTick + 3) % 2 === 1 ? 4 : 5;
     const expectedFallTick = deathTick + expectedFallDelay;
     const expectedFirstSingle = (((expectedFallTick + 6 - 3) % 4) + 4) % 4 === 0;
     expect(olmState(engine).transitionTicks).toBe(expectedFallDelay + 34);
@@ -1649,6 +2146,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const fallEvents: number[] = [];
     const riseEvents: number[] = [];
     const headActions: number[] = [];
+    const clawFalls: number[] = [];
     let headPresentUntil = deathTick;
     let riseTick = -1;
     const actionSeqs = new Set<number>([
@@ -1659,29 +2157,34 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       OLM_SEQS.headNormal.turnMiddleToRight,
     ]);
     while (engine.getState().currentTick < expectedFallTick + 44) {
-      engine.advanceTick([37, 40]);
-      const tick = engine.getState().currentTick;
+      const tick = stepTick(engine, [37, 40]);
       const snap = olmState(engine);
       for (const ev of engine.getLastTickEvents()) {
         if (ev.type !== OLM_PHASE_ANIM_EVENT) continue;
         (ev.kind === 'fall' ? fallEvents : riseEvents).push(tick);
+        // Their sound's origin on the wall they happen on (recordings: East [38, 44], West [25, 44]).
+        expect(ev.position).toEqual(ev.kind === 'fall' ? [38, 44] : [25, 44]);
       }
       if (snap.phase === 1 && engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)) headPresentUntil = tick;
       if (snap.phase === 2 && riseTick < 0) riseTick = tick;
       if (snap.head.seqStartTick === tick && actionSeqs.has(snap.head.seqId)) headActions.push(tick);
+      if (snap.leftClaw.seqStartTick === tick && snap.leftClaw.seqId === OLM_SEQS.leftClaw.fall) clawFalls.push(tick);
       const crystals = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal);
       if (crystals.length > 0) crystalWaves.push([tick - expectedFallTick, crystals.length]);
     }
 
+    expect(clawFalls).toEqual([clawFallTick]);
     expect(headPresentUntil).toBe(expectedFallTick - 1);
     expect(fallEvents).toEqual([expectedFallTick]);
     expect(riseTick).toBe(expectedFallTick + 34);
-    // The rise animation (and its sound) starts the tick after the parts appear.
-    expect(riseEvents).toEqual([riseTick + 1]);
+    // The rise animation (and its sound) starts 2 ticks after the parts appear (the later
+    // delayed-action timing: recordings 21/24; + 1 in 38/43 of the other).
+    expect(riseEvents).toEqual([riseTick + 2]);
     for (const id of [OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID, OLM_RIGHT_CLAW_ACTOR_ID]) {
       expect(engine.getState().npcs.find((n) => n.id === id)?.targetableFromTick).toBe(riseTick + 6);
     }
-    // Nothing between the death and the first action of P2, which comes at rise + 10.
+    // No head action from the death to the first action of P2, at rise + 10: none falls in this
+    // death's gap before the fall (the head keeps acting on its beat there otherwise).
     expect(headActions).toEqual([riseTick + 10]);
     // 15 waves, every 2 ticks from fall + 6 through the rise (fall + 34), opening with 1 on 0 mod 4 or 3 on 2 mod 4.
     expect(crystalWaves).toEqual(
@@ -1690,11 +2193,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
   });
 
   it.each([
-    // P1 clock%4 === 3 (actions at 7, 11, 15, ...).
-    // Death at tick 11 -> fall at 15 (0 mod 4) -> fall+6=21 (2 mod 4) -> opens with 3; P2 clock stays 3.
-    [11, 15, 3, 3],
-    // Death at tick 10 -> fall at 13 (2 mod 4) -> fall+6=19 (0 mod 4) -> opens with 1; P2 clock shifts to 1.
-    [10, 13, 1, 1],
+    // P1 clock%4 === 3 (actions at 7, 11, 15, ...); the lone lance hit's claw falls a tick after its death.
+    // Death at tick 10, claw fall 11 -> head fall at 15 (0 mod 4) -> fall+6=21 (2 mod 4) -> opens with 3; P2 clock stays 3.
+    [10, 15, 3, 3],
+    // Death at tick 9, claw fall 10 -> head fall at 13 (2 mod 4) -> fall+6=19 (0 mod 4) -> opens with 1; P2 clock shifts to 1.
+    [9, 13, 1, 1],
   ] as const)('aligns transition fall and opening crystal wave (%i -> %i, %i)', (deathTick, fallTick, open, p2Mod4) => {
     const engine = new SimulationEngine({
       encounter: new GreatOlmEncounter(31),
@@ -1716,10 +2219,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     engine.setSelectedAttackStyleIndex(0);
 
     // Lance swings on tick T and lands its 1-tick melee hitsplat on tick T + 1 (Band 3).
-    while (engine.getState().currentTick < deathTick - 2) engine.advanceTick([37, 40]);
+    advanceToTick(engine, deathTick - 2, [37, 40]);
     world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
     engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
-    while (engine.getState().currentTick < deathTick) engine.advanceTick([37, 40]);
+    advanceToTick(engine, deathTick, [37, 40]);
     expect(olmState(engine).transitionTicks).toBe(fallTick - deathTick + 34);
     engine.setAttackTarget(null);
 
@@ -1735,8 +2238,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       OLM_SEQS.headNormal.turnMiddleToRight,
     ]);
     while (engine.getState().currentTick < fallTick + 45) {
-      engine.advanceTick([37, 40]);
-      const tick = engine.getState().currentTick;
+      const tick = stepTick(engine, [37, 40]);
       const snap = olmState(engine);
       const events = engine.getLastTickEvents();
       if (firstFallTick < 0 && events.some((ev) => ev.type === OLM_PHASE_ANIM_EVENT && ev.kind === 'fall')) {
@@ -1854,9 +2356,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     };
 
     // P1 schedule: AUTO_1=7, NULL=11, AUTO_2=15, SPECIAL=19, AUTO_1=23, NULL=27, AUTO_2=31, SPECIAL=35, ...
-    // 1) Right death at 16 -> grip at 19 (SPECIAL): suppresses tick-19 Burst without advancing rotation;
+    // A lone lethal hit: the claw's fall seq starts a tick after its death, the grip on the first
+    // heartbeat (odd tick) at least 3 ticks after the fall.
+    // 1) Right death at 15 (fall 16) -> grip at 19 (SPECIAL): suppresses tick-19 Burst without advancing rotation;
     //    head still autos at 23, then solo Burst fires at 27 (+8t), solo Lightning at 43, solo Portals at 59.
-    const onSpecial = runWithRightDeathAt(16);
+    const onSpecial = runWithRightDeathAt(15);
     expect(onSpecial.gripTick).toBe(19);
     expect(onSpecial.gripSeqId).toBe(OLM_SEQS.leftClaw.crippleFromOpen);
     expect(onSpecial.specs).toEqual([
@@ -1867,9 +2371,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(onSpecial.headAutos).toContain(23);
     expect(onSpecial.headAutos).toContain(31);
 
-    // 2) Right death at 24 -> grip at 27 (NULL): tick-19 paired Burst already fired; NULL/SPECIAL swap,
+    // 2) Right death at 23 (fall 24) -> grip at 27 (NULL): tick-19 paired Burst already fired; NULL/SPECIAL swap,
     //    so tick 35 becomes NULL (no special) and solo Lightning shifts +8t to tick 43, solo Portals at 59.
-    const onNull = runWithRightDeathAt(24);
+    const onNull = runWithRightDeathAt(23);
     expect(onNull.gripTick).toBe(27);
     expect(onNull.specs).toEqual([
       { tick: 19, seqId: OLM_SEQS.leftClaw.crystalBurstSpec, solo: false },
@@ -1879,8 +2383,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(onNull.headAutos).toContain(31);
     expect(onNull.headAutos).toContain(39);
 
-    // 3) Right death at 20 -> grip at 23 (AUTO_1): NO shift, solo Lightning still fires on tick 35.
-    const onAuto = runWithRightDeathAt(20);
+    // 3) Right death at 19 (fall 20) -> grip at 23 (AUTO_1): NO shift, solo Lightning still fires on tick 35.
+    const onAuto = runWithRightDeathAt(19);
     expect(onAuto.gripTick).toBe(23);
     expect(onAuto.specs).toEqual([
       { tick: 19, seqId: OLM_SEQS.leftClaw.crystalBurstSpec, solo: false },
@@ -1888,8 +2392,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       { tick: 51, seqId: OLM_SEQS.leftClaw.portalsSoloSpec, solo: true },
     ]);
 
-    // 4) Right death at 18 -> SPECIAL fires paired seq (7356) at 19 BEFORE grip (7363) at 21 (half-beat): NO shift.
-    const onHalfBeat = runWithRightDeathAt(18);
+    // 4) Right death at 17 (fall 18) -> SPECIAL fires paired seq (7356) at 19 BEFORE grip (7363) at 21 (half-beat): NO shift.
+    const onHalfBeat = runWithRightDeathAt(17);
     expect(onHalfBeat.gripTick).toBe(21);
     expect(onHalfBeat.specs).toEqual([
       { tick: 19, seqId: OLM_SEQS.leftClaw.crystalBurstSpec, solo: false },
@@ -1897,9 +2401,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       { tick: 51, seqId: OLM_SEQS.leftClaw.portalsSoloSpec, solo: true },
     ]);
 
-    // 5) Right death at 24 while Left Claw is clenched -> stays clenched during fall, lifts clench at 27 (NULL)
+    // 5) Right death at 23 while Left Claw is clenched -> stays clenched during fall, lifts clench at 27 (NULL)
     //    with crippleFromClench (7364) and shifts the paused Crystal Burst onto tick 43.
-    const fromClench = runWithRightDeathAt(24, true);
+    const fromClench = runWithRightDeathAt(23, true);
     expect(fromClench.gripTick).toBe(27);
     expect(fromClench.gripSeqId).toBe(OLM_SEQS.leftClaw.crippleFromClench);
     expect(fromClench.finalClawState).toBe('active');
@@ -1942,13 +2446,13 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const engine = makeEngine({ olmAttacks: false, olmSpecials: false }, [34, 44], 97);
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
 
-    const portalSnap = olmState(engine).portals[0];
-    expect(portalSnap).toBeDefined();
+    const portalSnap = revealedPortal(engine, [34, 44]);
     const portalTile: [number, number] = [portalSnap.x, portalSnap.y];
     expect(portalTile).not.toEqual([34, 44]);
+    expect(engine.getState().playerPosition).toEqual([34, 44]);
 
     let walkTarget: [number, number] | null = [34, 44];
-    for (let t = 1; t <= 7; t++) {
+    for (let t = 3; t <= 7; t++) {
       engine.advanceTick(walkTarget);
       expect(engine.getState().playerPosition).toEqual([34, 44]);
       expect(engine.didLastTickDiscardWalkTarget()).toBe(false);
@@ -1996,6 +2500,30 @@ function firstStandardAuto(engine: SimulationEngine, tile: Coordinate) {
     }
   }
   throw new Error('No standard auto landed');
+}
+
+/** Advances one tick and returns it; throws instead of spinning once the run can no longer advance. */
+function stepTick(engine: SimulationEngine, walkTarget: Coordinate): number {
+  const before = engine.currentTick;
+  engine.advanceTick([...walkTarget]);
+  if (engine.currentTick !== before + 1) throw new Error(`The run stopped advancing at tick ${before}`);
+  return engine.currentTick;
+}
+
+/** Advances until `tick` has completed (each step either advances or throws, so this always ends). */
+function advanceToTick(engine: SimulationEngine, tick: number, walkTarget: Coordinate): void {
+  while (engine.currentTick < tick) stepTick(engine, walkTarget);
+}
+
+/** Advances the two ticks a portal triggered on the last completed tick stays unpublished, then reads it. */
+function revealedPortal(engine: SimulationEngine, walkTarget: Coordinate) {
+  for (let t = 0; t < 2; t++) {
+    expect(olmState(engine).portals).toEqual([]);
+    engine.advanceTick([...walkTarget]);
+  }
+  const [portal] = olmState(engine).portals;
+  if (!portal) throw new Error('Expected a portal from cast + 2');
+  return portal;
 }
 
 function triggeredLightning(seed: number, startPos: Coordinate) {
