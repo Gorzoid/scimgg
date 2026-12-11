@@ -104,8 +104,3 @@ Source: the correction recorded in item 12 of great-olm-open-questions.md at e02
 in [#83](https://github.com/scimgg/scimgg/issues/83#issuecomment-7488646204). No new capture is
 claimed. Engine regression coverage is in specialsAndPhases.test.ts. This encounter-only change
 bumps great_olm replay version 1 to 2; the engine stays at 23 and old digest entries are retained.
-
-28. **A long portal warp's sound may go unheard (shared, not changed)**: the warp sound `200`
-    (range 3) plays from the tile the player leaves, but the shared audio player judges its range
-    from the listener's position after the tick, the arrival tile, so a warp of more than 3 tiles
-    may be culled. This is the shared positional-audio path; left as is.

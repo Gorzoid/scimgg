@@ -507,3 +507,34 @@ small recurring gains, separate from the pre-final head damage restoration in it
 
 27. **Trimmed cache**: spotanims `147` and `1337`, seq `7506`, LOC `30028`, NPCs `7556` and `7557`
     and sounds `124`, `200`, `3834` and `3887` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they play in a build.
+
+28. **A long portal warp's sound may go unheard (shared, not changed)**: the warp sound `200`
+    (range 3) plays from the tile the player leaves, but the shared audio player judges its range
+    from the listener's position after the tick, the arrival tile, so a warp of more than 3 tiles
+    may be culled. This is the shared positional-audio path; left as is.
+
+29. **Known gaps against the recordings (not implemented)**: a coverage comparison of every sound,
+    graphic, sequence, projectile, LOC change and chat line in the 33 Olm recording views (22 full
+    group views, one partial solo P1 view; counts are per view, not per raid) against full simulated
+    runs left these gaps:
+    - **Elemental phase attacks (follow-up PRs)**: the largest gap. Recorded head projectiles:
+      acid `1354` (204 cast ticks, 10 of them solo), flame wall `1347` with the delayed `1348`
+      (82 casts of two projectiles each), burn `1349` (77 casts), crystal bomb `1357` (107 casts,
+      171 projectiles) and the separate targeted-crystal stream `1352` → `1353` with launch sound
+      `324`. The simulator has none of them: an eligible elemental slot uses the shared cooldown
+      and fires a standard auto instead (`GreatOlmEncounter.ts`, head attack selection).
+    - **Armour-dependent block sounds (shared, pending a decision)**: 298 of 355 isolated
+      zero-damage head autos played an equipment-specific block sound, not `511`
+      (`LkQFdwRQ@3433`: `2843`; `NnQw7JNV@3937`: `2767`). With no shield, an Oathplate chest gave
+      `2841`–`2845` in 151 of 151 samples and an Ancestral robe top gave `511` in 35 of 35. The
+      shared player-block rule in `coreAudioRules.ts` plays `511` for every loadout. Only these two
+      families are evidenced; no shield-versus-body precedence rule is.
+    - **Paired teleport (group only)**: seqs `7369`/`7359`, the pairing chat lines and the
+      attached `1360` appear only in group raids; out of scope for a solo simulator.
+    - **Alternate claw fall seq**: one Left Claw fall used `7469` instead of `7370`
+      (`gUS5-fHs@4947`); nothing recorded shows what selects it.
+    - **Death screen after the kill (shared, not changed)**: if the player dies during the victory
+      closeout, the outcome is a victory decided at the head's death, but the shared terminal dialog
+      (`terminalDialog.ts`) prefers death and shows the death screen.
+    - **P1 rise**: practice starts already risen and skips the Mystical Barrier entry and rise
+      (item 7).
