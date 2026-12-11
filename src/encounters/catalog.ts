@@ -33,6 +33,13 @@ export interface EncounterCatalogEntry {
    */
   readonly registered: boolean;
   /**
+   * Routable by direct URL only; omitted from every discovery surface (the encounter picker, the
+   * quick search, the training courses, lobby statues and portals). For encounters not ready for
+   * release: they stay registered, so their route, replays, saved setups and loadouts keep working.
+   * Applies to the variants too. See {@link isEncounterListed}.
+   */
+  readonly unlisted?: true;
+  /**
    * Alias kinds that resolve to this encounter (Zuk is wave 69 of the Inferno). A retired kind has
    * no factory and is never live: fresh entry, saved loadouts and routes resolve it here
    * ({@link canonicalEncounterKind}); where it enters is the owning module's business
@@ -74,7 +81,8 @@ export const LEGACY_DUKE_KIND = 'duke_practice';
 export const VARDORVIS_KIND = 'vardorvis';
 
 export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
-  { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 1 },
+  // 2: the `set-opening-style` command (a recorded encounter command) was removed. 1 plays back only.
+  { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 2 },
   // 3: six statues (Vardorvis added), respaced, so the blocked tiles around them moved. 1 and 2 play
   // back only.
   { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 3 },
@@ -114,8 +122,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     replayVersion: 4,
   },
   { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 2 },
-  { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 1 },
-  { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, replayVersion: 3 },
+  { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 2 },
+  { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, unlisted: true, replayVersion: 3 },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(
@@ -185,6 +193,15 @@ export function baseEncounterKind(kind: string): string {
  */
 export function encounterReplayVersion(kind: string): number | null {
   return ENTRY_BY_KIND.get(kind)?.replayVersion ?? null;
+}
+
+/**
+ * Whether `kind` may be offered as a choice anywhere (picker, quick search, training, lobby): false
+ * for a kind, variant or retired alias whose catalog entry is {@link EncounterCatalogEntry.unlisted}.
+ * A kind outside the catalog is not withheld by it, so this answers true.
+ */
+export function isEncounterListed(kind: string): boolean {
+  return !ENTRY_BY_KIND.get(canonicalEncounterKind(kind))?.unlisted;
 }
 
 /** Every kind the production simulation registry must carry: registered bases and their variants. */

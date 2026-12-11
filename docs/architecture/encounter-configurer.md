@@ -17,7 +17,8 @@ tier changes. Off removes a modifier from the overview; all-off shows an explici
 `EncounterSetupSelection` renders metadata-backed variants and modifier tiers. Contract terms,
 reward, availability and Beta status are authored metadata. `StartingHitpointsField` is
 conditional on a variant declaring starting HP, and uses Bloodied's own defaults and clamps.
-Only Yama base offers Practice As and the tutorial. Forfeit offers Infinite Stamina. Sol defaults
+Only Yama base offers Practice As. Train (Tutorial Mode) is offered for a kind that has a training
+Tech of its own (`hasTrainingForEncounter`). Forfeit offers Infinite Stamina. Sol defaults
 to Blasphemy III. Zuk is wave 69 of the `inferno` encounter; the `zuk` alias kind
 enters that wave.
 
@@ -59,6 +60,27 @@ overrides that until a selection, import or stat auto-switch moves into it. Clos
 their tiles. Their groups stay owned by the one preset listbox, so the arrow-key roving
 walks only open sections. Desktop Change, phone Change and the standalone picker share this; an
 encounter whose sets name no section draws no section heading. Names are data, never hard-coded.
+
+## Opened over a fight
+
+Mid-fight, the configurer is one press away: the desktop row's **Loadout** launcher, or the
+**Loadout** row that leads Mobile Practice's overview ([Workspace docking](./workspace-docking.md)).
+Both open this same panel through App's `handleConfigureEncounter`, on the running scene's own kind:
+a contract or other variant is configured as itself, and an alias kind is already resolved (a Zuk
+statue start runs as the `inferno` kind). It is named as the picker's Configure names it, by the
+running variant. Practice keeps no gear editing of its own.
+
+Whenever the kind on screen is the fight already running (from Loadout, or the picker's Configure on
+that encounter), Start reads **Restart fight**, as the Modifiers picker's does. It is still the
+ordinary Start: a fresh entry (`enterEncounter`) with the saved setup and loadout, as the Modifiers
+picker's restart is, not Practice's in-place reset. Choosing another contract in the panel turns it
+back into Start Encounter. Close keeps every edit, as always: the open panel holds the fight like any
+covering modal (`modalCoversFight`), the fight resumes as it was on Close, and Practice's Restart
+fight, Ctrl+R and the death and victory restarts then play the saved changes.
+
+Tutorial Mode and a lesson offer no Loadout: Tutorial Mode's options are its own and never saved,
+and a lesson fights in its Tech's gear, while this panel edits the saved setup, and its Start would
+leave either. Opened there from the picker it keeps Start Encounter. Replays disable Loadout; there is no fight of the viewer's to change.
 
 ## Setup persistence
 
@@ -119,12 +141,11 @@ encounter whose sets name no section draws no section heading. Names are data, n
   is also the Inferno's default start, which Reset to defaults returns to; the statue still writes
   it, so a saved other wave gives way. The Colosseum's former `/sol-heredit` link
   (`resolveLegacySlugEntry`) saves `colosseumStartWave: '12'` over its saved setup the same way.
-- **Tutorials** run in a tutorial setup that is never saved: the encounter's defaults, the account
-  unlocks, the lesson's mechanics (`TutorialDirector` `setMechanics`, checkpoints) and forced
-  Infinite Health, played in the lesson's preset gear when it declares one. Practice edits and
-  autocast picks during a lesson stay in it; Restart keeps it. Leaving Tutorial Mode (Exit, an
-  ordinary Enter or Start, the lobby) returns the scene to the saved setup, so nothing is written
-  on entry or restored on exit.
+- **Tutorial Mode** (Train) runs in a tutorial setup that is never saved: the encounter's defaults,
+  the account unlocks and forced Infinite Health, played in the saved loadout. Practice edits during
+  it stay in the setup; Restart keeps it. Leaving Tutorial Mode (Exit, an ordinary Enter or Start,
+  the lobby) returns the scene to the saved setup, so nothing is written on entry or restored on
+  exit.
 - **The engine** is built from the resolved setup synchronously, and the mechanics sync in
   `useSimulationWiring` follows the active scene's setup (`activeMechanicsConfig`), so a plain
   Restart replays it. Retry, Lock layout and the reroll keep their one-attempt `runMechanics`;
@@ -169,7 +190,7 @@ per-item interaction targets. The full editor reserves tier-description height f
 does not reserve an inactive overview's height once a tier is selected.
 The footer says Close in setup and dismisses the configurer without rollback. The compact loadout
 editor names its task in the subhead and has one Return to setup action in its footer, alongside direct
-Start. Start Tutorial stays on setup rather than competing with editing. The header close mark always dismisses the whole
+Start. Train stays on setup rather than competing with editing. The header close mark always dismisses the whole
 configurer. None of these navigation actions unmounts the loadout owner within the open panel.
 
 In the compact editor, equipment and inventory columns wrap at their combined intrinsic minimum
@@ -237,7 +258,8 @@ expanded desktop Options overflows, using the zoom-correct scroll navigation.
 Desktop Practice has Setup / Stats tabs, with Restart fight outside its settings scroller.
 Mobile has no second tab strip and no Stats: native HP orbs and the boss bar own health readouts,
 and the DPS overlay plugin covers damage for players who want it. The tool window's Practice tab
-(`MobilePracticeControls`) is paged: a group list (session, boss health, phase jumps, the
+(`MobilePracticeControls`) is paged: a group list (led by the Loadout row and any editing
+workbench, which open their own surfaces, then session, boss health, phase jumps, the
 encounter's own setup control, each setup family, its Options contribution, mechanics, named
 sections, practice aids, actions, restart), and one group at a time behind a "‹ Practice" header
 that returns to the list. The session page shows replay practice while it is active, otherwise the
@@ -343,7 +365,7 @@ The spot picker has a muted header naming the selected spot. A small NPC keeps a
 4x4 spot boundary behind its true-size footprint, and the entire spot stays selectable. Expanded
 44px invisible targets use nearest-target arbitration rather than DOM stacking order.
 
-The map has north up, true 3×3 labeled Pillar/Down terrain, and a true 1×1 player frame with attached You.
+The map opens north up, with true 3×3 labeled Pillar/Down terrain and a true 1×1 player frame with attached You.
 Its drawing bounds include a two-tile margin on every side (x15..47, y15..48), keeping the west pillar
 away from the frame without changing its position. Pointer projection uses these drawing bounds;
 the start-tile validator rejects the decorative margin outside the playable arena.
@@ -381,6 +403,18 @@ and draws new ones for another. Practice's start-wave control says a saved chang
 restart whenever the start wave, the layout or a moved start tile differs from the run's own
 (`colosseumRunSetupKey`, from `runSetup.startSpawnLayout` and `startPlayerTile`). Restart fight and
 Ctrl+R start the saved setup with new seeds: a saved layout and tile repeat, random spawns stay random.
+
+The map also owns its view turn. Rotate map left and right, at the trailing end of the tools row,
+turn it in quarter turns. The square frame fits the plane's longer side at one integer tile size for
+all four views; only the plane's width and height swap. An upright N marks the map's north edge.
+Each encounter remembers its own turn in a setting (`inferno-layout-map-rotation`,
+`colosseum-layout-map-rotation`), and every map open on that setting, the rail's and a retained
+workbench's, follows a change. The turn is a view only: the terrain draws on a north-up layer turned
+whole by whole-tile translations, every spot, pillar and start frame is projected onto the turned
+plane (`spawnMapTileBox` with a rotation), and labels stay upright. A small monster keeps to its
+spot's southwest corner wherever the turn puts it, with its label inside the spot. Floor taps map
+back through `spawnMapTileAt`, so stored layouts, start tiles, setup links and replays are always in
+the encounter's own tiles and never turned.
 
 `hasFooterActions` reserves a single `actionFooter` destination in the configurer. The encounter portals
 Include gear and Copy link there; shared hosts have no Inferno switches. Copy link immediately copies

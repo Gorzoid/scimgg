@@ -706,6 +706,69 @@ describe('the launcher row', () => {
       );
     });
   });
+
+  describe('Loadout', () => {
+    it('shows only where App offers it, after Actions and beside Modifiers, before Replay', () => {
+      const { rerender } = renderChrome({ fixed: false, layoutKey: 'modern' });
+      expect(within(row() as HTMLElement).queryByRole('button', { name: 'Loadout' })).toBeNull();
+      rerender({
+        fixed: false,
+        layoutKey: 'modern',
+        loadout: { open: false, onOpen: vi.fn() },
+        modifiers: { open: false, onOpen: vi.fn() },
+      });
+      // Six 70px labels take more than half of the 757px scene: the row is icons, named by its labels.
+      expect(forms()).toEqual(['icon', 'icon', 'icon', 'icon', 'icon', 'icon']);
+      expect(Array.from(row()?.querySelectorAll('button') ?? []).map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Menu',
+        'Practice',
+        'Actions',
+        'Loadout',
+        'Modifiers',
+        'Replay',
+      ]);
+      expect(lefts()).toEqual(['4px', '36px', '68px', '100px', '132px', '164px']);
+    });
+
+    it('turns to its helm icon with the rest, named in the hover card', async () => {
+      renderChrome({ loadout: { open: false, onOpen: vi.fn() } });
+      expect(forms()).toEqual(['icon', 'icon', 'icon', 'icon', 'icon']);
+      expect(launcher('Loadout').querySelector('svg')?.dataset.glyph).toBe('loadout');
+      fireEvent.pointerEnter(launcher('Loadout'), { pointerType: 'mouse' });
+      expect((await waitFor(() => screen.getByRole('tooltip'))).textContent).toBe('Loadout');
+    });
+
+    it('asks App to open the configurer on a press, opening no pane of its own, and shows it open', () => {
+      const onOpen = vi.fn();
+      const { rerender } = renderChrome({ fixed: false, layoutKey: 'modern', loadout: { open: false, onOpen } });
+      fireEvent.click(launcher('Practice'));
+      fireEvent.click(launcher('Loadout'));
+      expect(onOpen).toHaveBeenCalledOnce();
+      // A modal over the fight, as the modifier picker is: the pane under it is left as it was.
+      expect(pane()?.dataset.pane).toBe('practice');
+      expect(launcher('Loadout')).toHaveAttribute('aria-expanded', 'false');
+      rerender({ fixed: false, layoutKey: 'modern', loadout: { open: true, onOpen } });
+      expect(launcher('Loadout')).toHaveAttribute('aria-expanded', 'true');
+      expect(launcher('Loadout')).toHaveClass('is-open');
+    });
+
+    it('is off during a replay, whose gear is the recording’s, and says why', async () => {
+      const onOpen = vi.fn();
+      renderChrome({
+        fixed: false,
+        layoutKey: 'modern',
+        loadout: { open: false, onOpen },
+        replay: { hasRecording: true, isReplaying: true, onEnter: vi.fn(), onExit: vi.fn(), notice: null },
+      });
+      expect(launcher('Loadout')).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(launcher('Loadout'));
+      expect(onOpen).not.toHaveBeenCalled();
+      fireEvent.pointerEnter(launcher('Loadout'), { pointerType: 'mouse' });
+      expect((await waitFor(() => screen.getByRole('tooltip'))).textContent).toBe(
+        'Loadout is off while you watch a replay.',
+      );
+    });
+  });
 });
 
 describe('the panes', () => {
@@ -803,6 +866,36 @@ describe('the panes', () => {
     expect(pane()?.dataset.pane).toBe('practice');
     fireEvent.click(launcher('Practice'));
     expect(pane()?.dataset.pane).toBe('menu');
+  });
+
+  it("leaves the player's own menu as they left it when a drill starts or ends", () => {
+    // What a drill changes in the menu App hands it: its Training cluster gains Exit; it is never pinned.
+    const idle = { items: <button type="button">Training</button>, pinned: false };
+    const drilling = {
+      keepOpenDuringPlay: true,
+      items: (
+        <>
+          <button type="button">Training</button>
+          <button type="button">Exit Training</button>
+        </>
+      ),
+      pinned: false,
+    };
+    const { rerender } = renderChrome({ menu: idle });
+    fireEvent.click(launcher('Menu'));
+    rerender({ menu: drilling });
+    expect(pane()?.dataset.pane).toBe('menu');
+    fireEvent.pointerDown(document.body, { button: 2 });
+    fireEvent.pointerDown(document.body, { button: 0 });
+    expect(pane()?.dataset.pane).toBe('menu');
+    rerender({ menu: idle });
+    expect(pane()?.dataset.pane).toBe('menu');
+    // Closed by the player, it stays closed through both.
+    fireEvent.click(launcher('Menu'));
+    rerender({ menu: drilling });
+    expect(pane()).toBeNull();
+    rerender({ menu: idle });
+    expect(pane()).toBeNull();
   });
 
   it('holds its place while open, and no overlay ever decides it', () => {
@@ -1491,9 +1584,8 @@ describe('during the Getting Started tour', () => {
       styles.push(style);
     }
     localStorage.clear();
-    // Resume where the Practice steps begin ("Open the fight stats", step 5); the steps before them
-    // want a game panel. With none here, Move and Resize (1, 2) are skipped and were never shown.
-    saveTutorialProgress('main', { lastStep: 5, completed: false, completedSteps: [0, 3, 4] });
+    // Resume where the Practice steps begin ("Practice", step 2), after the lobby and Encounters.
+    saveTutorialProgress('main', { lastStep: 2, completed: false, completedSteps: [0, 1] });
   });
   afterEach(() => {
     for (const style of styles.splice(0)) style.remove();
@@ -1505,22 +1597,9 @@ describe('during the Getting Started tour', () => {
     const director = useTutorialDirector({
       isTouchOnly: false,
       engineRef,
-      simulationState: engineRef.current.getState(),
       completionOwnership: 'encounter-owned',
-      activeEncounterKind: 'lobby',
-      settledEncounterKind: 'lobby',
-      enterEncounter: vi.fn(),
-      enterLobby: vi.fn(),
-      resetEncounter: vi.fn(),
-      setMechanics: vi.fn(),
-      setTargetTile: vi.fn(),
-      injectAction: vi.fn(),
-      castMarkOfDarkness: vi.fn(),
-      executeEncounterCommand: vi.fn(() => true),
-      activateTilePreset: vi.fn(),
-      deactivateTilePresets: vi.fn(),
-      fastForwardTicks: vi.fn(),
       setTutorialPaused: vi.fn(),
+      setTargetTile: vi.fn(),
     });
     onReady(director);
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1594,19 +1673,20 @@ describe('during the Getting Started tour', () => {
     // Nothing pinned yet: the menu is closed until the tour starts.
     expect(pane()).toBeNull();
     act(() => director?.startTutorial('main'));
-    expect(title()).toBe('Open the fight stats');
+    expect(title()).toBe('Practice');
     expect(spotlit()).toBe(launcher('Practice'));
 
     // The Practice step: the pane takes the pinned menu's place.
     await highlighted();
     fireEvent.click(launcher('Practice'));
-    await waitFor(() => expect(title()).toBe('Fight stats and setup'));
+    await waitFor(() => expect(title()).toBe('Setup and stats'));
     expect(pane()?.dataset.pane).toBe('practice');
-    // Practice opens on Setup (or the tab last chosen): the step names both tabs and sends the
-    // player to Stats for the readouts it describes, rather than switching tabs itself.
+    // Practice opens on Setup (or the tab last chosen): the step says what each tab holds and
+    // leaves the player to open Stats for the readouts it names, rather than switching tabs itself.
     await highlighted();
     expect(spotlit()).toBe(pane());
-    expect(description()).toContain('Practice has two tabs: Setup and Stats. Stats shows your DPS');
+    expect(description()).toContain("Setup sets the boss's health and phase");
+    expect(description()).toContain('Stats shows your DPS, max hit and the tick as you fight.');
     const statsTab = within(pane() as HTMLElement).getByRole('button', { name: 'Stats' });
     expect(within(pane() as HTMLElement).getByRole('button', { name: 'Setup' })).toHaveAttribute(
       'aria-pressed',
@@ -1627,13 +1707,15 @@ describe('during the Getting Started tour', () => {
 
     // A later step: leaving the stats closes Practice, and the pinned menu is back with Exit.
     next();
-    expect(title()).toBe('Return to Lobby');
+    expect(title()).toBe('Keybindings and audio');
     await waitFor(() => expect(pane()?.dataset.pane).toBe('menu'));
     expect(pressable(exit())).toBe(true);
+    next();
+    expect(title()).toBe('Back to the lobby');
 
     // The Settings step points at the pinned menu's first row, which takes the click.
     next();
-    expect(title()).toBe('Open Main Settings');
+    expect(title()).toBe('Open Settings');
     await highlighted();
     const settings = within(pane() as HTMLElement).getByRole('button', { name: 'Settings' });
     expect(spotlit()).toBe(settings);
@@ -1653,18 +1735,18 @@ describe('during the Getting Started tour', () => {
     act(() => director?.startTutorial('main'));
     await highlighted();
     fireEvent.click(launcher('Practice'));
-    await waitFor(() => expect(title()).toBe('Fight stats and setup'));
+    await waitFor(() => expect(title()).toBe('Setup and stats'));
     expect(pane()?.dataset.pane).toBe('practice');
 
     // Driver resolves the destination before it deselects this step, so the menu Practice covers
     // has to be back before the move, not after it.
     fireEvent.click(document.querySelector('.tutorial-stepnav-trigger') as HTMLElement);
     const row = Array.from(document.querySelectorAll<HTMLButtonElement>('.tutorial-stepnav-item-btn')).find(
-      (button) => button.querySelector('.tutorial-stepnav-label')?.textContent === 'Open Main Settings',
+      (button) => button.querySelector('.tutorial-stepnav-label')?.textContent === 'Open Settings',
     );
     fireEvent.click(row as HTMLButtonElement);
 
-    await waitFor(() => expect(title()).toBe('Open Main Settings'));
+    await waitFor(() => expect(title()).toBe('Open Settings'));
     await highlighted();
     expect(pane()?.dataset.pane).toBe('menu');
     const settings = within(pane() as HTMLElement).getByRole('button', { name: 'Settings' });

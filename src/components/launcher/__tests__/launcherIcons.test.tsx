@@ -37,11 +37,13 @@ describe('the launcher icon set', () => {
       'github',
       'keyboard',
       'layout',
+      'loadout',
       'menu',
       'modifiers',
       'practice',
       'replay',
       'search',
+      'training',
     ]);
     for (const name of NAMES) {
       const { rows } = LAUNCHER_GLYPHS[name];
@@ -69,6 +71,7 @@ describe('the launcher icon set', () => {
     expect(margins('practice')).toEqual({ left: 8, right: 8, top: 8, bottom: 8 });
     expect(margins('actions')).toEqual({ left: 9, right: 9, top: 8, bottom: 8 });
     expect(margins('layout')).toEqual({ left: 8, right: 8, top: 8, bottom: 8 });
+    expect(margins('loadout')).toEqual({ left: 9, right: 9, top: 8, bottom: 8 });
     // 11 tall: one more below.
     expect(margins('modifiers')).toEqual({ left: 8, right: 8, top: 8, bottom: 9 });
     // 13 wide: no middle pixel, so one more on the right (centered to the half pixel).

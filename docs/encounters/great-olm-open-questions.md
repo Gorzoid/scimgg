@@ -479,3 +479,13 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     fight; triples are one tile from each third of the 171 tiles of rows 35–51 (1,356/1,356, plus
     43/43 in `WyrlE3Pn`); and after a P1/P2 last claw's death the head keeps acting on its beat
     until it falls (13/42 transitions), hits on it still refused.
+
+## Natural HP regeneration
+
+The [solo RuneLogs fixture](../../src/encounters/greatOlm/__tests__/fixtures/olmNaturalRegenCapture.ts)
+fits +1 HP every 100 ticks after either +100 or +101 from the first inactive tile observation,
+along with several other first offsets. The logged tile establishes a working clock origin,
+and an exact actor-add or first-heal tick needs a direct HP trace. P3 left-claw regeneration is
+extrapolated because those lifetimes could include healing-hand HP gains. Apply the engine's
+add + 101 policy until there is direct evidence for a different first opportunity. This concerns
+small recurring gains, separate from the pre-final head damage restoration in item 11.

@@ -85,6 +85,16 @@ one solo raid covering P1 and group raids of 2-5 players covering every phase). 
   - In `P3`, killing one hand drops it with its own fall seq (`7370` / `7352`, from its death processing as above; `aubQPjl1@6142`, `NGECvgVC@5257`; `gUS5-fHs@4947` shows `7469` instead, two ticks after the other hand's regain, once and unexplained), and when the Mage Hand drops the living Left Claw grips as in `P1`/`P2`. If the other hand is not killed in time, the downed hand is regained **33 ticks after its fall seq** (4/4 recordings; 34 ticks, 20.4 s, after a lone lethal hit, as `2/2` RuneLogs give) at full HP ("The Great Olm regains control of its right claw!" / "...left claw!"): its rise seq starts 2 ticks later and it is unattackable for 6 ticks, its active LOC coming at regain + 7 (3/3 in the later delayed-action timing; `kyaBh0bd@7966`, in the other, + 1 and + 6). The simulator does not swap a downed `P3` claw's LOC (the game swaps in the empty cave LOC at fall + 2, the hidden one at the regain and the active one at regain + 7); its seqs follow the recordings. Killing both within the window enters **Head Phase** ("The Great Olm is giving its all. This is its final stand."), with no pause in the action cycle: the message and the first Head Phase wave come together on the next 2-tick heartbeat at least 3 ticks after the last claw's fall seq (`3` or `4` ticks; 21/21 recordings, 18/21 measured from the claw's death as the simulator does), the head acting through the wait and, on that tick, already as the Head Phase head (`NGECvgVC@5261` casts Life Siphon on it).
   - Defeating the Head (`7554`) in Head Phase completes the encounter ("As the Great Olm collapses, the crystal blocking your exit has been shattered.").
 
+## Natural HP regeneration
+
+[Mod Ash's CoX regeneration list](https://reldo.runescape.wiki/i/27964246#chat-messages-434286997360738305-1524701424460628080) gives a
+100-tick default for unlisted NPCs, including Olm's parts. The
+[ten solo RuneLogs recordings in issue #90](https://github.com/scimgg/scimgg/issues/90) show
+33 claw lifetimes at 601–614 damage and six head lifetimes at 801–804, assuming 600 and 800 starting
+HP respectively. Damage plus capped 1 HP regeneration per 100 ticks fits all 39 observed deaths.
+P3 left claws were excluded because of the healing-hand mechanic. The head sample excludes
+recordings where other healing could be identified. See [the timing limitations](./great-olm-open-questions.md#natural-hp-regeneration).
+
 ## Head stat drains
 
 Valid head hits can drain stats before the head phase even though their HP damage is restored

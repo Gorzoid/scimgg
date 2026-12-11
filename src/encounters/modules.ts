@@ -356,7 +356,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       loadsMapLocs: true,
       isWorkInProgress: true,
       collision: { mode: 'custom' },
-      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }], thanks: [{ name: 'Swelly' }] },
       victory: {
         eyebrow: 'Triumphant',
         title: 'VICTORY',
@@ -374,7 +374,10 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       displayName: 'Great Olm',
       description: 'Solo the Great Olm in the Chambers of Xeric across all phases.',
       credits: {
-        authors: [{ name: 'Gorzoid', github: 'Gorzoid' }],
+        authors: [
+          { name: 'Gorzoid', github: 'Gorzoid' },
+          { name: 'Mango', github: 'Mangodrink' },
+        ],
       },
       mapSquare: OLM_MAP_SQUARE,
       playerStart: [...OLM_PLAYER_START],

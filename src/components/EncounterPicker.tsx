@@ -7,8 +7,8 @@ import type {
   EncounterRegistry,
 } from '../core/encounters/encounterFactory';
 import type { EncounterVariant } from '../core/encounters/types';
+import { isEncounterListed } from '../encounters/catalog';
 import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
-import { hasTutorialsForEncounter } from '../tutorial/content';
 import { ReportIssues } from './CommunityLinks';
 import { EncounterCredits } from './EncounterCredits';
 import {
@@ -17,6 +17,7 @@ import {
   VARIANT_REWARD_ICON,
 } from './encounterPickerMeta';
 import { PixelSprite } from './PixelSprite';
+import { hasTrainingForEncounter } from './trainingCourses';
 import { useBackdropDismiss } from './ui/backdropDismiss';
 import { CloseButton } from './ui/CloseButton';
 import { sheet } from './ui/mobileSheet';
@@ -31,7 +32,7 @@ interface EncounterPickerProps {
   onConfigure: (kind: string, displayName: string, description: string) => void;
   /**
    * Optional callback for the "Tutorial mode" entry point. When provided, the
-   * selected boss gets a Start Tutorial action that loads the encounter and opens
+   * selected boss gets a Train action that loads the encounter and opens
    * the tutorial picker pre-scoped to it. Hidden when the boss has zero tutorials.
    */
   onTutorialMode?: (kind: string) => void;
@@ -61,7 +62,7 @@ interface BossCard {
   /** What a search matches the card itself on; its rows match on their own words. */
   searchText: string;
   isWorkInProgress: boolean;
-  /** The kind Start Tutorial loads, when a tutorial targets this card's encounter (or a stage of it). */
+  /** The kind Train loads, when a tutorial targets this card's encounter (or a stage of it). */
   tutorialKind: string | null;
   /** The detail list's rows: the boss's contracts. */
   variants: EncounterVariant[];
@@ -70,6 +71,18 @@ interface BossCard {
 }
 
 const LOBBY_KIND = 'lobby';
+
+/**
+ * The fights the rail offers, in registry order; the quick search indexes the same list. The lobby
+ * is the "Return to Lobby" footer link instead, and an unlisted encounter (`catalog.ts`) is reached
+ * by its URL only.
+ */
+export function encounterRailDescriptors(registry: EncounterRegistry): EncounterDescriptor[] {
+  return registry
+    .getRegisteredKinds()
+    .map((kind) => registry.getDescriptor(kind))
+    .filter((desc): desc is EncounterDescriptor => !!desc && desc.kind !== LOBBY_KIND && isEncounterListed(desc.kind));
+}
 
 /** Neutral glyph for contracts that grant no reward (e.g. "No Contract"). */
 function RewardGlyph() {
@@ -123,17 +136,10 @@ export function EncounterPicker({
 
   useEscapeLayer(ESC_PRIORITY.ENCOUNTER_PICKER, isOpen, onClose);
 
-  // The lobby is excluded here and surfaced as the picker's "Return to Lobby" footer
-  // link instead.
   // An encounter group's stages fold into one card, where the first of them would sit.
   const bosses = useMemo<BossCard[]>(() => {
     const cards: BossCard[] = [];
-    const descriptors = encounterRegistry
-      .getRegisteredKinds()
-      .map((kind) => encounterRegistry.getDescriptor(kind))
-      .filter((desc): desc is EncounterDescriptor => !!desc)
-      .filter((desc) => desc.kind !== LOBBY_KIND);
-    for (const desc of descriptors) {
+    for (const desc of encounterRailDescriptors(encounterRegistry)) {
       const presentation = encounterPresentationModuleForKind(desc.kind)?.presentation ?? {};
       const variants = desc.variants ?? [];
       cards.push({
@@ -143,7 +149,7 @@ export function EncounterPicker({
         subtitle: variants.length > 0 ? `${variants.length} contracts` : (presentation.tagline ?? desc.description),
         searchText: `${presentation.title ?? desc.displayName} ${desc.description} ${presentation.tagline ?? ''}`,
         isWorkInProgress: desc.isWorkInProgress ?? false,
-        tutorialKind: hasTutorialsForEncounter(desc.kind) ? desc.kind : null,
+        tutorialKind: hasTrainingForEncounter(desc.kind) ? desc.kind : null,
         variants,
         presentation,
         credits: desc.credits,
@@ -424,7 +430,7 @@ export function EncounterPicker({
                           onClose();
                         }}
                       >
-                        Start Tutorial
+                        Train
                       </button>
                     </div>
                   )}
