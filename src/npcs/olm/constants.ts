@@ -36,6 +36,10 @@ export const OLM_RIGHT_CLAW_EMPTY_LOC_ID = 29888;
 export const OLM_SMALL_CRYSTALS_LOC_ID = 30033;
 /** The crystal blocking the exit north of the room, which shatters at the Great Olm's death. */
 export const OLM_EXIT_CRYSTAL_LOC_ID = 30018;
+/** The crystal on the chest's tile (`OLM_CHEST_TILE`) until the exit is open. */
+export const OLM_CHEST_CRYSTAL_LOC_ID = 30027;
+/** The Ancient chest that takes its place (shown only: no loot). */
+export const OLM_ANCIENT_CHEST_LOC_ID = 30028;
 export const OLM_LARGE_CRYSTALS_LOC_ID = 30034;
 
 /**

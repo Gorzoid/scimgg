@@ -1,4 +1,6 @@
 import {
+  OLM_ANCIENT_CHEST_LOC_ID,
+  OLM_CHEST_CRYSTAL_LOC_ID,
   OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
@@ -25,6 +27,7 @@ import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import type { SimulationState } from '../../types/simulation';
 import {
   GREAT_OLM_KIND,
+  OLM_CHEST_TILE,
   OLM_EXIT_CRYSTAL_SHATTER_TICKS,
   OLM_EXIT_CRYSTAL_TILE,
   OLM_WALL_LOC_PLACEMENTS,
@@ -155,6 +158,17 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
         ),
       );
     }
+    // The crystal on the chest's tile becomes the Ancient chest as the exit crystal goes.
+    const chestOpen = shatter !== null && currentTick >= shatter + OLM_EXIT_CRYSTAL_SHATTER_TICKS;
+    specs.push(
+      makeLocSpec(
+        'olm-chest',
+        chestOpen ? OLM_ANCIENT_CHEST_LOC_ID : OLM_CHEST_CRYSTAL_LOC_ID,
+        OLM_CHEST_TILE[0],
+        OLM_CHEST_TILE[1],
+        0,
+      ),
+    );
 
     for (const burst of s.crystalBursts) {
       specs.push(

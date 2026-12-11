@@ -87,6 +87,18 @@ export interface GreatOlmPublicState {
   readonly lifeSiphons: readonly OlmLifeSiphonSnapshot[];
   /** The tick the exit crystal starts to shatter, once the head has died. */
   readonly exitCrystalShatterTick: number | null;
+  /** The cues the renderer drops: those of a fight a phase jump rebuilt, or of hazards the head's death cleared. */
+  readonly cueCut: OlmCueCut | null;
+}
+
+/**
+ * Olm's cues issued before `beforeTick` are stale (the exit's are never issued before it). The head's
+ * autos are cut only with the fight a jump replaced (`includesAutos`): after the head's death they
+ * still land.
+ */
+export interface OlmCueCut {
+  readonly beforeTick: number;
+  readonly includesAutos: boolean;
 }
 
 export interface GreatOlmVisuals {

@@ -7,6 +7,8 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import { createOlmLeftClawActor, OLM_CLENCHED_CLAW_ATTACK_MESSAGE } from '../../../npcs/olm/actors';
 import {
+  OLM_ANCIENT_CHEST_LOC_ID,
+  OLM_CHEST_CRYSTAL_LOC_ID,
   OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_ACTOR_ID,
@@ -36,6 +38,7 @@ import {
   OLM_NPC_SPAWNS,
   OLM_PHASE_ANIM_EVENT,
   OLM_PORTAL_WARP_EVENT,
+  OLM_TRANSITION_WAVE_EVENT,
   OLM_WALL_LOC_PLACEMENTS,
   type OlmSide,
 } from '../constants';
@@ -492,6 +495,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         sourceOffsets.add(`${sx - tx},${sy - ty}`);
       }
       if (crystals.length > 0) waves.push([t, crystals.map((p) => tileOf(p.target))]);
+      // The Head Phase's waves are silent (recordings: none of 600 wave sounds).
+      expect(events.filter((ev) => ev.type === OLM_TRANSITION_WAVE_EVENT)).toEqual([]);
       // One shadow per crystal on its target as it launches; no persistent effect stands in for it.
       expect(graphicsOf(events, OLM_SPOTANIMS.crystalShadow).map((g) => [tileOf(g.target), g.height])).toEqual(
         crystals.map((p) => [tileOf(p.target), 0]),
@@ -1473,6 +1478,31 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     });
   });
 
+  it("times a lone P3 claw's regain from its own fall, not one from the run before a reset", () => {
+    const engine = makeEngine({ olmStartPhase: '3', olmAttacks: false }, [37, 44], 51);
+    const world = () => Reflect.get(engine, 'worldState') as WorldState;
+    engine.setEquipment({ weapon: 27275, head: 21018, body: 21021, legs: 21024, amulet: 12002 });
+    engine.setSelectedAttackStyleIndex(0);
+    const cripple = (actorId: string, hand: 'leftClaw' | 'rightClaw'): number => {
+      world().getNpc(actorId)!.vitals.hp = 1;
+      engine.setAttackTarget(actorId);
+      for (let i = 0; i < 20 && olmState(engine)[hand].state !== 'crippled'; i++) engine.advanceTick([37, 44]);
+      engine.setAttackTarget(null);
+      expect(olmState(engine)[hand].state).toBe('crippled');
+      return olmState(engine)[hand].crippleTicks;
+    };
+    advanceToTick(engine, 10, [37, 44]);
+    const fresh = cripple(OLM_LEFT_CLAW_ACTOR_ID, 'leftClaw');
+    // A late Mage Hand kill, then a reset to the same run and the same early Left Claw kill.
+    advanceToTick(engine, 60, [37, 44]);
+    cripple(OLM_RIGHT_CLAW_ACTOR_ID, 'rightClaw');
+    advanceToTick(engine, 90, [37, 44]);
+    engine.reset([37, 44], engine.getRunConfig());
+    engine.setEquipment({ weapon: 27275, head: 21018, body: 21021, legs: 21024, amulet: 12002 });
+    advanceToTick(engine, 10, [37, 44]);
+    expect(cripple(OLM_LEFT_CLAW_ACTOR_ID, 'leftClaw')).toBe(fresh);
+  });
+
   it('revives a P3 claw after 34 ticks at full HP, unattackable for 6 more, then advances to Head Phase and Victory', () => {
     // 1) P3 cripple and 34-tick revive when second claw is left alive:
     const p3Engine = makeEngine({ olmStartPhase: '3', olmAttacks: false }, [37, 41], 51);
@@ -1675,7 +1705,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(olmState(engine).phase).toBe('head');
   });
 
-  it("wins 2 ticks after the head's fall seq, with the empty pocket, the exit crystal shattering and the exit chat", () => {
+  it("opens the exit 2 ticks after the head's fall seq and the chest 4 later, when the fight is won", () => {
     const engine = makeEngine({ olmStartPhase: 'head', olmAttacks: true }, [33, 44], 7);
     const controller = new OlmSceneObjectController();
     const locs = () =>
@@ -1696,22 +1726,71 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       localX: 32,
       localY: 53,
     });
-    // The slider's kill on tick 5 is processed at once: the fall seq on 5, the exit on 7.
+    expect(locs().get('olm-chest')).toMatchObject({ locId: OLM_CHEST_CRYSTAL_LOC_ID, localX: 33, localY: 55 });
+    // The slider's kill on tick 5 is processed at once: the fall seq on 5 (F), the exit on 7 (F + 2),
+    // the chest and the win on 11 (F + 6).
     engine.setBossHp(0);
     const exitChat = 'As the Great Olm collapses, the crystal blocking your exit has been shattered.';
     stepTick(engine, [33, 44]);
     expect(engine.getEncounterOutcome().phase).toBe('resolving');
     expect(messagesOf(engine.getLastTickEvents()).map((m) => m.text)).not.toContain(exitChat);
+    // The practice commands are refused through the closeout; Restart is the way back in.
+    expect(engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' })).toBe(false);
+    expect(engine.executeEncounterCommand({ encounter: 'great_olm', type: 'jump-phase', phase: 1 })).toBe(false);
+    expect(olmState(engine)).toMatchObject({ phase: 'head', isComplete: true, lightningBolts: [] });
     expect(locs().get('olm-wall-east-head')?.locId).toBe(OLM_HEAD_ACTIVE_LOC_ID);
     stepTick(engine, [33, 44]);
     const events = engine.getLastTickEvents();
-    expect(engine.getEncounterOutcome().phase).toBe('victory');
+    expect(engine.getEncounterOutcome().phase).toBe('resolving');
     expect(messagesOf(events).map((m) => m.text)).toContain(exitChat);
     expect(events.filter((ev) => ev.type === OLM_EXIT_CRYSTAL_EVENT).map(positionOf)).toEqual([[32, 53]]);
-    expect(graphicsOf(events, OLM_SPOTANIMS.exitCrystalShatter).map((g) => tileOf(g.target))).toEqual([[32, 53]]);
-    const now = locs();
-    expect(now.get('olm-wall-east-head')?.locId).toBe(OLM_HEAD_EMPTY_LOC_ID);
-    expect(now.get('olm-exit-crystal')).toMatchObject({ seqId: OLM_SEQS.exitCrystal.shatter, animationStartTick: 7 });
+    expect(graphicsOf(events, OLM_SPOTANIMS.exitCrystalShatter)).toMatchObject([{ delayCycles: 5 }]);
+    expect(graphicsOf(events, OLM_SPOTANIMS.exitCrystalShatter).map((g) => tileOf(g.target))).toEqual([[33, 55]]);
+    const atExit = locs();
+    expect(atExit.get('olm-wall-east-head')?.locId).toBe(OLM_HEAD_EMPTY_LOC_ID);
+    expect(atExit.get('olm-exit-crystal')).toMatchObject({
+      seqId: OLM_SEQS.exitCrystal.shatter,
+      animationStartTick: 7,
+    });
+    expect(atExit.get('olm-chest')?.locId).toBe(OLM_CHEST_CRYSTAL_LOC_ID);
+    advanceToTick(engine, 10, [33, 44]);
+    expect(engine.getEncounterOutcome().phase).toBe('resolving');
+    expect(locs().get('olm-exit-crystal')).toBeDefined();
+    stepTick(engine, [33, 44]);
+    expect(engine.getEncounterOutcome()).toMatchObject({
+      phase: 'victory',
+      decisiveTick: 5,
+      completionTick: 11,
+      primaryActorId: OLM_HEAD_ACTOR_ID,
+      completionActorIds: [OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID, OLM_RIGHT_CLAW_ACTOR_ID],
+    });
+    const atWin = locs();
+    expect(atWin.get('olm-exit-crystal')).toBeUndefined();
+    expect(atWin.get('olm-chest')?.locId).toBe(OLM_ANCIENT_CHEST_LOC_ID);
+  });
+
+  it('wins at once when a hit in flight at the head kill kills the player during the closeout', () => {
+    // The head's auto launched on 20 lands on 22; the 1-HP player kills the head on 21.
+    const engine = makeEngine(
+      { olmStartPhase: 'head', olmAttacks: true, olmSpecials: false, infiniteHealth: false },
+      [34, 51],
+      1,
+    );
+    advanceToTick(engine, 20, [34, 51]);
+    const launched = engine.getLastTickEvents();
+    expect(
+      [OLM_SPOTANIMS.magicAuto, OLM_SPOTANIMS.rangeAuto].flatMap((id) => projectilesOf(launched, id)),
+    ).toHaveLength(1);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    world.getPlayer()!.vitals.hp = 1;
+    engine.setBossHp(0);
+    stepTick(engine, [34, 51]);
+    expect(engine.getEncounterOutcome().phase).toBe('resolving');
+    engine.advanceTick([34, 51]);
+    expect(engine.currentTick).toBe(22);
+    expect(engine.getState().failedCondition).not.toBeNull();
+    expect(engine.canAdvance()).toBe(false);
+    expect(engine.getEncounterOutcome()).toMatchObject({ phase: 'victory', decisiveTick: 20 });
   });
 
   it('ends the fight when the head dies in P3 before the claws, which the Head Phase would keep', () => {
@@ -1720,12 +1799,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // The raw HP slider: P3's head carries into the Head Phase, so nothing would revive it.
     engine.setBossHp(0);
     stepTick(engine, [37, 40]);
-    // Won with the exit, 2 ticks after the head's fall seq (on the death tick for the slider's kill).
+    // Won 6 ticks after the head's fall seq (on the death tick for the slider's kill).
     expect(engine.getEncounterOutcome().phase).toBe('resolving');
     expect(olmState(engine).isComplete).toBe(true);
+    advanceToTick(engine, 10, [37, 40]);
+    expect(engine.getEncounterOutcome().phase).toBe('resolving');
     stepTick(engine, [37, 40]);
     expect(engine.getEncounterOutcome().phase).toBe('victory');
-    expect(engine.currentTick).toBe(7);
+    expect(engine.currentTick).toBe(11);
   });
 
   it.each([
@@ -1790,8 +1871,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       crystals += projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal).length;
     }
     expect(engine.getEncounterOutcome().phase).toBe('victory');
-    // Won 2 ticks after the head's fall seq: the slider's kill falls on its own tick, the one before the stand.
-    if (wait < 0) expect(engine.getState().currentTick).toBe(standTick + 1);
+    // Won 6 ticks after the head's fall seq: the slider's kill falls on its own tick, the one before the stand.
+    if (wait < 0) expect(engine.getState().currentTick).toBe(standTick + 5);
     for (let t = 0; t < 8; t++) {
       engine.advanceTick([37, 40]);
       messages.push(...messagesOf(engine.getLastTickEvents()).map((m) => m.text));
@@ -2303,7 +2384,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       expect(head.vitals.hp).toBe(400 + 5 * siphon!.effectiveDamage);
       // Its cues: a sound from the head's NPC tile (East [39, 42]) and graphic 147 on the player.
       expect(cues.map(positionOf)).toEqual([[39, 42]]);
-      expect(onPlayer).toMatchObject([{ target: { kind: 'actor', actorId: 'player' }, height: 124 }]);
+      expect(onPlayer).toMatchObject([{ target: { kind: 'attached', actorId: 'player' }, height: 124 }]);
     } else if (lands === 'takes the last HP') {
       expect(siphon?.hpBefore).toBe(1);
       expect(siphon!.effectiveDamage).toBeGreaterThan(1);
@@ -2494,6 +2575,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     });
 
     const crystalWaves: [number, number][] = [];
+    const waveSounds: [number, unknown][] = [];
     const fallEvents: number[] = [];
     const riseEvents: number[] = [];
     const headActions: number[] = [];
@@ -2522,6 +2604,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       if (snap.leftClaw.seqStartTick === tick && snap.leftClaw.seqId === OLM_SEQS.leftClaw.fall) clawFalls.push(tick);
       const crystals = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.fallingCrystal);
       if (crystals.length > 0) crystalWaves.push([tick - expectedFallTick, crystals.length]);
+      for (const ev of engine.getLastTickEvents()) {
+        if (ev.type === OLM_TRANSITION_WAVE_EVENT) waveSounds.push([tick - expectedFallTick, positionOf(ev)]);
+      }
     }
 
     expect(clawFalls).toEqual([clawFallTick]);
@@ -2541,6 +2626,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(crystalWaves).toEqual(
       Array.from({ length: 15 }, (_, i) => [6 + 2 * i, (i % 2 === 0) === expectedFirstSingle ? 1 : 3]),
     );
+    // One launch sound a wave, from [33, 43] (recordings 600/600).
+    expect(waveSounds).toEqual(crystalWaves.map(([offset]) => [offset, [33, 43]]));
   });
 
   it.each([

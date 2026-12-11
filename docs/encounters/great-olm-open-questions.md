@@ -521,5 +521,5 @@ small recurring gains, separate from the pre-final head damage restoration in it
     environmental-damage path, and the evidence is portal-only: it does not settle when the cap
     applies or whether other hazards do the same. Left as is.
 
-27. **Trimmed cache**: spotanims `147` and `1337`, seq `7506` and sounds `124`, `200` and `3887` are
-    new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they play in a build.
+27. **Trimmed cache**: spotanims `147` and `1337`, seq `7506`, LOC `30028` and sounds `124`, `200`,
+    `3834` and `3887` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they play in a build.

@@ -7,6 +7,7 @@ import {
   OLM_LIFE_SIPHON_HIT_EVENT,
   OLM_PHASE_ANIM_EVENT,
   OLM_PORTAL_WARP_EVENT,
+  OLM_TRANSITION_WAVE_EVENT,
 } from '../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../npcs/olm/constants';
 import { coordinateFrom, play, type SoundRule, silent, type TimedSound } from './EventAudioPlayer';
@@ -24,7 +25,7 @@ const OLM_SPHERE_PROJECTILES = new Set<number>([
  * 3749 (12 cycles, range 13), ranged auto 1784 (12, 15), sphere launch 1784 (10, 15), Life Siphon
  * launch 1784 (12, 15), Crystal Burst 3821 (30, range 2, a tick after the eruption), falling crystal
  * shatter 1021 (0, range 4), rise 3405 (15, 15) and fall 3405 (0, 15), Left Claw specials and the Auto-Heal's
- * cast and end 1551 (0, 15), lightning tiles 3887 (0, range 3), a portal warp 200 (0, range 3, from the
+ * cast and end 1551 (0, 15), lightning tiles 3887 (0, range 3), a P1/P2 transition wave 3834 (0, range 15), a portal warp 200 (0, range 3, from the
  * tile left), a landed Life Siphon 124 (0, range 10, from the head's NPC tile) and the exit crystal's
  * shatter 1021 (0, 10) with 3821 (5, 10). Positions are where the game plays them from (`OLM_SOUND_ORIGINS`).
  */
@@ -117,6 +118,14 @@ export const olmAudioRules: Record<string, SoundRule> = {
       });
     },
     preloadIds: [1551],
+  },
+  [OLM_TRANSITION_WAVE_EVENT]: {
+    resolve: (event) => {
+      if (event.type !== OLM_TRANSITION_WAVE_EVENT) return silent;
+      const position = coordinateFrom(event.position);
+      return play({ id: 3834, ...(position ? { position, range: 15, channel: 'area' as const } : {}) });
+    },
+    preloadIds: [3834],
   },
   [OLM_PORTAL_WARP_EVENT]: {
     resolve: (event) => {

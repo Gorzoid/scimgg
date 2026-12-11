@@ -9,6 +9,7 @@ import {
   OLM_LIFE_SIPHON_HIT_EVENT,
   OLM_PHASE_ANIM_EVENT,
   OLM_PORTAL_WARP_EVENT,
+  OLM_TRANSITION_WAVE_EVENT,
 } from '../../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../../npcs/olm/constants';
 import { AudioEngine } from '../AudioEngine';
@@ -160,7 +161,7 @@ describe('olmAudioRules', () => {
     ]);
   });
 
-  it('plays lightning on each bolt tile, the portal warp, a landed Life Siphon and the exit crystal', () => {
+  it('plays lightning on each bolt tile, the portal warp, a landed Life Siphon, the exit crystal and a transition wave', () => {
     const { player, playSpy } = createPlayer();
     const lightning: EncounterVisualEvent = {
       type: 'encounter_visual',
@@ -189,6 +190,7 @@ describe('olmAudioRules', () => {
         { eventId: 31, tick: 51, type: OLM_PORTAL_WARP_EVENT, position: [33, 44] },
         { eventId: 32, tick: 52, type: OLM_LIFE_SIPHON_HIT_EVENT, position: [39, 42] },
         { eventId: 33, tick: 53, type: OLM_EXIT_CRYSTAL_EVENT, position: [32, 50] },
+        { eventId: 34, tick: 54, type: OLM_TRANSITION_WAVE_EVENT, position: [33, 43] },
       ],
       [33, 44],
     );
@@ -199,6 +201,7 @@ describe('olmAudioRules', () => {
       [124, 'area', undefined],
       [1021, 'area', undefined],
       [3821, 'area', 100],
+      [3834, 'area', undefined],
     ]);
   });
 });

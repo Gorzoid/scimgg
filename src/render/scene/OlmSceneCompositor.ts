@@ -18,6 +18,8 @@ import {
   OLM_LEFT_CLAW_ACTOR_ID,
   OLM_RIGHT_CLAW_ACTOR_ID,
   OLM_SIZE,
+  OLM_SPOT_ANIM_IDS,
+  OLM_SPOTANIMS,
 } from '../../npcs/olm/constants';
 import type {
   AnimatedLocPartPoseFrame,
@@ -32,6 +34,7 @@ import { CLIENT_TICK_MS, GAME_TICK_MS } from '../core/animation';
 import type { Projection2D, Viewport } from '../core/camera';
 import type { RenderQueue } from '../core/commands';
 import { rgbaFromHex } from '../core/types';
+import type { EncounterEffectFilter } from '../effects/NpcProjectileFlights';
 import { FLOOR_EFFECT_DEPTH_BIAS } from '../effects/spotAnimRenderPolicy';
 import type { SpotAnimStyle } from '../effects/spotAnimTypes';
 import {
@@ -48,6 +51,12 @@ const CLIENT_TICKS_PER_GAME_TICK = GAME_TICK_MS / CLIENT_TICK_MS;
 /** Sub-model 0 of LOC 29881 is Olm's animated head (sub-model 1 is the static cave wall). */
 const OLM_BODY_SUBMODEL_INDEX = 0;
 const FLOOR_STYLE: SpotAnimStyle = { depthBias: FLOOR_EFFECT_DEPTH_BIAS };
+/** The head's autos, which still land after its death. */
+const OLM_AUTO_SPOT_ANIM_IDS: ReadonlySet<number> = new Set([OLM_SPOTANIMS.magicAuto, OLM_SPOTANIMS.rangeAuto]);
+/** Olm's cues an `OlmCueCut` can drop: all but the exit's and a landed Life Siphon's on the player. */
+const OLM_STALE_CUE_SPOT_ANIM_IDS: ReadonlySet<number> = new Set(
+  OLM_SPOT_ANIM_IDS.filter((id) => id !== OLM_SPOTANIMS.exitCrystalShatter && id !== OLM_SPOTANIMS.lifeSiphonHit),
+);
 
 /** Full 5×5 tile half-extent (`2.5 * 128 = 320` OSRS units) for Olm claw clickboxes. */
 const OLM_CLAW_CLICKBOX_HALF_EXTENT = (OLM_SIZE * 128) / 2;
@@ -155,6 +164,20 @@ export class OlmSceneCompositor extends SceneCompositor {
       : null;
     this.currentInterpolatedTick = ctx.interpolatedTick;
     return super.build(ctx, projection, viewport);
+  }
+
+  /**
+   * Drops the cues of a fight a phase jump replaced, and of the hazards the head's death cleared,
+   * which the cue player was already handed (`OlmCueCut`). The exit's and a landed siphon's stay.
+   */
+  protected override encounterEffectFilter(state: SimulationState): EncounterEffectFilter | undefined {
+    if (!isGreatOlmSnapshot(state.encounter)) return undefined;
+    const cut = state.encounter.state.cueCut;
+    if (cut === null) return undefined;
+    return (spotAnimId, tick) =>
+      tick >= cut.beforeTick ||
+      !OLM_STALE_CUE_SPOT_ANIM_IDS.has(spotAnimId) ||
+      (!cut.includesAutos && OLM_AUTO_SPOT_ANIM_IDS.has(spotAnimId));
   }
 
   protected override encounterGraphicStyle(cue: EncounterGraphicCue): SpotAnimStyle | undefined {

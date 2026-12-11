@@ -19,6 +19,7 @@ import {
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_NPC_ID,
   OLM_SEQS,
+  OLM_SPOTANIMS,
 } from '../../../npcs/olm/constants';
 import { LocModelLoader } from '../../../rs/config/loctype/LocModelLoader';
 import { LocModelType } from '../../../rs/config/loctype/LocModelType';
@@ -887,4 +888,31 @@ describeWithCache('OlmSceneCompositor real-cache clickboxes', () => {
     },
     REAL_CACHE_TEST_TIMEOUT_MS,
   );
+});
+
+describe('OlmSceneCompositor stale cues', () => {
+  it("drops the cues of a fight a phase chip replaced, and the hazards' at the head's death but not its autos", () => {
+    const engine = new SimulationEngine({ encounter: new GreatOlmEncounter(1) });
+    engine.setMechanicsConfig({ [OLM_SIDE_KEY]: 'east', [OLM_START_PHASE_KEY]: '3' });
+    const compositor = new OlmSceneCompositor();
+    const filterOf = () => compositor['encounterEffectFilter'](engine.getState());
+    expect(filterOf()).toBeUndefined();
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
+    engine.advanceTick([33, 44]);
+    // The P1 chip between ticks 1 and 2: the siphon's pools (1363), already handed to the cue player, go.
+    engine.applyBossHpPreset(800, '1');
+    const afterJump = filterOf()!;
+    expect(afterJump(OLM_SPOTANIMS.lifeSiphonPool, 1)).toBe(false);
+    expect(afterJump(OLM_SPOTANIMS.magicAuto, 1)).toBe(false);
+    expect(afterJump(OLM_SPOTANIMS.lifeSiphonPool, 2)).toBe(true);
+
+    engine.applyBossHpPreset(800, 'head');
+    engine.advanceTick([33, 44]);
+    engine.setBossHp(0);
+    engine.advanceTick([33, 44]);
+    const afterDeath = filterOf()!;
+    expect(afterDeath(OLM_SPOTANIMS.fallingCrystal, 2)).toBe(false);
+    expect(afterDeath(OLM_SPOTANIMS.magicAuto, 2)).toBe(true);
+    expect(afterDeath(OLM_SPOTANIMS.exitCrystalShatter, 2)).toBe(true);
+  });
 });
