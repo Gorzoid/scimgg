@@ -90,7 +90,7 @@ import {
   type PrayerSphereType,
 } from './constants';
 import { buildGreatOlmControls, OLM_SIDE_KEY, OLM_START_PHASE_KEY } from './controls';
-import type { GreatOlmPublicState } from './snapshot';
+import type { GreatOlmPublicState, OlmPartLoc } from './snapshot';
 
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
 
@@ -170,6 +170,8 @@ const OLM_CRIPPLE_FALL_TO_REGAIN_TICKS = 33;
 const OLM_RISE_SEQ_DELAY_TICKS = 2;
 /** Clench and unclench seqs return to idle this many ticks after they start (later timing: 8/8, 5/5; the other 2). */
 const OLM_CLENCH_SEQ_TICKS = 3;
+/** A fallen part's active object becomes the empty pocket this many ticks after its fall seq (recordings: 44/44 head falls). */
+const OLM_FALL_TO_EMPTY_LOC_TICKS = 2;
 /** Phase 3 Left Claw Auto-Heal absorption window (16 ticks; https://oldschool.runescape.wiki/w/Great_Olm#Claw_mechanics). */
 const OLM_AUTO_HEAL_DURATION_TICKS = 16;
 /** A regained claw, and every part after a rise, cannot be attacked for this many ticks. */
@@ -393,6 +395,21 @@ function emitGameMessage(tickEvents: TickEvents, text: string, color?: string): 
   });
 }
 
+type OlmPart = 'head' | 'leftClaw' | 'rightClaw';
+
+/**
+ * Which wall object a part shows (its LOC): the game swaps objects on its own timeline, separate from
+ * the part's seqs. `next` takes over from its tick.
+ */
+interface PartLocState {
+  kind: OlmPartLoc;
+  next: { readonly kind: OlmPartLoc; readonly tick: number } | null;
+}
+
+function partLocAt(loc: PartLocState, tick: number): OlmPartLoc {
+  return loc.next !== null && tick >= loc.next.tick ? loc.next.kind : loc.kind;
+}
+
 function createPartAnim(seqId: number, seqStartTick = 0): PartAnimState {
   return { seqId, seqStartTick, returnTick: null, returnSeqId: null, deferred: null };
 }
@@ -443,6 +460,11 @@ export class GreatOlmEncounter implements Encounter {
   private headDirection: OlmHeadDirection = 'MIDDLE';
   private cycleStep: OlmCycleStep = OLM_CYCLE_STEP.AUTO_1;
   private specialIndex = 0;
+  /**
+   * A regained P3 Left Claw is rising until this tick (its active LOC): it neither casts nor uses up a
+   * SPECIAL step before then (`reviveClaw`).
+   */
+  private leftClawRiseEndTick = Number.NEGATIVE_INFINITY;
   private shiftedAuto = false;
   private headActionTimer = OLM_P1_FIRST_ACTION_TICKS;
   /** Non-splash hit registered on Olm's LEFT side (Right Claw / Mage hand) since the last 4-tick check. */
@@ -460,6 +482,11 @@ export class GreatOlmEncounter implements Encounter {
   // Body part logical states & LOC animations
   private headState: 'active' | 'hidden' | 'fallen' = 'active';
   private headAnim: PartAnimState = createPartAnim(OLM_SEQS.headNormal.idleMiddle);
+  private partLocs: Record<OlmPart, PartLocState> = {
+    head: { kind: 'active', next: null },
+    leftClaw: { kind: 'active', next: null },
+    rightClaw: { kind: 'active', next: null },
+  };
 
   private leftClawState: 'active' | 'clenched' | 'crippled' | 'defeated' | 'hidden' = 'active';
   private leftClawClenchTicks = 0;
@@ -598,6 +625,7 @@ export class GreatOlmEncounter implements Encounter {
     this.headDirection = 'MIDDLE';
     this.cycleStep = OLM_CYCLE_STEP.AUTO_1;
     this.specialIndex = 0;
+    this.leftClawRiseEndTick = Number.NEGATIVE_INFINITY;
     this.shiftedAuto = false;
     this.headActionTimer = this.phase === 1 ? OLM_P1_FIRST_ACTION_TICKS : OLM_ACTION_INTERVAL_TICKS;
     this.leftSideHit = false;
@@ -632,8 +660,13 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /** True while Left Claw is still up (open or clenched) and has not yet retracted into its gripping stance. */
-  private canLeftClawStartGripping(): boolean {
-    return !this.leftClawGripping && (this.leftClawState === 'active' || this.leftClawState === 'clenched');
+  private canLeftClawStartGripping(tick: number): boolean {
+    // A rising regained claw grips once its rise is over (the grip would cut the rise seq).
+    return (
+      !this.leftClawGripping &&
+      tick >= this.leftClawRiseEndTick &&
+      (this.leftClawState === 'active' || this.leftClawState === 'clenched')
+    );
   }
 
   /** Retract Left Claw into its gripping stance (`7363` open / `7364` clenched -> `7365`), lifting any active clench. */
@@ -665,6 +698,9 @@ export class GreatOlmEncounter implements Encounter {
     this.headState = 'active';
     this.headAnim = createPartAnim(olmHeadIdleSeq('MIDDLE', empowered), tick);
 
+    this.setPartLoc('head', tick, 'active');
+    this.setPartLoc('leftClaw', tick, this.phase === 'head' ? 'empty' : 'active');
+    this.setPartLoc('rightClaw', tick, this.phase === 'head' || mageHandDead ? 'empty' : 'active');
     if (this.phase === 'head') {
       this.leftClawState = 'defeated';
       this.rightClawState = 'defeated';
@@ -764,6 +800,18 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
+  /**
+   * The part shows `kind` from now and, if given, `next` from its tick (recordings, every transition:
+   * the active object becomes the empty pocket 2 ticks after the part's fall seq; at a rise or regain the
+   * hidden object comes at once and the active one 7 ticks later in the later delayed-action timing,
+   * 16/16, `OeNrkmq8@3447`).
+   */
+  private setPartLoc(part: OlmPart, tick: number, kind: OlmPartLoc | null, next?: PartLocState['next']): void {
+    const loc = this.partLocs[part];
+    loc.kind = kind ?? partLocAt(loc, tick);
+    loc.next = next ?? null;
+  }
+
   private setPartIdleAnim(anim: PartAnimState, seqId: number, tick: number): void {
     anim.seqId = seqId;
     anim.seqStartTick = tick;
@@ -803,7 +851,8 @@ export class GreatOlmEncounter implements Encounter {
    * damage on the same tick (recordings 10/10), in `processPostTick`, which can emit its heal splat.
    */
   private onLifeSiphonHit(info: EncounterPlayerDamageInfo): HookResult {
-    this.lifeSiphonHealDue += OLM_LIFE_SIPHON_HEAL_MULTIPLIER * info.effectiveDamage;
+    // Five times the HP it took: no more than the player had.
+    this.lifeSiphonHealDue += OLM_LIFE_SIPHON_HEAL_MULTIPLIER * Math.min(info.hpBefore, info.effectiveDamage);
     return { gameMessage: [{ text: 'Your health is sapped!' }] };
   }
 
@@ -848,7 +897,10 @@ export class GreatOlmEncounter implements Encounter {
   onPlayerAttackResolved(info: EncounterPlayerAttackInfo, _ctx: EncounterPlayerAttackResolvedContext): void {
     if (this.transitionTicks > 0 || this.isComplete || info.effectiveDamage <= 0) return;
 
-    if (info.targetId === OLM_HEAD_ACTOR_ID && this.phase !== 'head') {
+    // A hit landing on the final stand's tick is already a Head Phase hit and stays (`ByLHHnoS@4679`).
+    const headPhaseHit =
+      this.phase === 'head' || (this.headPhaseStartTick !== null && info.tick >= this.headPhaseStartTick);
+    if (info.targetId === OLM_HEAD_ACTOR_ID && !headPhaseHit) {
       this.pendingHeadHeals.push({ tick: info.tick, amount: info.effectiveDamage });
       return;
     }
@@ -996,7 +1048,7 @@ export class GreatOlmEncounter implements Encounter {
     // gripping stance (7363 from open, 7364 from clenched). When this lands on NULL or SPECIAL,
     // that claw step is suppressed (specialIndex does not advance) and NULL/SPECIAL swap (+8t).
     let enteredGripping = false;
-    if (this.headActionTimer % 2 === 0 && this.hasRightClawFallen() && this.canLeftClawStartGripping()) {
+    if (this.headActionTimer % 2 === 0 && this.hasRightClawFallen() && this.canLeftClawStartGripping(ctx.tick)) {
       this.enterLeftClawGripping(ctx);
       enteredGripping = true;
     }
@@ -1033,6 +1085,9 @@ export class GreatOlmEncounter implements Encounter {
 
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
     if (this.isComplete || this.transitionTicks > 0) return;
+    // A defeat adjudicated after a `jump-phase` rebuilt the fight names a part that has since been
+    // replaced under the same id by a living one.
+    if (ctx.world.getNpc(defeat.npcId)?.alive) return;
 
     // A head that dies in P3 (only the practice HP slider can kill it before the Head Phase) ends the
     // fight as one in the Head Phase would: P3's head carries into it, so nothing would revive it, and
@@ -1180,7 +1235,8 @@ export class GreatOlmEncounter implements Encounter {
 
     const specialList = this.isEmpowered() ? P3_SPECIALS : P1_P2_SPECIALS;
     let specToFire: OlmClawSpecial | null = null;
-    if (step === OLM_CYCLE_STEP.SPECIAL && !suppressClawSpecial) {
+    // A rising regained Left Claw skips the step without using it up (`reviveClaw`).
+    if (step === OLM_CYCLE_STEP.SPECIAL && !suppressClawSpecial && ctx.tick >= this.leftClawRiseEndTick) {
       specToFire = specialList[this.specialIndex % specialList.length];
       // Every SPECIAL step advances the rotation, skipped ones included, except while the Left Claw is
       // clenched (checked just before this step, so a clench starting now counts): the rotation pauses
@@ -1309,6 +1365,7 @@ export class GreatOlmEncounter implements Encounter {
   private canLeftClawPerformSpecials(ctx: EncounterContext): boolean {
     return (
       this.leftClawState === 'active' &&
+      ctx.tick >= this.leftClawRiseEndTick &&
       this.transitionTicks <= 0 &&
       !this.isComplete &&
       ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)?.alive === true
@@ -1734,10 +1791,19 @@ export class GreatOlmEncounter implements Encounter {
   private reviveClaw(hand: 'left' | 'right', ctx: EncounterContext): void {
     const spawns = OLM_NPC_SPAWNS[this.side];
     const targetableFromTick = ctx.tick + OLM_PART_UNATTACKABLE_TICKS;
+    this.setPartLoc(hand === 'left' ? 'leftClaw' : 'rightClaw', ctx.tick, 'hidden', {
+      kind: 'active',
+      tick: ctx.tick + OLM_RISE_SEQ_DELAY_TICKS + OLM_RISE_ANIM_TICKS,
+    });
     if (hand === 'left') {
       this.leftClawState = 'active';
       this.leftClawCrippleTicks = 0;
       this.leftClawWindowDamage = 0;
+      // FITTED (great-olm-policy.md): the rotation restarts at Crystal Burst, the first special cast once
+      // the rise is over; the SPECIAL step during the rise is skipped without using it up (3/3 recorded
+      // regains: `aubQPjl1@6175`, `kyaBh0bd@7966`, `gUS5-fHs@4980`).
+      this.specialIndex = 0;
+      this.leftClawRiseEndTick = ctx.tick + OLM_RISE_SEQ_DELAY_TICKS + OLM_RISE_ANIM_TICKS;
       this.schedulePartOneShotAnim(
         this.leftClawAnim,
         OLM_SEQS.leftClaw.rise,
@@ -1846,6 +1912,10 @@ export class GreatOlmEncounter implements Encounter {
 
   /** A defeated or crippled claw's fall seq (`7370` / `7352`), from its death processing. */
   private scheduleClawFall(hand: 'left' | 'right', fallTick: number, tick: number): void {
+    this.setPartLoc(hand === 'left' ? 'leftClaw' : 'rightClaw', tick, null, {
+      kind: 'empty',
+      tick: fallTick + OLM_FALL_TO_EMPTY_LOC_TICKS,
+    });
     if (hand === 'left') {
       this.schedulePartOneShotAnim(
         this.leftClawAnim,
@@ -1882,6 +1952,7 @@ export class GreatOlmEncounter implements Encounter {
 
   private startHeadFall(ctx: EncounterContext): void {
     this.headState = 'fallen';
+    this.setPartLoc('head', ctx.tick, null, { kind: 'empty', tick: ctx.tick + OLM_FALL_TO_EMPTY_LOC_TICKS });
     this.setPartOneShotAnim(this.headAnim, OLM_SEQS.headNormal.fall, ctx.tick, 3, OLM_SEQS.headNormal.hidden);
     ctx.tickEvents.emit({
       type: OLM_PHASE_ANIM_EVENT,
@@ -1935,6 +2006,9 @@ export class GreatOlmEncounter implements Encounter {
     this.rightClawState = 'active';
     this.resetClawTimers();
 
+    const activeLocAt = { kind: 'active', tick: ctx.tick + OLM_RISE_SEQ_DELAY_TICKS + OLM_RISE_ANIM_TICKS } as const;
+    for (const part of ['head', 'leftClaw', 'rightClaw'] as const)
+      this.setPartLoc(part, ctx.tick, 'hidden', activeLocAt);
     // Still below the wall until the rise animations start (OLM_RISE_SEQ_DELAY_TICKS).
     this.setPartIdleAnim(this.headAnim, OLM_SEQS.headNormal.hidden, ctx.tick);
     this.setPartIdleAnim(this.leftClawAnim, OLM_SEQS.leftClaw.hidden, ctx.tick);
@@ -2036,9 +2110,12 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
+  /**
+   * At a P1/P2 head fall. Launched Prayer Spheres finish, with the damage they leave for the next tick
+   * (recordings: impacts on the fall tick, `DmNE3_ZY@2471`, and after it, `OeNrkmq8@3675`); a portal's
+   * damage is always due before a fall could clear it.
+   */
   private clearTemporaryEffects(): void {
-    this.pendingSpheres = [];
-    this.pendingHazardDamage = [];
     this.queuedDebugSpheres = [];
     this.pendingHeadHeals = [];
     this.lifeSiphons = [];
@@ -2363,12 +2440,14 @@ export class GreatOlmEncounter implements Encounter {
       isComplete: this.isComplete,
       head: {
         state: this.headState,
+        loc: partLocAt(this.partLocs.head, ctx.tick),
         seqId: this.headAnim.seqId,
         seqStartTick: this.headAnim.seqStartTick,
         lastAutoStyle: this.lastAutoStyle,
       },
       leftClaw: {
         state: this.leftClawState,
+        loc: partLocAt(this.partLocs.leftClaw, ctx.tick),
         clenchTicks: this.leftClawClenchTicks,
         crippleTicks: this.leftClawCrippleTicks,
         autoHealTicks: Math.max(0, this.leftClawAutoHealEndTick - ctx.tick),
@@ -2377,6 +2456,7 @@ export class GreatOlmEncounter implements Encounter {
       },
       rightClaw: {
         state: this.rightClawState,
+        loc: partLocAt(this.partLocs.rightClaw, ctx.tick),
         crippleTicks: this.rightClawCrippleTicks,
         seqId: this.rightClawAnim.seqId,
         seqStartTick: this.rightClawAnim.seqStartTick,

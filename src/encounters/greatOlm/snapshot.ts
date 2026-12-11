@@ -1,6 +1,10 @@
 import type { OlmCycleStep, OlmHeadDirection, OlmPhase, OlmSide } from './constants';
 
+/** The wall object a part shows: its active LOC, the hidden one (below the wall) or the empty pocket. */
+export type OlmPartLoc = 'active' | 'hidden' | 'empty';
+
 export interface OlmHeadPartSnapshot {
+  readonly loc: OlmPartLoc;
   readonly state: 'active' | 'hidden' | 'fallen';
   readonly seqId: number;
   readonly seqStartTick: number;
@@ -8,6 +12,7 @@ export interface OlmHeadPartSnapshot {
 }
 
 export interface OlmLeftClawSnapshot {
+  readonly loc: OlmPartLoc;
   readonly state: 'active' | 'clenched' | 'crippled' | 'defeated' | 'hidden';
   readonly clenchTicks: number;
   readonly crippleTicks: number;
@@ -17,6 +22,7 @@ export interface OlmLeftClawSnapshot {
 }
 
 export interface OlmRightClawSnapshot {
+  readonly loc: OlmPartLoc;
   readonly state: 'active' | 'crippled' | 'defeated' | 'hidden';
   readonly crippleTicks: number;
   readonly seqId: number;

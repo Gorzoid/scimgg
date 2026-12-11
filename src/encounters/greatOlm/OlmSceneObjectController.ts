@@ -23,6 +23,21 @@ import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import type { SimulationState } from '../../types/simulation';
 import { GREAT_OLM_KIND, OLM_WALL_LOC_PLACEMENTS, type OlmSide } from './constants';
 
+/** Each part's wall objects by the kind the snapshot publishes (`OlmPartLoc`). */
+const OLM_PART_LOC_IDS = {
+  head: { active: OLM_HEAD_ACTIVE_LOC_ID, hidden: OLM_HEAD_HIDDEN_LOC_ID, empty: OLM_HEAD_EMPTY_LOC_ID },
+  leftClaw: {
+    active: OLM_LEFT_CLAW_ACTIVE_LOC_ID,
+    hidden: OLM_LEFT_CLAW_HIDDEN_LOC_ID,
+    empty: OLM_LEFT_CLAW_EMPTY_LOC_ID,
+  },
+  rightClaw: {
+    active: OLM_RIGHT_CLAW_ACTIVE_LOC_ID,
+    hidden: OLM_RIGHT_CLAW_HIDDEN_LOC_ID,
+    empty: OLM_RIGHT_CLAW_EMPTY_LOC_ID,
+  },
+} as const;
+
 const IDENTITY = (): Float32Array => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 function makeLocSpec(
@@ -92,36 +107,25 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
     const s = snapshot.state;
     const specs: SceneObjectSpec<SceneObjectLocData>[] = [];
 
-    if (s.transitionTicks > 0 && s.head.state === 'hidden') {
-      specs.push(...this.emptyEast, ...this.emptyWest);
-    } else {
-      const activeSide = s.side;
-      specs.push(...(activeSide === 'east' ? this.emptyWest : this.emptyEast));
-
-      const wall = OLM_WALL_LOC_PLACEMENTS[activeSide];
-      const headLocId = s.head.state === 'hidden' ? OLM_HEAD_HIDDEN_LOC_ID : OLM_HEAD_ACTIVE_LOC_ID;
-      const leftLocId =
-        s.leftClaw.state === 'hidden' || s.leftClaw.state === 'defeated'
-          ? OLM_LEFT_CLAW_HIDDEN_LOC_ID
-          : OLM_LEFT_CLAW_ACTIVE_LOC_ID;
-      const rightLocId =
-        s.rightClaw.state === 'hidden' || s.rightClaw.state === 'defeated'
-          ? OLM_RIGHT_CLAW_HIDDEN_LOC_ID
-          : OLM_RIGHT_CLAW_ACTIVE_LOC_ID;
-
+    const activeSide = s.side;
+    specs.push(...(activeSide === 'east' ? this.emptyWest : this.emptyEast));
+    const wall = OLM_WALL_LOC_PLACEMENTS[activeSide];
+    const parts = [
+      ['head', s.head, wall.head, OLM_PART_LOC_IDS.head],
+      ['left', s.leftClaw, wall.leftClaw, OLM_PART_LOC_IDS.leftClaw],
+      ['right', s.rightClaw, wall.rightClaw, OLM_PART_LOC_IDS.rightClaw],
+    ] as const;
+    for (const [name, part, tile, locIds] of parts) {
+      // The empty pocket is a static object; the hidden and active ones play the part's seqs.
       specs.push(
-        makeLocSpec(`olm-wall-${activeSide}-head`, headLocId, wall.head[0], wall.head[1], wall.rotation, {
-          seqId: s.head.seqId,
-          animationStartTick: s.head.seqStartTick,
-        }),
-        makeLocSpec(`olm-wall-${activeSide}-left`, leftLocId, wall.leftClaw[0], wall.leftClaw[1], wall.rotation, {
-          seqId: s.leftClaw.seqId,
-          animationStartTick: s.leftClaw.seqStartTick,
-        }),
-        makeLocSpec(`olm-wall-${activeSide}-right`, rightLocId, wall.rightClaw[0], wall.rightClaw[1], wall.rotation, {
-          seqId: s.rightClaw.seqId,
-          animationStartTick: s.rightClaw.seqStartTick,
-        }),
+        makeLocSpec(
+          `olm-wall-${activeSide}-${name}`,
+          locIds[part.loc],
+          tile[0],
+          tile[1],
+          wall.rotation,
+          part.loc === 'empty' ? {} : { seqId: part.seqId, animationStartTick: part.seqStartTick },
+        ),
       );
     }
 

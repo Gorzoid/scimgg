@@ -204,6 +204,12 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       unattackable) apply to thrall damage. The engine applies `resolveTargetHitDamage` to the
       player's own hits only, so thrall hits currently deal full damage. Also unverified: whether
       thrall or burn damage counts toward the clench threshold (melee thrall damage currently does).
+    - *Auto-Heal and thralls (unresolved)*: at `ByLHHnoS@4573` heal splats of `-1` come at `+ 9` and
+      `+ 13`, after ghost thrall launches (`1907`) at `+ 8` and `+ 12`, so thrall hits seem to heal the
+      claw mid-window too. The simulator converts the player's own hits only; thrall hits do not go
+      through `resolveTargetHitDamage`, and no shared change is made.
+    - *Clench immunity*: a clenched claw is immune to direct attacks only; burns still land
+      (`NnQw7JNV@3345`, ten splats of 1 during a clench).
 
 11. **Head regeneration ending at the head phase**: before the head phase, damage on the head lands
     and is healed back in full on the next tick (implemented; recordings). OSRS Wiki
@@ -213,6 +219,9 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     - *Unverified*: what happens at the switch into the head phase: whether a hit landing in the last
       P3 ticks, or on the tick the second claw dies, is still healed, and whether the head enters the
       head phase at full HP.
+    - *Recorded since*: a hit landing on the final stand's tick stays (`ByLHHnoS@4679`: 16 that
+      tick, no heal at 4680), and one before it is healed back the next tick (`Hk6dQthj@5992`); the
+      simulator does both.
     - *Implemented*: the head keeps its P3 actor and HP into the head phase (`enterHeadPhase` only
       changes the phase). The switch comes with the final stand message, 3 or 4 ticks after the last
       claw's defeat in the simulator (item 14), so hits in those ticks are still P3 hits; a head
@@ -430,6 +439,8 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       have dealt before the off-style `floor(dmg / 3)` reduction (item 6).
     - *Unverified*: whether an off-style hit heals that full amount or only `floor(dmg / 3)`; the
       evidence does not say which.
+    - *Thralls*: the window applies to the player's hits only in the simulator; recorded thrall
+      heals (`ByLHHnoS@4573`) suggest it covers thralls too (item 10), unresolved.
 
 17. **How long a claw hit keeps the head ready to turn**: a claw hit (a launched, accurate player
     attack) marks its side until the head's next free slot (`NULL` or `SPECIAL`) reads it.
@@ -489,3 +500,17 @@ and an exact actor-add or first-heal tick needs a direct HP trace. P3 left-claw 
 extrapolated because those lifetimes could include healing-hand HP gains. Apply the engine's
 add + 101 policy until there is direct evidence for a different first opportunity. This concerns
 small recurring gains, separate from the pre-final head damage restoration in item 11.
+
+24. **Life Siphon damage and pools (provisional)**: `floor(HP / 5) + 1` matches 6 of the 10 local
+    saps in the current recordings; the 4 misses are each 1 low (`LN8ExE-X@5815+8`: 97 HP → 21;
+    `ZyQwoX6m@2725+8`: 92 → 20). The head heals five times the HP the hit took, capped by the HP the
+    player had. The two pools are always 1–6 columns and 2–9 rows apart in the 23 recorded views,
+    which only 259 of 500 simulated pairs satisfy; the bounds come from that sample (group raids),
+    so the simulator keeps independent random pools.
+
+25. **First special after a P3 Left Claw regain (fitted)**: all 3 observable first casts after a
+    regain are Crystal Burst (`aubQPjl1`: Lightning 6133, regain 6175, no cast on the 6181 SPECIAL,
+    Burst 6197; `kyaBh0bd`: Lightning 7908, regain 7966, none at 7972, Burst 7988; `gUS5-fHs@4997`).
+    The simulator restarts the rotation at Crystal Burst on the regain and skips, without using it
+    up, the SPECIAL step during the rise (until regain + 7); the claw neither casts nor grips while it
+    rises. Two of the three cases distinguish this from a rotation that keeps running.
