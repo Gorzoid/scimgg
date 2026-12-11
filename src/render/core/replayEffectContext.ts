@@ -10,6 +10,7 @@ export interface ReplayEffectSourceState
     | 'playerPosition'
     | 'playerPreviousPosition'
     | 'playerMovementPath'
+    | 'playerForcedMove'
     | 'primaryNpcPosition'
     | 'primaryNpcSize'
   > {

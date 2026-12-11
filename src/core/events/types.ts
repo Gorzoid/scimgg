@@ -121,6 +121,11 @@ export type CoreGameEvent =
       actorId: ActorId;
       from: PrayerType | null;
       to: PrayerType | null;
+      /**
+       * Taken down by the game, not by a click (a boss's prayer sap or lockout, an expiry, a
+       * restriction): the prayer-off sound is the click's, so it is silent (Great Olm recordings).
+       */
+      forced?: true;
     } & BaseGameEvent)
   | ({
       type: 'prayer_depleted';
@@ -167,6 +172,16 @@ export type CoreGameEvent =
       actorId: ActorId;
       from: Coordinate;
       to: Coordinate;
+    } & BaseGameEvent)
+  | ({
+      /**
+       * The player shoved from `from` onto `to` by a forced move (`EncounterContext.forceMovePlayer`),
+       * playing `sequenceId` when the move has one. Not a `movement`: no step was walked.
+       */
+      type: 'player_forced_move';
+      from: Coordinate;
+      to: Coordinate;
+      sequenceId?: number;
     } & BaseGameEvent)
   | ({
       type: 'item_consumed';

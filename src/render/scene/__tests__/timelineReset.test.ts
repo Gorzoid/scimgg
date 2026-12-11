@@ -1214,6 +1214,26 @@ describe('SceneCompositor replay delayed cues', () => {
     expect(controller.getConsumeAnimSnapshot() !== null).toBe(kind === 'consume');
   });
 
+  it("plays a forced move's sequence over the same tick's flinch, live and restored from history", () => {
+    const shove: GameEvent[] = [
+      { type: 'player_forced_move', eventId: 2, tick: 11, from: [0, 0], to: [1, 0], sequenceId: 1114 },
+      { type: 'hit_applied', eventId: 3, tick: 11, targetId: 'player' },
+    ];
+    const restored = installPlayer();
+    const frames = [{ state: { ...context.simulationState, currentTick: 11 }, events: shove }];
+    draw(6610, { events: [], replayHistory: { frames, throughFrameIndex: 0 } });
+    expect(restored.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 1114 }));
+
+    scene.dispose();
+    scene = new SceneCompositor();
+    const live = installPlayer();
+    // A flinch of equal priority, which would take the slot if it came after the knockback.
+    const block = live.system.createSequenceFromSeqType(live.type(424));
+    live.controller['animationSet'] = { ...live.controller['animationSet'], block: block ?? null };
+    draw(6610, { events: shove, replayHistory: undefined, timeline: { timelineKey: 'live', paused: false } });
+    expect(live.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 1114 }));
+  });
+
   it('retries held player metadata silently at the original fractional phase and invalidates a cache identity', () => {
     scene.dispose();
     const yama = new YamaSceneCompositor();

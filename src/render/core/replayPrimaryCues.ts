@@ -13,7 +13,7 @@ import type { AnimationSequence } from './animation';
 import type { ReplayEffectSourceFrame } from './replayEffectContext';
 import type { PrimarySpec } from './replayPrimaryIndex';
 
-export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro';
+export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro' | 'forced_move';
 export type PlayerPrimaryClip = { readonly sequence: AnimationSequence; readonly kind: PlayerPrimaryKind };
 export type PlayerPrimaryCue = {
   readonly tick: number;
@@ -73,7 +73,10 @@ export function describePlayerPrimaryEvents(
   const cues: PlayerPrimaryCue[] = [];
   let attack: PlayerPrimaryCue | undefined;
   let intro: PlayerPrimaryCue | undefined;
+  let forcedMove: PlayerPrimaryCue | undefined;
   for (const event of events) {
+    if (isCoreEvent(event, 'player_forced_move') && event.sequenceId !== undefined)
+      forcedMove = { tick: event.tick, kind: 'forced_move', sequenceIds: [event.sequenceId] };
     if (event.type === 'item_consumed')
       cues.push({ tick: event.tick, kind: 'consume', sequenceIds: [PLAYER_EAT_SEQ_ID] });
     if (isCoreEvent(event, 'hit_applied') && event.targetId === 'player')
@@ -111,6 +114,8 @@ export function describePlayerPrimaryEvents(
     attack = { tick: event.tick, kind: 'attack', sequenceIds: playerAttackSequenceIds(intent) };
   }
   if (intro) cues.push(intro);
+  // After the flinch: the shove's own hit must not cut its knockback short.
+  if (forcedMove) cues.push(forcedMove);
   if (attack) cues.push(attack);
   return cues;
 }

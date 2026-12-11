@@ -289,7 +289,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=24,great_olm=2': '2018a653',
     'engine=25,great_olm=2': '2018a653',
     'engine=26,great_olm=2': '2018a653',
-    // Claw specials, Life Siphon, falling crystals and the phase timing matched to recordings.
-    'engine=26,great_olm=3': '90acfdd7',
+    // Claw specials, Life Siphon, falling crystals and the phase timing matched to recordings; the
+    // tick-23 Crystal Burst shove is a forced move that keeps the Left Claw targeted.
+    'engine=26,great_olm=3': '9be65ce2',
   },
 };

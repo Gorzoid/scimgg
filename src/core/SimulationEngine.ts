@@ -658,6 +658,8 @@ export class SimulationEngine {
       setProtectionPrayer,
       disableProtectionPrayersUntil: (untilTick: number): void => this.disableProtectionPrayersUntil(untilTick),
       teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
+      forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number }): void =>
+        this.forceMovePlayer(position, options?.sequenceId),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
       releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
@@ -700,8 +702,42 @@ export class SimulationEngine {
     player.isMoving = false;
     player.isRunning = false;
     player.facing = facing;
+    // A snap: an earlier forced move this tick is no longer what the renderer should glide.
+    delete player.forcedMove;
     // The player's turn reconciles collision flags before it steps; until then NPCs see the new tile.
     this.worldState.occupancy.reconcile(this.worldState.actors.values());
+  }
+
+  /** See {@link EncounterContext.forceMovePlayer}. */
+  private forceMovePlayer(position: Coordinate, sequenceId: number | undefined): void {
+    const player = this.player();
+    const tick = this.worldState.tick;
+    const from = [...player.position] as Coordinate;
+    player.position = [...position] as Coordinate;
+    player.previousPosition = player.position;
+    player.movementPath = [];
+    player.isMoving = false;
+    player.isRunning = false;
+    player.forcedMove = { tick, from, to: [...position] as Coordinate };
+    // A pickup is walked to along the walk target, which ends here. The attack target and an NPC
+    // interaction are walked to on their own, so they survive, idle for this tick only.
+    player.pendingItemPickup = null;
+    this.walkTargetDiscarded = true;
+    this.worldState.occupancy.reconcile(this.worldState.actors.values());
+    this.tickEvents.emit({
+      type: 'player_forced_move',
+      from: [...from] as Coordinate,
+      to: [...position] as Coordinate,
+      ...(sequenceId === undefined ? {} : { sequenceId }),
+    });
+  }
+
+  /**
+   * Whether a forced move this tick holds the player's own turn (no step, attack or NPC interaction)
+   * while keeping their targets for the next ({@link EncounterContext.forceMovePlayer}).
+   */
+  private isPlayerTurnHeld(tick: number): boolean {
+    return this.player().forcedMove?.tick === tick;
   }
 
   /** See {@link EncounterContext.lockPlayerActionsUntil}. */
@@ -744,7 +780,8 @@ export class SimulationEngine {
    * Whether the tick just advanced discarded the walk target it was given: the player's actions were
    * locked ({@link EncounterContext.lockPlayerActionsUntil}), as the game drops clicks made while the
    * player is delayed, the player's movement was bound ({@link EncounterContext.bindPlayerMovementUntil}),
-   * or the player was teleported ({@link EncounterContext.teleportPlayer}), which ends the queued walk.
+   * or the player was teleported or force-moved ({@link EncounterContext.teleportPlayer},
+   * {@link EncounterContext.forceMovePlayer}), which ends the queued walk.
    * Every caller that carries a walk target into the next tick (the live loop,
    * a manual step, the tutorial fast-forward, a replay takeover's resume target) clears it when this
    * is true, so any further state that drops the walk belongs here. A reconstructed engine answers for its last
@@ -1652,25 +1689,28 @@ export class SimulationEngine {
       });
     }
 
-    // BAND 4 — PLAYER post-move interaction.
-    processPlayerAutoAttack(player, {
-      random: this.rollCombat,
-      world: this.worldState,
-      tickEvents: this.tickEvents,
-      combatSystem: this.combatSystem,
-      infiniteHealth: this.mechanicsConfig.infiniteHealth,
-      encounterRules: this.getEncounterRules(),
-      resolveTargetHitDamage: this.targetHitResolver(),
-      combatSupplies: player.combatSupplies,
-      lookupItemStats: (itemId): EquipmentStats | null => this.lookupItemStats(itemId),
-      onPlayerAttackStarted: (info): void => {
-        this.thrallSystem.onPlayerAttackStarted(info.targetId, info.tick);
-        this.notifyPlayerAttackStarted(info);
-      },
-      onDamageApplied: (info: DamageAppliedInfo): void => {
-        this.onCombatDamageApplied(info);
-      },
-    });
+    // BAND 4 — PLAYER post-move interaction. A forced move holds it for the tick, target kept, so an
+    // attack due now fires next tick (Great Olm Crystal Burst recordings: 0 of 16 fired on the shove).
+    if (!this.isPlayerTurnHeld(nextTick)) {
+      processPlayerAutoAttack(player, {
+        random: this.rollCombat,
+        world: this.worldState,
+        tickEvents: this.tickEvents,
+        combatSystem: this.combatSystem,
+        infiniteHealth: this.mechanicsConfig.infiniteHealth,
+        encounterRules: this.getEncounterRules(),
+        resolveTargetHitDamage: this.targetHitResolver(),
+        combatSupplies: player.combatSupplies,
+        lookupItemStats: (itemId): EquipmentStats | null => this.lookupItemStats(itemId),
+        onPlayerAttackStarted: (info): void => {
+          this.thrallSystem.onPlayerAttackStarted(info.targetId, info.tick);
+          this.notifyPlayerAttackStarted(info);
+        },
+        onDamageApplied: (info: DamageAppliedInfo): void => {
+          this.onCombatDamageApplied(info);
+        },
+      });
+    }
     // After the attack band, so an axe attack on the decay tick re-arms the clock (and rolls with
     // every stack) before any stack can decay.
     player.soulreaper = tickSoulreaperDecay(player.soulreaper, nextTick);
@@ -3298,7 +3338,7 @@ export class SimulationEngine {
     this.rebuildActivePrayers();
     this.logEvent({ tick, type: EventType.PRAYER_CHANGE, from: previousPrayer, to: null });
     this.tickEvents.setTick(tick);
-    this.tickEvents.emit({ type: 'prayer_changed', actorId: player.id, from: previousPrayer, to: null });
+    this.tickEvents.emit({ type: 'prayer_changed', actorId: player.id, from: previousPrayer, to: null, forced: true });
   }
 
   /** Force off any prayer the encounter blocks outright, before this tick's ops run. */
@@ -3320,7 +3360,7 @@ export class SimulationEngine {
     this.tickEvents.setTick(tick);
     for (const prayer of removed) {
       this.logEvent({ tick, type: EventType.PRAYER_CHANGE, from: prayer, to: null });
-      this.tickEvents.emit({ type: 'prayer_changed', actorId: player.id, from: prayer, to: null });
+      this.tickEvents.emit({ type: 'prayer_changed', actorId: player.id, from: prayer, to: null, forced: true });
     }
   }
 

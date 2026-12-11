@@ -42,7 +42,7 @@ import {
   DEFAULT_COMPACT_ORBS_LAYOUT,
   DEFAULT_COMPACT_ORBS_ORDER,
 } from '../types/compactOrbs';
-import type { SimulationState } from '../types/simulation';
+import { OSRS_TICK_MS, type SimulationState } from '../types/simulation';
 import { animationFrames } from '../util/animationFrames';
 import { log } from '../util/Logger';
 import { DraggablePanel } from './DraggablePanel';
@@ -668,6 +668,7 @@ export const Minimap = forwardRef<MinimapHandle, MinimapProps>(function Minimap(
           currentState.playerMovementPath,
           currentState.playerIsRunning,
         );
+        if (currentState.playerForcedMove) tracker.startForcedMove(currentState.playerForcedMove.to, OSRS_TICK_MS);
         tracker.snapToUnwalkedPlacement(currentState.playerPosition, currentState.playerFacingAngle);
         if (currentState.playerMovementPath.length === 0) {
           tracker.setTargetAngle(currentState.playerFacingAngle);

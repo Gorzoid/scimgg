@@ -323,6 +323,19 @@ export interface EncounterContext {
    */
   teleportPlayer: (position: Coordinate, facing: number) => void;
   /**
+   * Shove the player onto `position` as a forced move (the game's `exactmove`): the true tile and
+   * collision flags change at once, the facing does not, and the renderer glides the player there
+   * over the next tick on the standing pose, playing `sequenceId` if given. Unlike
+   * {@link teleportPlayer} the interaction survives: the attack target and an NPC interaction stay,
+   * so an attack due this tick fires on the next one without a new click (a melee attacker walks
+   * back into range first). Instead the player's own turn this tick is held: no step, no attack.
+   * The queued walk ends as a teleport's does (`didLastTickDiscardWalkTarget`), taking a pending
+   * item pickup with it; inputs already processed this tick, timers, prayers and pending hits are
+   * untouched, and the next tick the player acts as usual. Call it before the player band (a hazard
+   * or an NPC-band hook): after it, this tick's turn has already been taken.
+   */
+  forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number }) => void;
+  /**
    * The encounter's run state has changed its `getEngineRules()` (a modifier took effect): the engine
    * re-reads them, applying a changed `playerMaxHpReduction` from base max HP without healing.
    */
@@ -468,6 +481,8 @@ export interface NpcAttackRequest {
   readonly creditedToId?: ActorId;
   /** The mean damage of a credited hit, for the HUD's expected rate (`DamageHistoryEntry.expectedHit`). */
   readonly expectedHit?: number;
+  /** See {@link AttackResolution.splashesOnMiss}. */
+  readonly splashesOnMiss?: true;
 }
 
 export interface EnvironmentalDamage {

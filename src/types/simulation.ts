@@ -335,11 +335,23 @@ export interface NpcState extends NpcSnapshot {
   history: Map<TickNumber, Coordinate>;
 }
 
+/**
+ * The player shoved from `from` onto `to` this tick by a forced move (the game's `exactmove`,
+ * `EncounterContext.forceMovePlayer`): the true tile is already `to`, and the renderer glides the
+ * player there over the following tick, on the standing pose rather than a walk.
+ */
+export interface PlayerForcedMove {
+  readonly from: Coordinate;
+  readonly to: Coordinate;
+}
+
 export interface SimulationState {
   currentTick: TickNumber;
   playerPosition: Coordinate;
   playerPreviousPosition: Coordinate;
   playerMovementPath: Coordinate[];
+  /** Present only on the tick the player was force-moved; see {@link PlayerForcedMove}. */
+  playerForcedMove?: PlayerForcedMove;
   playerFacingAngle: number;
   playerIsMoving: boolean;
   playerIsRunning: boolean;

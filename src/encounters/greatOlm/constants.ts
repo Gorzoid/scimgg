@@ -23,6 +23,8 @@ export const OLM_PORTAL_WARP_EVENT = 'olm_portal_warp';
 export const OLM_LIFE_SIPHON_HIT_EVENT = 'olm_life_siphon_hit';
 /** The exit crystal shattering at the Great Olm's death (its sounds, from `position`). */
 export const OLM_EXIT_CRYSTAL_EVENT = 'olm_exit_crystal';
+/** A magic auto that missed, splashing on the player (its sound, from `position`, `delayCycles` late). */
+export const OLM_MAGIC_SPLASH_EVENT = 'olm_magic_splash';
 /** A P1/P2 transition's crystal wave launching (its sound, from `position`). */
 export const OLM_TRANSITION_WAVE_EVENT = 'olm_transition_wave';
 /** Where a transition wave's launch sound plays from (recordings: every one of 600). */

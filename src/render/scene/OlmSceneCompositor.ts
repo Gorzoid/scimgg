@@ -51,8 +51,12 @@ const CLIENT_TICKS_PER_GAME_TICK = GAME_TICK_MS / CLIENT_TICK_MS;
 /** Sub-model 0 of LOC 29881 is Olm's animated head (sub-model 1 is the static cave wall). */
 const OLM_BODY_SUBMODEL_INDEX = 0;
 const FLOOR_STYLE: SpotAnimStyle = { depthBias: FLOOR_EFFECT_DEPTH_BIAS };
-/** The head's autos, which still land after its death. */
-const OLM_AUTO_SPOT_ANIM_IDS: ReadonlySet<number> = new Set([OLM_SPOTANIMS.magicAuto, OLM_SPOTANIMS.rangeAuto]);
+/** The head's autos (and a missed one's splash), which still land after its death. */
+const OLM_AUTO_SPOT_ANIM_IDS: ReadonlySet<number> = new Set([
+  OLM_SPOTANIMS.magicAuto,
+  OLM_SPOTANIMS.rangeAuto,
+  OLM_SPOTANIMS.magicSplash,
+]);
 /** Olm's cues an `OlmCueCut` can drop: all but the exit's and a landed Life Siphon's on the player. */
 const OLM_STALE_CUE_SPOT_ANIM_IDS: ReadonlySet<number> = new Set(
   OLM_SPOT_ANIM_IDS.filter((id) => id !== OLM_SPOTANIMS.exitCrystalShatter && id !== OLM_SPOTANIMS.lifeSiphonHit),

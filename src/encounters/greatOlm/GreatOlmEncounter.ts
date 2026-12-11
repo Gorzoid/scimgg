@@ -43,6 +43,7 @@ import { NpcDefinitionCollection } from '../../core/npcs';
 import { mulberry32 } from '../../core/rng';
 import { withStatCurrent } from '../../core/statLevels';
 import {
+  createOlmClawRegenActor,
   createOlmHeadActor,
   createOlmLeftClawActor,
   createOlmRightClawActor,
@@ -51,9 +52,12 @@ import {
   olmRightClawDefinition,
 } from '../../npcs/olm/actors';
 import {
+  OLM_CRYSTAL_BURST_SHOVE_SEQ,
   OLM_HEAD_ACTOR_ID,
   OLM_LEFT_CLAW_ACTOR_ID,
+  OLM_LEFT_CLAW_REGEN_ACTOR_ID,
   OLM_RIGHT_CLAW_ACTOR_ID,
+  OLM_RIGHT_CLAW_REGEN_ACTOR_ID,
   OLM_SEQS,
   OLM_SPOTANIMS,
 } from '../../npcs/olm/constants';
@@ -78,6 +82,7 @@ import {
   OLM_EXIT_CRYSTAL_SHATTER_TICKS,
   OLM_EXIT_CRYSTAL_TILE,
   OLM_LIFE_SIPHON_HIT_EVENT,
+  OLM_MAGIC_SPLASH_EVENT,
   OLM_NPC_SPAWNS,
   OLM_PHASE_ANIM_EVENT,
   OLM_PLAYER_START,
@@ -169,6 +174,8 @@ const OLM_CLENCH_DURATION_TICKS = 44;
  * `aubQPjl1@6142`, `gUS5-fHs@4911`, `@4947`, `kyaBh0bd@7932`), 34 after a lone lethal hit.
  */
 const OLM_CRIPPLE_FALL_TO_REGAIN_TICKS = 33;
+/** A down hand's regeneration bar stands from 3 ticks after its fall seq to the regain. */
+const OLM_REGEN_BAR_TICKS = OLM_CRIPPLE_FALL_TO_REGAIN_TICKS - 3;
 /**
  * The rise seqs start this many ticks after the parts appear (a phase rise or a P3 claw's regain),
  * and the active LOCs come {@link OLM_RISE_ANIM_TICKS} later. Recordings, in the later delayed-action
@@ -178,6 +185,8 @@ const OLM_CRIPPLE_FALL_TO_REGAIN_TICKS = 33;
 const OLM_RISE_SEQ_DELAY_TICKS = 2;
 /** Clench and unclench seqs return to idle this many ticks after they start (later timing: 8/8, 5/5; the other 2). */
 const OLM_CLENCH_SEQ_TICKS = 3;
+/** A missed magic auto's splash on the player (recordings: height 320). */
+const OLM_MAGIC_SPLASH_HEIGHT = 320;
 /** The exit's shatter graphic is this many client cycles late (recordings 22/22). */
 const OLM_EXIT_SHATTER_GRAPHIC_DELAY_CYCLES = 5;
 /** Life Siphon's graphic on a struck player (recordings: height 124). */
@@ -1568,6 +1577,7 @@ export class GreatOlmEncounter implements Encounter {
       prayerReduction: { type: 'reduce', value: OLM_AUTO_PROTECTED_SHARE },
       prayerCheckAt: 'launch',
       sourceDeathPolicy: 'persist',
+      ...(style === 'magic' ? { splashesOnMiss: true as const } : {}),
     });
 
     this.pushHeadProjectile(
@@ -1577,6 +1587,22 @@ export class GreatOlmEncounter implements Encounter {
       endDelayCycles,
       160,
     );
+    // A magic auto whose roll failed splashes as it arrives, with no splat (recordings: graphic `85`
+    // at height 320 on 101/658 magic autos, its sound `227` from the player's tile on 90/90 with area
+    // sounds, `NnQw7JNV@3357`).
+    if (style === 'magic' && !roll.accuracySucceeded) {
+      visuals.graphics.push({
+        spotAnimId: OLM_SPOTANIMS.magicSplash,
+        target: { kind: 'attached', actorId: player.id },
+        delayCycles: endDelayCycles,
+        height: OLM_MAGIC_SPLASH_HEIGHT,
+      });
+      ctx.tickEvents.emit({
+        type: OLM_MAGIC_SPLASH_EVENT,
+        position: [...ctx.playerPos],
+        delayCycles: endDelayCycles,
+      });
+    }
   }
 
   private launchQueuedDebugSpheres(
@@ -1841,6 +1867,8 @@ export class GreatOlmEncounter implements Encounter {
       this.leftClawCrippleTicks--;
       if (this.leftClawCrippleTicks <= 0) {
         this.reviveClaw('left', ctx);
+      } else {
+        this.stepRegenBar('left', this.leftClawCrippleTicks, ctx);
       }
     }
 
@@ -1848,12 +1876,53 @@ export class GreatOlmEncounter implements Encounter {
       this.rightClawCrippleTicks--;
       if (this.rightClawCrippleTicks <= 0) {
         this.reviveClaw('right', ctx);
+      } else {
+        this.stepRegenBar('right', this.rightClawCrippleTicks, ctx);
       }
+    }
+  }
+
+  /**
+   * The bar over a P3 hand that is down (`createOlmClawRegenActor`): it appears 3 ticks after the hand's
+   * fall seq and fills until the regain (recordings: 26/26 in the 22 full views, `kyaBh0bd` fall 7933,
+   * bar 7936 to the regain at 7966).
+   */
+  private stepRegenBar(hand: 'left' | 'right', crippleTicks: number, ctx: EncounterContext): void {
+    if (crippleTicks > OLM_REGEN_BAR_TICKS) return;
+    const filled = OLM_REGEN_BAR_TICKS - crippleTicks;
+    const id = hand === 'left' ? OLM_LEFT_CLAW_REGEN_ACTOR_ID : OLM_RIGHT_CLAW_REGEN_ACTOR_ID;
+    const bar = ctx.world.getNpc(id);
+    if (bar) {
+      bar.healthBarVitals = { hp: filled, maxHp: OLM_REGEN_BAR_TICKS };
+      return;
+    }
+    const spawns = OLM_NPC_SPAWNS[this.side];
+    ctx.spawnNpc(
+      createOlmClawRegenActor(
+        hand,
+        {
+          position: hand === 'left' ? spawns.leftClaw : spawns.rightClaw,
+          facingAngle: spawns.facingAngle,
+          addedTick: ctx.tick,
+        },
+        filled,
+        OLM_REGEN_BAR_TICKS,
+      ),
+    );
+  }
+
+  private despawnRegenBars(ctx: Pick<EncounterContext, 'world' | 'despawnNpc'>, hand?: 'left' | 'right'): void {
+    for (const [side, id] of [
+      ['left', OLM_LEFT_CLAW_REGEN_ACTOR_ID],
+      ['right', OLM_RIGHT_CLAW_REGEN_ACTOR_ID],
+    ] as const) {
+      if ((hand === undefined || hand === side) && ctx.world.getNpc(id)) ctx.despawnNpc(id);
     }
   }
 
   /** P3: a claw left down for the whole window comes back at full HP, unattackable for its first ticks. */
   private reviveClaw(hand: 'left' | 'right', ctx: EncounterContext): void {
+    this.despawnRegenBars(ctx, hand);
     const spawns = OLM_NPC_SPAWNS[this.side];
     const targetableFromTick = ctx.tick + OLM_PART_UNATTACKABLE_TICKS;
     this.setPartLoc(hand === 'left' ? 'leftClaw' : 'rightClaw', ctx.tick, 'hidden', {
@@ -1961,6 +2030,7 @@ export class GreatOlmEncounter implements Encounter {
         this.resetClawTimers();
         if (ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
         if (ctx.world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_RIGHT_CLAW_ACTOR_ID);
+        this.despawnRegenBars(ctx);
         // The final stand comes on the heartbeat a P1/P2 head fall would (see transitionFallDelay), the head
         // acting through the wait.
         this.headPhaseStartTick = tick + this.transitionFallDelay(fallOffset);
@@ -2171,6 +2241,7 @@ export class GreatOlmEncounter implements Encounter {
   ): void {
     this.isComplete = true;
     this.headState = 'fallen';
+    this.despawnRegenBars(ctx);
     this.schedulePartOneShotAnim(
       this.headAnim,
       OLM_SEQS.headNormal.fall,
@@ -2505,7 +2576,11 @@ export class GreatOlmEncounter implements Encounter {
     this.lifeSiphons = remaining;
   }
 
-  /** Onto a random walkable neighbouring tile (recordings: NE, NE, N, NW, E). */
+  /**
+   * Onto a random walkable neighbouring tile (recordings: NE, NE, N, NW, E), as a forced move with
+   * the knockback sequence: the target survives and the player's turn waits a tick (open questions
+   * item 15).
+   */
   private shovePlayerOffTile(ctx: EncounterContext): void {
     const [px, py] = this.livePlayerPos(ctx);
     const walkable = this.getArenaConfig().walkableTiles;
@@ -2514,11 +2589,7 @@ export class GreatOlmEncounter implements Encounter {
     );
     if (targets.length === 0) return;
     const target = targets[Math.floor(this.random() * targets.length)];
-    // TODO: Reimplement shoves using a dedicated exactmove primitive (1-tick visual glide
-    // delay1=0/delay2=30, immediate true tile, 1-tick action lock on tick t while keeping attack
-    // target, play player seq 1114) instead of teleportPlayer(), which snaps and clears interaction.
-    // See docs/encounters/great-olm-open-questions.md #15.
-    ctx.teleportPlayer(target, ctx.world.getPlayer()?.facing ?? 0);
+    ctx.forceMovePlayer(target, { sequenceId: OLM_CRYSTAL_BURST_SHOVE_SEQ });
   }
 
   private randomInt(min: number, max: number): number {

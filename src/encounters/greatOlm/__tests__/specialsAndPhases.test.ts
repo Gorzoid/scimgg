@@ -9,6 +9,7 @@ import { createOlmLeftClawActor, OLM_CLENCHED_CLAW_ATTACK_MESSAGE } from '../../
 import {
   OLM_ANCIENT_CHEST_LOC_ID,
   OLM_CHEST_CRYSTAL_LOC_ID,
+  OLM_CRYSTAL_BURST_SHOVE_SEQ,
   OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_ACTOR_ID,
@@ -35,6 +36,7 @@ import {
   OLM_CYCLE_STEP,
   OLM_EXIT_CRYSTAL_EVENT,
   OLM_LIFE_SIPHON_HIT_EVENT,
+  OLM_MAGIC_SPLASH_EVENT,
   OLM_NPC_SPAWNS,
   OLM_PHASE_ANIM_EVENT,
   OLM_PORTAL_WARP_EVENT,
@@ -378,6 +380,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Bound from the hit tick: this tick's step is held too.
     expect(stepOut.getState().playerPosition).toEqual([bolt.x, row]);
     expect(stepOut.getState().activePrayer).toBeNull();
+    expect(stepOut.getLastTickEvents().filter((ev) => ev.type === 'prayer_changed')).toMatchObject([
+      { to: null, forced: true },
+    ]);
 
     // The bolt keeps travelling after the hit.
     stepOut.queueProtectionPrayer(PrayerType.ProtectMagic);
@@ -1121,6 +1126,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const launched = engine.getState();
     expect(launched.activePrayer).toBeNull();
     expect(launched.boostPrayers).toContain(PrayerType.Augury);
+    // Taken down by the game, so without the click's off sound (104/106 recorded saps).
+    expect(engine.getLastTickEvents().filter((ev) => ev.type === 'prayer_changed')).toMatchObject([
+      { from: PrayerType.ProtectMagic, to: null, forced: true },
+    ]);
     // Halved at launch, keeping the larger half; this tick's ordinary drain may take one more point.
     expect(launched.prayerState.points).toBeLessThanOrEqual(Math.ceil(pointsBefore / 2));
     expect(launched.prayerState.points).toBeGreaterThanOrEqual(Math.ceil(pointsBefore / 2) - 1);
@@ -1476,6 +1485,75 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       kind: 'damage',
       damage: 20,
     });
+  });
+
+  it('splashes a missed magic auto on the player as it arrives, with no splat; a missed ranged auto still blocks', () => {
+    const engine = makeEngine({ olmStartPhase: '1', olmAttacks: true, olmSpecials: false }, [33, 44], 5);
+    let splashes = 0;
+    let magicMisses = 0;
+    const landings: [string, boolean, boolean][] = [];
+    for (let t = 1; t <= 400; t++) {
+      engine.advanceTick([33, 44]);
+      const events = engine.getLastTickEvents();
+      const [magic] = projectilesOf(events, OLM_SPOTANIMS.magicAuto);
+      const splash = graphicsOf(events, OLM_SPOTANIMS.magicSplash);
+      const sounds = events.filter((ev) => ev.type === OLM_MAGIC_SPLASH_EVENT);
+      if (splash.length > 0) {
+        splashes++;
+        expect(splash).toMatchObject([
+          { target: { kind: 'attached', actorId: 'player' }, delayCycles: magic!.endDelayCycles, height: 320 },
+        ]);
+        expect(sounds).toMatchObject([{ position: [33, 44], delayCycles: magic!.endDelayCycles }]);
+      } else {
+        expect(sounds).toEqual([]);
+      }
+      for (const ev of events) {
+        if (ev.type !== 'hit_applied') continue;
+        const hit = ev as Extract<GameEvent, { readonly type: 'hit_applied' }>;
+        if (hit.targetId !== 'player' || hit.attackKind === 'typeless') continue;
+        const splat = events.some((e) => e.type === 'hitsplat_spawned' && e.targetId === 'player');
+        landings.push([hit.attackKind, hit.accurate !== false, splat]);
+        if (hit.attackKind === 'magic_shadow' && hit.accurate === false) magicMisses++;
+      }
+    }
+    // Every missed magic auto splashed at launch, and only those.
+    expect(magicMisses).toBeGreaterThan(0);
+    expect(splashes).toBe(magicMisses);
+    expect(landings.some(([kind, accurate]) => kind === 'range_arrow' && !accurate)).toBe(true);
+    for (const [kind, accurate, splat] of landings) {
+      expect([kind, accurate, splat]).toEqual([kind, accurate, kind !== 'magic_shadow' || accurate]);
+    }
+  });
+
+  it('shows a filling regeneration bar over a P3 hand that is down, from its fall seq + 3 to the regain', () => {
+    const engine = makeEngine({ olmStartPhase: '3', olmAttacks: false }, [37, 44], 51);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    engine.setEquipment({ weapon: 27275, head: 21018, body: 21021, legs: 21024, amulet: 12002 });
+    engine.setSelectedAttackStyleIndex(0);
+    advanceToTick(engine, 10, [37, 44]);
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    let fallTick = -1;
+    const bars: [number, number, number][] = [];
+    for (let i = 0; i < 60 && !(fallTick > 0 && olmState(engine).leftClaw.state === 'active'); i++) {
+      engine.advanceTick([37, 44]);
+      const claw = olmState(engine).leftClaw;
+      if (claw.seqId === OLM_SEQS.leftClaw.fall && claw.seqStartTick === engine.currentTick) {
+        fallTick = engine.currentTick;
+        engine.setAttackTarget(null);
+      }
+      const bar = engine.getState().npcs.find((n) => n.id === 'olm-left-claw-regen');
+      if (bar) {
+        expect(bar).toMatchObject({ npcTypeId: 7557, untargetable: true, alwaysShowHealthBar: true });
+        bars.push([engine.currentTick - fallTick, bar.healthBarVitals!.hp, bar.healthBarVitals!.maxHp]);
+      }
+    }
+    expect(fallTick).toBeGreaterThan(0);
+    // Gone on the regain, fall + 33, when the hand comes back.
+    expect(olmState(engine).leftClaw.state).toBe('active');
+    expect(engine.currentTick - fallTick).toBe(33);
+    expect(bars).toEqual(Array.from({ length: 30 }, (_, i) => [3 + i, i, 30]));
+    expect(engine.getState().npcs.some((n) => n.id === 'olm-left-claw-regen')).toBe(false);
   });
 
   it("times a lone P3 claw's regain from its own fall, not one from the run before a reset", () => {
@@ -2916,6 +2994,25 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Next tick stays on the shoved tile rather than walking back onto [34, 44].
     engine.advanceTick(walkTarget ?? [...engine.getState().playerPosition]);
     expect(engine.getState().playerPosition).toEqual(shovedPos);
+  });
+
+  it('shoves the player as a forced move with the knockback sequence, keeping their attack target', () => {
+    const engine = makeEngine({ olmAttacks: false, olmSpecials: false }, [34, 44], 96);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+    for (let t = 1; t <= 3; t++) engine.advanceTick([34, 44]);
+
+    // Clicked on the eruption tick itself, so the player is still on the crystal when it shoves them.
+    engine.applyAction({ type: 'attackTarget', targetId: OLM_LEFT_CLAW_ACTOR_ID });
+    engine.advanceTick([34, 44]);
+    const state = engine.getState();
+    const events = engine.getLastTickEvents();
+    expect(state.playerPosition).not.toEqual([34, 44]);
+    expect(state.playerForcedMove).toEqual({ from: [34, 44], to: state.playerPosition });
+    expect(events.filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
+      { from: [34, 44], to: state.playerPosition, sequenceId: OLM_CRYSTAL_BURST_SHOVE_SEQ },
+    ]);
+    expect(events.some((ev) => ev.type === 'attack_started' && ev.sourceId === 'player')).toBe(false);
+    expect(engine.getAttackTarget()).toBe(OLM_LEFT_CLAW_ACTOR_ID);
   });
 
   it('discards walk target when Teleport Portal warps the player so they do not run back to the origin tile', () => {

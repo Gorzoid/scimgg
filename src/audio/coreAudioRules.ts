@@ -925,12 +925,15 @@ export const coreAudioRules: Record<string, SoundRule> = {
 
   prayer_changed: {
     resolve: (event: GameEvent) => {
-      const to = (event as Record<string, unknown>).to as string | null;
+      const e = event as Record<string, unknown>;
+      const to = e.to as string | null;
       if (to !== null) {
         const sound = PRAYER_ACTIVATION_SOUNDS[to];
         return sound != null ? play(sound) : silent;
       }
-      return play(PRAYER_DEACTIVATE);
+      // The off sound is the click's: a prayer the game takes down is silent (Great Olm: no 2663 on
+      // 104/106 recorded Prayer Sphere saps and 13/13 lightning shocks).
+      return e.forced === true ? silent : play(PRAYER_DEACTIVATE);
     },
     preloadIds: [...Object.values(PRAYER_ACTIVATION_SOUNDS), PRAYER_DEACTIVATE],
   },

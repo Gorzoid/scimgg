@@ -2081,8 +2081,13 @@ export class SceneCompositor {
     // clock freeze below so a held/scrubbed frame doesn't free-run or replay sound.
     const paused = ctx.timeline?.paused ?? ctx.replayPaused ?? false;
     const unprocessedEvents = this.getUnprocessedEvents(events);
+    // Played once the tick's events are read, so the shove's own hit (a later flinch) cannot cut it.
+    let forcedMoveSeqId: number | undefined;
     for (const event of unprocessedEvents) {
       const eventRecord = event as Record<string, unknown>;
+      if (!history && isCoreEvent(event, 'player_forced_move') && event.sequenceId !== undefined) {
+        forcedMoveSeqId = event.sequenceId;
+      }
 
       const introSeqId = eventRecord.animationSeqId;
       if (event.type === 'intro_started' && typeof introSeqId === 'number') {
@@ -2172,6 +2177,10 @@ export class SceneCompositor {
         this.pendingIntroSeqId = null;
         this._introAnimPlaying = true;
       }
+    }
+    if (forcedMoveSeqId !== undefined) {
+      const knockback = this.loadFrameBasedSeqById(forcedMoveSeqId);
+      if (knockback) this.playerAnimController?.triggerAttackWithSequence(knockback);
     }
     // Flush the pending player attack AFTER the intro flush so an attack that
     // becomes ready on the same frame wins over the intro (it's the newer action).
@@ -2269,7 +2278,8 @@ export class SceneCompositor {
     );
     this.groundItemRenderer.sync(simulationState.groundItems, this.terrainHeights);
 
-    const { playerPreviousPosition, playerMovementPath, playerIsRunning, playerFacingAngle } = simulationState;
+    const { playerPreviousPosition, playerMovementPath, playerForcedMove, playerIsRunning, playerFacingAngle } =
+      simulationState;
     let visualPosition: [number, number];
     let isVisuallyMoving: boolean;
     let simIsMoving: boolean;
@@ -2296,6 +2306,7 @@ export class SceneCompositor {
         playerPosition,
         tickProgress,
         playerFacingAngle,
+        playerForcedMove,
       );
       const simPathActive = playerMovementPath.length > 0;
       visualPosition = result.position;

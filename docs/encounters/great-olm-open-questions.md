@@ -356,7 +356,7 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         both in duos (`gUS5-fHs@5321`, `KTDPcgC9@4184`); none are solo, so whether `15` is the
         solo minimum or a group value (item 9) is open.
 
-15. **Crystal Burst shove as `exactmove` with knockback animation (to do)**: Crystal Burst shoves
+15. **Crystal Burst shove as `exactmove` with knockback animation (implemented)**: Crystal Burst shoves
     are forced moves (`exactmove`), not walked steps and not snapping teleports.
     - *Observed (RSProx `N = 38`: `sub-820` 29, `sub-3282` 3, `sub-3285` 3, `sub-3389` 2, `sub-843`
       1; `11` east, `27` west)*:
@@ -390,46 +390,31 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         `1338` (`raids_olm_central_shattercrystal`) plays on every crystal tile (`289/289` across
         RSProx; also `20/20` in the sampled recording).
     - *Implemented*: `GreatOlmEncounter.shovePlayerOffTile()` selects uniformly at random from the
-      walkable adjacent 8-neighbors via `this.random()`, then calls `ctx.teleportPlayer()`. That
-      matches the immediate true-tile move and lack of multi-tick stun, but snaps the model instead
-      of sliding (`previousPosition = position`), clears the player's attack target via
-      `endPlayerInteraction()` instead of holding a 1-tick action lock while keeping the target,
-      and does not play sequence `1114`.
-    - *To do*: implement a dedicated forced-move primitive instead of reusing walking (which drives
-      locomotion, tile-by-tile occupancy steps, facing overwrites, and primary-anim movement blocks)
-      or `teleportPlayer()` (which snaps and drops interaction):
-      1. **State (`SimulationState`)**: add an optional `playerExactMove?: { tick, from, to,
-         startDelayCycles, endDelayCycles, facingAngle }` (forwarded through `WorldState.ts` and
-         `src/replay/replayClipContext.ts` and cleared once expired). Keeping it separate from
-         `playerPreviousPosition` / `playerMovementPath` avoids being overwritten when Band 4
-         `applyPlayerMovement()` runs after Band 3 `completeNpcBand()`.
-      2. **Engine (`EncounterContext.exactMovePlayer`)**: keep `teleportPlayer()` for snap warps;
-         have `exactMovePlayer()` jump `player.position` straight to `to` with
-         `worldState.occupancy.reconcile()`, populate `player.exactMove`, clear `movementPath` /
-         `isMoving` / `isRunning`, lock Band 4 actions/movement for tick `t` (`lockPlayerActionsUntil(t + 1)`)
-         without calling `endPlayerInteraction()` unless `clearInteraction` is requested, emit a
-         `player_exact_move` core event (carrying optional `sequenceId`), update
-         `src/test/helpers/playerControlStubs.ts`, and bump `ENGINE_RUN_BOOTSTRAP_VERSION`.
-      3. **Render interpolation (idle base, no walk cycle)**:
-         - Stateless helper (`calculateVisualPlayerPosition()` in
-           `src/render/core/interpolation.ts`, feeding 2D `RenderViewport.tsx`,
-           `replayPresentation.ts`, `replayActorHistory.ts`, and `SceneCompositor.ts`'s fallback):
-           lerp `from -> to` over `[startDelayCycles, endDelayCycles]` from elapsed cycles, hold
-           `exactMove.facingAngle`, and report `isVisuallyMoving: false`.
-         - Live 3D (`PlayerVisualTracker` + `RenderViewport3D.tsx`): add `startExactMove(exactMove)`
-           and invoke it instead of `snapToUnwalkedPlacement()` when a new `playerExactMove` arrives;
-           clear `pathQueue`, ignore primary-anim movement blocking so `1114` never stalls the glide,
-           keep `isVisuallyMoving` / `simIsMoving` `false`, hold `facingAngle`, and settle on `to`.
-      4. **Player sequence `1114`**: add `1114` (`agilityarena_player_spikedback`) to
-         `PLAYER_ANIMATION_SEQ_IDS` in `src/data/weaponAnimations.ts` so `scripts/trim-cache.ts`
-         retains it in production builds (otherwise the player will T-pose). Dispatch
-         `player_exact_move.sequenceId` live in `SceneCompositor.ts` via `loadFrameBasedSeqById()`
-         and on replay seek in `describePlayerPrimaries()` (`src/render/core/replayPrimaryCues.ts`)
-         with `replaces: true` so the same-tick `hit_applied` defend flinch cannot suppress it.
-      5. **Shatter graphic `1338` (done)**: `raids_olm_central_shattercrystal` plays on the crystal
-         tile one tick after the eruption, as `30034` is removed (delay `0`, floor height; all 439
-         recorded), alongside `sound_area` `3821`. It is in `OLM_SPOTANIMS`, so the trimmed cache
-         keeps it.
+      walkable adjacent 8-neighbors via `this.random()` (draw order unchanged), then calls the
+      engine's forced-move primitive, `ctx.forceMovePlayer(to, { sequenceId: 1114 })`
+      (`OLM_CRYSTAL_BURST_SHOVE_SEQ`, a `_SEQ` constant so `scripts/trim-cache.ts` keeps it):
+      - *Engine*: the true tile moves to `to` at once (collision flags reconciled), the walk path,
+        `isMoving` and `isRunning` clear, and the player's own turn on `t` is held: no step and no
+        attack, with the attack target and any NPC interaction kept, so an attack due on `t`
+        launches on `t + 1` without a click (a melee attacker walks back into reach and swings on
+        `t + 1`), and one due on `t + 1` keeps its schedule. Inputs already applied on `t` stand.
+        The walk target is discarded as a teleport's is (`didLastTickDiscardWalkTarget`), taking a
+        pending pickup with it. A `player_forced_move` core event carries `from`, `to` and the
+        sequence, and the tick's snapshot carries `playerForcedMove: { from, to }`.
+      - *Render*: 2D, replay and projectile aiming (`calculateVisualPlayerPosition()`) and the live
+        3D view and minimap (`PlayerVisualTracker.startForcedMove()`) glide straight from `from` to
+        `to` over the tick (`delay1 = 0`, `delay2 = 30`) on the standing pose, facing held, never
+        stalled by a primary animation. `1114` plays live (`SceneCompositor`) and from replay
+        history (`describePlayerPrimaryEvents()`), after the same tick's flinch so the shove's own
+        hit cannot cut it.
+      - *Simplifications*: the shove keeps the player's facing rather than sending the recorded
+        `exactmove.angle` (east/west wall pattern above); the walk target is dropped on `t` (the
+        walk-only queue is unverified, above); keeping an NPC interaction (not an attack) through
+        the shove is by analogy with the attack target, not observed.
+    - *Shatter graphic `1338` (done)*: `raids_olm_central_shattercrystal` plays on the crystal tile
+      one tick after the eruption, as `30034` is removed (delay `0`, floor height; all 439
+      recorded), alongside `sound_area` `3821`. It is in `OLM_SPOTANIMS`, so the trimmed cache keeps
+      it.
 
 16. **Off-style hits during P3 Auto-Heal**: from cast + 1 through cast + 16, hits on the Left Claw
     heal it instead of damaging it (OSRS Wiki
@@ -456,12 +441,11 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       `@3169`, `@3185`, `@3329`). Group raids are left out: the turns there
       also answer other players' positions and hits.
 
-18. **NPC magic misses on the player (to do, shared)**: in the recordings a missed Olm magic auto
-    shows the splash `85` on the player (height 320, delayed to the projectile's end) and no
-    hitsplat (`cEhyuva1@3005`; 83 of 98 splashing autos have no splat near the landing, the rest
-    other sources' splats). The engine has no NPC-on-player splash: such a miss shows a `0` splat and
-    `hit_applied` carries no accuracy for NPC hits, so the fix belongs in the shared hit path for
-    every NPC magic attack, not in this encounter. Left as is.
+18. **Missed magic autos splash (resolved)**: a missed magic auto now shows the splash `85` on the
+    player and its sound `227`, both at the projectile's arrival, and no splat ([facts
+    spec](./great-olm-facts-spec.md)). The splat is dropped through an opt-in flag on the shared
+    NPC hit (`splashesOnMiss`), set only by Olm's magic autos: whether other NPCs' magic misses splash
+    the same way is not established here, so their 0 splats are unchanged.
 
 19. **Exit chat after the head's death (policy)**: "As the Great Olm collapses..." comes 2 ticks
     after the head's fall seq in all 22 recorded kills (on the death tick or one later, so `K + 2` in
@@ -521,5 +505,5 @@ small recurring gains, separate from the pre-final head damage restoration in it
     environmental-damage path, and the evidence is portal-only: it does not settle when the cap
     applies or whether other hazards do the same. Left as is.
 
-27. **Trimmed cache**: spotanims `147` and `1337`, seq `7506`, LOC `30028` and sounds `124`, `200`,
-    `3834` and `3887` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they play in a build.
+27. **Trimmed cache**: spotanims `147` and `1337`, seq `7506`, LOC `30028`, NPCs `7556` and `7557`
+    and sounds `124`, `200`, `3834` and `3887` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they play in a build.

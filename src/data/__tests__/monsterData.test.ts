@@ -10,6 +10,8 @@ import monsters from '../osrs/monsters.json';
 const WITHOUT_WIKI_ENTRY: Readonly<Record<number, string>> = {
   0: 'no NPC: the placeholder sweep target in playerEffectDescriptors.ts',
   7520: 'Olmlet (pet used for Great Olm encounter picker portrait)',
+  7556: 'unnamed Great Olm NPC: the regeneration bar over a downed Mage Hand, untargetable',
+  7557: 'unnamed Great Olm NPC: the regeneration bar over a downed Melee Hand, untargetable',
   7707: 'Ancestral Glyph',
   7709: 'Rocky support',
   7710: 'Rocky support',

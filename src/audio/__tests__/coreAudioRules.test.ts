@@ -121,6 +121,26 @@ describe('coreAudioRules', () => {
     expect(mockAudioEngine.play).toHaveBeenCalledWith(2663, { channel: 'sfx', volume: 1 }, 'event:prayer_changed');
   });
 
+  it('is silent when the game takes a prayer down (a boss sap or lockout), not a click', () => {
+    const player = createPlayer();
+    player.onEvents(
+      [
+        {
+          type: 'prayer_changed',
+          eventId: 23,
+          tick: 0,
+          actorId: 'player',
+          from: PrayerType.ProtectMagic,
+          to: null,
+          forced: true,
+        },
+      ],
+      [31, 37],
+    );
+
+    expect(mockAudioEngine.play).not.toHaveBeenCalledWith(2663, expect.anything(), expect.anything());
+  });
+
   it('plays both layered sounds for mark of darkness self-cast', () => {
     const player = createPlayer();
     const event: GameEvent = {

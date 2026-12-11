@@ -1916,6 +1916,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       let teleported = false;
       if (currentState.currentTick !== tracker.lastProcessedTick) {
         tracker.enqueueTickMovement(currentState.currentTick, movementPath, currentState.playerIsRunning);
+        // A forced move glides through the rest of its tick instead of snapping.
+        if (currentState.playerForcedMove)
+          tracker.startForcedMove(currentState.playerForcedMove.to, (1 - tickProgress) * OSRS_TICK_MS);
         teleported = tracker.snapToUnwalkedPlacement(currentState.playerPosition, currentState.playerFacingAngle);
         if (movementPath.length === 0) {
           tracker.setTargetAngle(currentState.playerFacingAngle);

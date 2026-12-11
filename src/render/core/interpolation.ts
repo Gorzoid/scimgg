@@ -1,4 +1,4 @@
-import type { Coordinate } from '../../types/simulation';
+import type { Coordinate, PlayerForcedMove } from '../../types/simulation';
 import type { StartPositionPreparation } from '../../types/startPositionPreparation';
 
 /**
@@ -44,6 +44,16 @@ interface PathEntry {
   isRunning: boolean;
 }
 
+/** A forced move in flight, in sub-tile units and (speed-scaled) ms. */
+interface ForcedGlide {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  elapsedMs: number;
+  durationMs: number;
+}
+
 export type PlayerLocomotionState = 'walk' | 'turnRight' | 'turnLeft' | 'walkBack';
 
 export interface PlayerVisualState {
@@ -70,6 +80,7 @@ export class PlayerVisualTracker {
   private worldY: number;
   private pathQueue: PathEntry[];
   private pathHead = 0;
+  private forcedGlide: ForcedGlide | null = null;
   private _targetAngle: number;
   private _renderAngle: number;
   private _forcedFacingAngle: number | null;
@@ -164,6 +175,8 @@ export class PlayerVisualTracker {
    * still enqueues its own movement and never replays these.
    */
   enqueueSteps(stepTiles: readonly Coordinate[], isRunning: boolean): void {
+    // A walk starts where a forced move ends.
+    if (stepTiles.length > 0) this.finishForcedGlide();
     for (const [tileX, tileY] of stepTiles) {
       this.pathQueue.push({ x: tileX, y: tileY, isRunning });
     }
@@ -186,11 +199,67 @@ export class PlayerVisualTracker {
     return true;
   }
 
-  /** Whether the queued route ends on `tile`, or, with none queued, the actor stands on it. */
+  /**
+   * Glide onto `tile` as a forced move (`SimulationState.playerForcedMove`) over `durationMs` of
+   * animation time, at 1x speed: a tick, less whatever part of it is already drawn. Any route still
+   * queued is finished first (it ends on the move's start), then the actor slides straight there on
+   * the standing pose: not walking, facing left alone, and never held back by a primary animation.
+   */
+  startForcedMove([tileX, tileY]: Coordinate, durationMs: number): void {
+    const end = this.pathLength > 0 ? this.pathQueue[this.pathQueue.length - 1] : null;
+    if (end) this.placeAt(end.x * TILE_UNITS, end.y * TILE_UNITS);
+    this.pathQueue = [];
+    this.pathHead = 0;
+    this.movementDelay = 0;
+    this._isRunning = false;
+    this.forcedGlide = {
+      fromX: this.worldXFloat,
+      fromY: this.worldYFloat,
+      toX: tileX * TILE_UNITS,
+      toY: tileY * TILE_UNITS,
+      elapsedMs: 0,
+      durationMs,
+    };
+    if (!(durationMs > 0)) this.finishForcedGlide();
+  }
+
+  private advanceForcedGlide(deltaMs: number): void {
+    const glide = this.forcedGlide;
+    if (!glide) return;
+    glide.elapsedMs += deltaMs;
+    const progress = glide.elapsedMs / glide.durationMs;
+    if (progress >= 1) {
+      this.finishForcedGlide();
+      return;
+    }
+    this.worldXFloat = glide.fromX + (glide.toX - glide.fromX) * progress;
+    this.worldYFloat = glide.fromY + (glide.toY - glide.fromY) * progress;
+    this.worldX = Math.trunc(this.worldXFloat);
+    this.worldY = Math.trunc(this.worldYFloat);
+  }
+
+  private finishForcedGlide(): void {
+    const glide = this.forcedGlide;
+    if (!glide) return;
+    this.forcedGlide = null;
+    this.placeAt(glide.toX, glide.toY);
+  }
+
+  private placeAt(subX: number, subY: number): void {
+    this.worldXFloat = subX;
+    this.worldYFloat = subY;
+    this.worldX = subX;
+    this.worldY = subY;
+  }
+
+  /**
+   * Whether the queued route (or forced move) ends on `tile`, or, with neither in flight, the actor
+   * stands on it.
+   */
   routeEndsOn([tileX, tileY]: Coordinate): boolean {
     const end = this.pathLength > 0 ? this.pathQueue[this.pathQueue.length - 1] : null;
-    const endSubX = end ? end.x * TILE_UNITS : this.worldXFloat;
-    const endSubY = end ? end.y * TILE_UNITS : this.worldYFloat;
+    const endSubX = end ? end.x * TILE_UNITS : (this.forcedGlide?.toX ?? this.worldXFloat);
+    const endSubY = end ? end.y * TILE_UNITS : (this.forcedGlide?.toY ?? this.worldYFloat);
     return endSubX === tileX * TILE_UNITS && endSubY === tileY * TILE_UNITS;
   }
 
@@ -262,6 +331,8 @@ export class PlayerVisualTracker {
       }
     }
 
+    // A forced move clears the route, so at most one of these moves the actor.
+    this.advanceForcedGlide(scaledDeltaMs);
     if (!this.isMovementBlockedByAnim()) {
       this.interpolateAlongPath(cycles);
     }
@@ -404,6 +475,7 @@ export class PlayerVisualTracker {
     this.worldY = this.worldYFloat;
     this.pathQueue = [];
     this.pathHead = 0;
+    this.forcedGlide = null;
     this.lastProcessedTick = -1;
     this._targetAngle = 0;
     this._renderAngle = 0;
@@ -558,13 +630,29 @@ export class NpcVisualTracker {
   }
 }
 
+/**
+ * The player's pose `tickProgress` (0..1) through the tick a snapshot closes: walked along
+ * `movementPath`, or, for a forced move (`SimulationState.playerForcedMove`), glided straight from
+ * its `from` to its `to` over the tick (`exactmove` delay 0 to 30 cycles) on the standing pose,
+ * keeping `fallbackAngle`.
+ */
 export function calculateVisualPlayerPosition(
   previousPos: Readonly<Coordinate> | undefined,
   movementPath: readonly Readonly<Coordinate>[] | undefined,
   currentPos: Readonly<Coordinate>,
   tickProgress: number,
   fallbackAngle = 0,
+  forcedMove?: Readonly<PlayerForcedMove>,
 ): { position: [number, number]; isVisuallyMoving: boolean; facingAngle: number } {
+  if (forcedMove) {
+    const progress = Math.max(0, Math.min(tickProgress, 1));
+    const { from, to } = forcedMove;
+    return {
+      position: [from[0] + (to[0] - from[0]) * progress, from[1] + (to[1] - from[1]) * progress],
+      isVisuallyMoving: false,
+      facingAngle: fallbackAngle,
+    };
+  }
   if (!previousPos || !movementPath || movementPath.length === 0) {
     return { position: [currentPos[0], currentPos[1]], isVisuallyMoving: false, facingAngle: fallbackAngle };
   }

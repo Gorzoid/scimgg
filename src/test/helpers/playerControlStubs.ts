@@ -2,7 +2,11 @@ import type { EncounterContext } from '../../core/encounters/types';
 
 type PlayerControlOps = Pick<
   EncounterContext,
-  'teleportPlayer' | 'lockPlayerActionsUntil' | 'bindPlayerMovementUntil' | 'releasePlayerMovementBind'
+  | 'teleportPlayer'
+  | 'forceMovePlayer'
+  | 'lockPlayerActionsUntil'
+  | 'bindPlayerMovementUntil'
+  | 'releasePlayerMovementBind'
 >;
 
 function unexpected(name: keyof PlayerControlOps): never {
@@ -12,11 +16,13 @@ function unexpected(name: keyof PlayerControlOps): never {
 /**
  * The engine-owned player-control operations, as stubs that throw, for tests that build an
  * `EncounterContext` (or a hook context) by hand and do not exercise player control. Never give
- * them behavior: a teleport, an action lock or a bind is tested against a real `SimulationEngine`.
+ * them behavior: a teleport, a forced move, an action lock or a bind is tested against a real
+ * `SimulationEngine`.
  */
 export function createUnusedPlayerControlOps(): PlayerControlOps {
   return {
     teleportPlayer: () => unexpected('teleportPlayer'),
+    forceMovePlayer: () => unexpected('forceMovePlayer'),
     lockPlayerActionsUntil: () => unexpected('lockPlayerActionsUntil'),
     bindPlayerMovementUntil: () => unexpected('bindPlayerMovementUntil'),
     releasePlayerMovementBind: () => unexpected('releasePlayerMovementBind'),

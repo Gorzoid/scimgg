@@ -13,9 +13,18 @@ export const OLM_LEFT_CLAW_NPC_ID = 7555;
 /** Olmlet pet NPC (visible model 32697) used for the encounter picker portrait since 7554 is an invisible clickbox. */
 export const OLMLET_NPC_ID = 7520;
 
+/**
+ * The bar over a P3 hand that is down: an NPC with no name, the claws' clickbox model and no options
+ * (cache 2772), `7556` over the Mage (right) hand and `7557` over the Melee (left) hand (recordings).
+ */
+export const OLM_RIGHT_CLAW_REGEN_NPC_ID = 7556;
+export const OLM_LEFT_CLAW_REGEN_NPC_ID = 7557;
+
 export const OLM_HEAD_ACTOR_ID = 'olm-head';
 export const OLM_LEFT_CLAW_ACTOR_ID = 'olm-left-claw';
 export const OLM_RIGHT_CLAW_ACTOR_ID = 'olm-right-claw';
+export const OLM_LEFT_CLAW_REGEN_ACTOR_ID = 'olm-left-claw-regen';
+export const OLM_RIGHT_CLAW_REGEN_ACTOR_ID = 'olm-right-claw-regen';
 
 export const OLM_SIZE = 5;
 
@@ -118,6 +127,12 @@ export const OLM_SEQS = {
   },
 } as const;
 
+/**
+ * The player's knockback as a Crystal Burst shoves them off its tile (`agilityarena_player_spikedback`;
+ * RSProx, every recorded shove). A `_SEQ` constant so `scripts/trim-cache.ts` keeps it.
+ */
+export const OLM_CRYSTAL_BURST_SHOVE_SEQ = 1114;
+
 export const OLM_SPOTANIMS = {
   /**
    * `raids_olm_central_shattercrystal`: a Crystal Burst tile's shatter as its large crystal goes
@@ -142,6 +157,8 @@ export const OLM_SPOTANIMS = {
   crystalShadow: 1447,
   /** On a player struck by Life Siphon (recordings: height 124). */
   lifeSiphonHit: 147,
+  /** A missed magic auto's splash on the player, as the auto arrives (the shared spell splash). */
+  magicSplash: 85,
   /** On the exit crystal as it shatters at the Great Olm's death. */
   exitCrystalShatter: 1337,
 } as const;

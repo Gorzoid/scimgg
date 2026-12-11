@@ -984,3 +984,64 @@ describe('PlayerVisualTracker - placement without walking (teleport)', () => {
     expect(tracker.advance(2000, 1).position).toEqual([12, 10]);
   });
 });
+
+describe('PlayerVisualTracker forced move', () => {
+  it('glides straight onto the tile over the given time on the standing pose, holding its facing', () => {
+    const tracker = new PlayerVisualTracker(10, 10);
+    tracker.facingAngle = 1024;
+    tracker.enqueueTickMovement(1, [], false);
+    tracker.startForcedMove([11, 9], 600);
+    // The sim tile is where the glide ends, so nothing snaps.
+    expect(tracker.snapToUnwalkedPlacement([11, 9], 1024)).toBe(false);
+
+    const half = tracker.advance(300, 1);
+    expect(half.position).toEqual([10.5, 9.5]);
+    expect(half).toMatchObject({
+      isVisuallyMoving: false,
+      simIsMoving: false,
+      locomotionState: null,
+      isRunning: false,
+      facingAngle: 1024,
+    });
+    expect(tracker.advance(300, 1).position).toEqual([11, 9]);
+  });
+
+  it('runs on animation time: twice as fast at double speed', () => {
+    const tracker = new PlayerVisualTracker(10, 10);
+    tracker.startForcedMove([12, 10], 600);
+    expect(tracker.advance(150, 2).position).toEqual([11, 10]);
+  });
+
+  it('is not held back by a primary animation that blocks walking', () => {
+    const tracker = new PlayerVisualTracker(10, 10);
+    tracker.setPrimaryAnimBlocking(true, true);
+    tracker.startForcedMove([11, 10], 600);
+    expect(tracker.advance(600, 1).position).toEqual([11, 10]);
+  });
+
+  it('finishes a route still queued before gliding, and a later walk starts where the glide ends', () => {
+    const tracker = new PlayerVisualTracker(10, 10);
+    tracker.enqueueTickMovement(1, [[11, 10]], false);
+    tracker.advance(60, 1);
+    tracker.startForcedMove([12, 10], 600);
+    expect(tracker.advance(300, 1).position).toEqual([11.5, 10]);
+
+    tracker.enqueueTickMovement(2, [[13, 10]], false);
+    expect(tracker.advance(1, 1).position[0]).toBeGreaterThanOrEqual(12);
+    expect(tracker.advance(2000, 1).position).toEqual([13, 10]);
+  });
+
+  it('glides only the part of the tick still to be drawn from where a seek left the actor', () => {
+    const tracker = new PlayerVisualTracker(10.5, 10);
+    tracker.startForcedMove([11, 10], 300);
+    expect(tracker.advance(150, 1).position).toEqual([10.75, 10]);
+    expect(tracker.advance(150, 1).position).toEqual([11, 10]);
+  });
+
+  it('is dropped by a reset', () => {
+    const tracker = new PlayerVisualTracker(10, 10);
+    tracker.startForcedMove([11, 10], 600);
+    tracker.reset(20, 20);
+    expect(tracker.advance(600, 1).position).toEqual([20, 20]);
+  });
+});

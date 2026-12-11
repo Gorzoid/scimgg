@@ -9,6 +9,7 @@ const EFFECT_EVENTS = new Set([
   'attack_started',
   'spell_targeted',
   'spell_self_cast',
+  'player_forced_move',
   'player_graphic_applied',
   'npc_graphic_applied',
   'item_consumed',
@@ -51,6 +52,7 @@ export function createReplayEffectContext(
         playerPosition: state.playerPosition,
         playerPreviousPosition: state.playerPreviousPosition,
         playerMovementPath: state.playerMovementPath,
+        ...(state.playerForcedMove === undefined ? {} : { playerForcedMove: state.playerForcedMove }),
         primaryNpcPosition: state.primaryNpcPosition,
         primaryNpcSize: state.primaryNpcSize,
         playerEquipment: { weapon: state.playerEquipment.weapon, shield: state.playerEquipment.shield },
@@ -107,6 +109,7 @@ export function createReplayEffectContext(
 function stationaryStateKey(state: ContextFrame['state']): string | undefined {
   const stationary =
     state.playerMovementPath.length === 0 &&
+    state.playerForcedMove === undefined &&
     state.playerPosition[0] === state.playerPreviousPosition[0] &&
     state.playerPosition[1] === state.playerPreviousPosition[1] &&
     state.npcs.every(

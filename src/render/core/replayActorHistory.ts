@@ -59,6 +59,8 @@ export class ReplayActorHistory {
             state.playerMovementPath,
             state.playerPosition,
             Math.max(0, Math.min(1, cycle / 30 - state.currentTick)),
+            undefined,
+            state.playerForcedMove,
           ).position;
         }
         const actors = presence === 'snapshot' ? this.snapshotActors : this.actors;

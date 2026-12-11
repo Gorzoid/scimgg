@@ -1000,6 +1000,8 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
           state.playerMovementPath,
           state.playerPosition,
           tickProgress,
+          undefined,
+          state.playerForcedMove,
         );
 
       const visualScreenPos = proj.gridToScreen(visualPos[0], visualPos[1]);
