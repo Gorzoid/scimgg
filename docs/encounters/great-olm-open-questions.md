@@ -465,9 +465,9 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
 
 19. **Exit chat after the head's death (policy)**: "As the Great Olm collapses..." comes 2 ticks
     after the head's fall seq in all 22 recorded kills (on the death tick or one later, so `K + 2` in
-    13 and `K + 3` in 8); the simulator sends it, the fall seq and the terminal cleanup on `K`. The
-    game lets the hazards in flight play out (fresh shatters after the death in 22/22 full views);
-    the simulator clears them, the fight being over.
+    13 and `K + 3` in 8). The simulator now does the same (the fall seq with the head's queued death
+    processing, the exit 2 ticks later). The game lets the hazards in flight play out (fresh shatters
+    after the death in 22/22 full views); the simulator clears them at the death, the fight being over.
 
 20. **Lightning lockout and Redemption (provisional)**: the lightning hit's protection-prayer
     lockout goes through the engine's shared lockout, which also clears and refuses Redemption. No
@@ -514,3 +514,12 @@ small recurring gains, separate from the pre-final head damage restoration in it
     The simulator restarts the rotation at Crystal Burst on the regain and skips, without using it
     up, the SPECIAL step during the rise (until regain + 7); the claw neither casts nor grips while it
     rises. Two of the three cases distinguish this from a rotation that keeps running.
+
+26. **Lethal environmental hits show uncapped damage (shared, not changed)**: a lethal portal warp
+    shows a splat of the HP the player had (`kyaBh0bd@5288`: d9 with 14 HP shows 14; `@6304`: d8 with
+    8 HP shows 8); the engine caps the HP at 0 but shows the full hit (45 and 40). This is the shared
+    environmental-damage path, and the evidence is portal-only: it does not settle when the cap
+    applies or whether other hazards do the same. Left as is.
+
+27. **Trimmed cache**: spotanims `147` and `1337`, seq `7506` and sounds `124`, `200` and `3887` are
+    new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they play in a build.

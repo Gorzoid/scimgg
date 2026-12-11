@@ -5,7 +5,10 @@ import {
   OLM_CLAW_SPECIAL,
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
+  OLM_EXIT_CRYSTAL_EVENT,
+  OLM_LIFE_SIPHON_HIT_EVENT,
   OLM_PHASE_ANIM_EVENT,
+  OLM_PORTAL_WARP_EVENT,
 } from '../../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../../npcs/olm/constants';
 import { AudioEngine } from '../AudioEngine';
@@ -154,6 +157,48 @@ describe('olmAudioRules', () => {
       [3405, 'area', undefined],
       [3405, 'area', 300],
       [1551, 'area', undefined],
+    ]);
+  });
+
+  it('plays lightning on each bolt tile, the portal warp, a landed Life Siphon and the exit crystal', () => {
+    const { player, playSpy } = createPlayer();
+    const lightning: EncounterVisualEvent = {
+      type: 'encounter_visual',
+      eventId: 30,
+      tick: 50,
+      animations: [],
+      projectiles: [],
+      graphics: [
+        {
+          spotAnimId: OLM_SPOTANIMS.lightning,
+          target: { kind: 'tile', position: [33, 44] },
+          delayCycles: 0,
+          height: 0,
+        },
+        {
+          spotAnimId: OLM_SPOTANIMS.lightning,
+          target: { kind: 'tile', position: [34, 45] },
+          delayCycles: 0,
+          height: 0,
+        },
+      ],
+    };
+    player.onEvents(
+      [
+        lightning,
+        { eventId: 31, tick: 51, type: OLM_PORTAL_WARP_EVENT, position: [33, 44] },
+        { eventId: 32, tick: 52, type: OLM_LIFE_SIPHON_HIT_EVENT, position: [39, 42] },
+        { eventId: 33, tick: 53, type: OLM_EXIT_CRYSTAL_EVENT, position: [32, 50] },
+      ],
+      [33, 44],
+    );
+    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([
+      [3887, 'area', undefined],
+      [3887, 'area', undefined],
+      [200, 'area', undefined],
+      [124, 'area', undefined],
+      [1021, 'area', undefined],
+      [3821, 'area', 100],
     ]);
   });
 });

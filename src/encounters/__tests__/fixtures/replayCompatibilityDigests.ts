@@ -290,6 +290,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=25,great_olm=2': '2018a653',
     'engine=26,great_olm=2': '2018a653',
     // Claw specials, Life Siphon, falling crystals and the phase timing matched to recordings.
-    'engine=26,great_olm=3': '3be0d288',
+    'engine=26,great_olm=3': '70bac39d',
   },
 };

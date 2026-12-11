@@ -1,4 +1,5 @@
 import {
+  OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_HEAD_HIDDEN_LOC_ID,
@@ -9,6 +10,7 @@ import {
   OLM_RIGHT_CLAW_ACTIVE_LOC_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_HIDDEN_LOC_ID,
+  OLM_SEQS,
   OLM_SMALL_CRYSTALS_LOC_ID,
 } from '../../npcs/olm/constants';
 import type { SceneObjectLocData } from '../../render/graphics/SceneObjectRenderer';
@@ -21,7 +23,13 @@ import type {
 } from '../../render/graphics/sceneObjectTypes';
 import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import type { SimulationState } from '../../types/simulation';
-import { GREAT_OLM_KIND, OLM_WALL_LOC_PLACEMENTS, type OlmSide } from './constants';
+import {
+  GREAT_OLM_KIND,
+  OLM_EXIT_CRYSTAL_SHATTER_TICKS,
+  OLM_EXIT_CRYSTAL_TILE,
+  OLM_WALL_LOC_PLACEMENTS,
+  type OlmSide,
+} from './constants';
 
 /** Each part's wall objects by the kind the snapshot publishes (`OlmPartLoc`). */
 const OLM_PART_LOC_IDS = {
@@ -125,6 +133,25 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
           tile[1],
           wall.rotation,
           part.loc === 'empty' ? {} : { seqId: part.seqId, animationStartTick: part.seqStartTick },
+        ),
+      );
+    }
+
+    // The exit crystal stands until the Great Olm's death, then shatters and is gone.
+    const shatter = s.exitCrystalShatterTick;
+    const currentTick = context.currentTick;
+    if (shatter === null || currentTick < shatter + OLM_EXIT_CRYSTAL_SHATTER_TICKS) {
+      const [x, y] = OLM_EXIT_CRYSTAL_TILE;
+      specs.push(
+        makeLocSpec(
+          'olm-exit-crystal',
+          OLM_EXIT_CRYSTAL_LOC_ID,
+          x,
+          y,
+          0,
+          shatter !== null && currentTick >= shatter
+            ? { seqId: OLM_SEQS.exitCrystal.shatter, animationStartTick: shatter }
+            : {},
         ),
       );
     }

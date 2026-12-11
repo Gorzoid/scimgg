@@ -754,7 +754,8 @@ describeWithCache('OlmSceneCompositor real-cache clickboxes', () => {
         if (!isGreatOlmSnapshot(snap)) break;
         if (snap.state.transitionTicks > 0) sawTransition = true;
         if (snap.state.phase === 2 && snap.state.risingTicks > 0) sawRising = true;
-        if (snap.state.phase === 2 && snap.state.risingTicks === 0) {
+        // The active wall objects replace the hidden ones a tick after the parts become attackable.
+        if (snap.state.phase === 2 && snap.state.risingTicks === 0 && snap.state.head.loc === 'active') {
           p2IdleQueue = queue;
           break;
         }

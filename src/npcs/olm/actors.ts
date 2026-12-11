@@ -38,7 +38,8 @@ const NO_NPC_ANIMATIONS = {
 const makeOlmDef = (id: string, deathPolicy?: 'queued') =>
   createNpcDefinition<object, undefined>({ id, move: false, ...(deathPolicy ? { deathPolicy } : {}) });
 
-export const olmHeadDefinition = makeOlmDef('olm_head');
+/** The head's fall seq at its death, like a claw's, starts with its death processing (below). */
+export const olmHeadDefinition = makeOlmDef('olm_head', 'queued');
 /**
  * A claw's death is processed by the shared hit-queue rule (`src/core/npcDeath.ts`): on the lethal
  * tick K when another hit follows the lethal one or is still queued, otherwise on K+1. Its fall seq

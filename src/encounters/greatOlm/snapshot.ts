@@ -85,6 +85,8 @@ export interface GreatOlmPublicState {
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];
   readonly lifeSiphons: readonly OlmLifeSiphonSnapshot[];
+  /** The tick the exit crystal starts to shatter, once the head has died. */
+  readonly exitCrystalShatterTick: number | null;
 }
 
 export interface GreatOlmVisuals {

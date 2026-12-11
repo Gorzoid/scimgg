@@ -1,5 +1,6 @@
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
 import {
+  OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
@@ -15,6 +16,19 @@ export const OLM_CRYSTAL_BURST_EVENT = 'olm_crystal_burst';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
 /** The Left Claw's Auto-Heal running its course (its end sound). */
 export const OLM_AUTO_HEAL_END_EVENT = 'olm_auto_heal_end';
+/** A portal moving the player off `position` (its warp sound). */
+export const OLM_PORTAL_WARP_EVENT = 'olm_portal_warp';
+/** A Life Siphon hit landing on a player (its sound, from the head's NPC tile `position`). */
+export const OLM_LIFE_SIPHON_HIT_EVENT = 'olm_life_siphon_hit';
+/** The exit crystal shattering at the Great Olm's death (its sounds, from `position`). */
+export const OLM_EXIT_CRYSTAL_EVENT = 'olm_exit_crystal';
+/**
+ * The exit crystal's south-west tile (2x2, rotation 0; recordings: centred on `[33, 54]`, its sounds and
+ * graphic on `[32, 53]`).
+ */
+export const OLM_EXIT_CRYSTAL_TILE: Coordinate = [32, 53];
+/** The exit crystal's object is gone this many ticks after it starts to shatter (recordings: `DmNE3_ZY@3536`, gone 3540). */
+export const OLM_EXIT_CRYSTAL_SHATTER_TICKS = 4;
 
 /**
  * Where the game plays Olm's area sounds from, per wall (recordings, every `area_sound`): the Left
@@ -37,6 +51,8 @@ export const OLM_MAP_SQUARE = { x: OLM_MAP_X, y: OLM_MAP_Y } as const;
 
 /** Static empty wall-pocket LOCs in map 50,89 replaced dynamically by OlmSceneObjectController. */
 export const OLM_EXCLUDED_STATIC_LOC_IDS: ReadonlySet<number> = new Set([
+  // Drawn by OlmSceneObjectController, which shatters it at the Great Olm's death.
+  OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,

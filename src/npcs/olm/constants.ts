@@ -34,6 +34,8 @@ export const OLM_RIGHT_CLAW_EMPTY_LOC_ID = 29888;
 
 /** Floor hazard LOCs placed dynamically during the encounter. */
 export const OLM_SMALL_CRYSTALS_LOC_ID = 30033;
+/** The crystal blocking the exit north of the room, which shatters at the Great Olm's death. */
+export const OLM_EXIT_CRYSTAL_LOC_ID = 30018;
 export const OLM_LARGE_CRYSTALS_LOC_ID = 30034;
 
 /**
@@ -106,6 +108,10 @@ export const OLM_SEQS = {
     idle: 7351,
     fall: 7352,
   },
+  /** The exit crystal (`OLM_EXIT_CRYSTAL_LOC_ID`) shattering. */
+  exitCrystal: {
+    shatter: 7506,
+  },
 } as const;
 
 export const OLM_SPOTANIMS = {
@@ -130,6 +136,10 @@ export const OLM_SPOTANIMS = {
   portalWhite: 1359,
   lifeSiphonPool: 1363,
   crystalShadow: 1447,
+  /** On a player struck by Life Siphon (recordings: height 124). */
+  lifeSiphonHit: 147,
+  /** On the exit crystal as it shatters at the Great Olm's death. */
+  exitCrystalShatter: 1337,
 } as const;
 
 export const OLM_SPOT_ANIM_IDS: readonly number[] = Object.values(OLM_SPOTANIMS);
