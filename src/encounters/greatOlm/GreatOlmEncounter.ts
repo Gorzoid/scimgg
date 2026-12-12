@@ -239,16 +239,15 @@ const OLM_ACID_POOL_POISON_SEVERITY = 10;
 const OLM_ACID_SPRAY_BASE_END_CYCLES = 46;
 const OLM_ACID_SPRAY_CYCLES_PER_TILE = 10;
 /**
- * Spits per Acid Spray, weighted as observed in live kills (136 casts: 7 ×34, 8 ×59, 9 ×25, 10 ×8,
- * 11 ×5, 12 ×5). The rule behind the count is unsettled (great-olm-open-questions.md).
+ * Spits per Acid Spray at raid scale 1, weighted as seen in solo kills (16 casts in live kills and
+ * RSProx `sub-843`, `sub-3282`, `sub-3285`: 7 ×3, 8 ×9, 9 ×3, 10 ×1). Larger raids probably throw more:
+ * group raids reach 12 and RSProx `sub-820`, at hidden scale 53, 15 (great-olm-open-questions.md).
  */
 const OLM_ACID_SPRAY_COUNT_WEIGHTS: readonly (readonly [count: number, weight: number])[] = [
-  [7, 34],
-  [8, 59],
-  [9, 25],
-  [10, 8],
-  [11, 5],
-  [12, 5],
+  [7, 3],
+  [8, 9],
+  [9, 3],
+  [10, 1],
 ];
 const OLM_ACID_DRIP_MESSAGE = 'The Great Olm has smothered you in acid. It starts to drip off slowly.';
 /** Sent as `<col=ff0000>` (RSProx). */
@@ -1879,7 +1878,7 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Acid Spray (short tier: 48t own cooldown, plus the shared elemental one), with no chat line: 7–12
+   * Acid Spray (short tier: 48t own cooldown, plus the shared elemental one), with no chat line: 7–10
    * `acidSpit` (`1354`) on distinct floor tiles in the rows the head faces, sent in row order. Each
    * pool appears a tick after its spit's hit delay, in the later delayed-action timing the simulator
    * keeps (RSProx: the earlier timing shows it on the hit delay itself).
