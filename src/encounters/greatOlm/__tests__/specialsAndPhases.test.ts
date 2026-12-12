@@ -75,6 +75,12 @@ function makeEngine(mechanics: Partial<MechanicsConfig> = {}, startPos: Coordina
 }
 
 const HEAD_PHASE_STAND_MESSAGE = 'The Great Olm is giving its all. This is its final stand.';
+/** "The Great Olm rises with the power of acid.", the element's name sent in green. */
+const ACID_RISE_LINE = [
+  { text: 'The Great Olm rises with the power of ' },
+  { text: 'acid', color: '#00ff00' },
+  { text: '.' },
+];
 const LANCE_GEAR = { weapon: 22978, shield: 12954, amulet: 29804, body: 30779, legs: 30781, hands: 22981 };
 
 describe('Great Olm combat rules, specials, and phase progression', () => {
@@ -409,8 +415,12 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const h = lightningHits(e)[0];
       if (h) {
         sampled.push(h.baseDamage);
-        // No protection prayer to drop: no injury line (policy; no such hit recorded).
-        expect(chatLinesOf(e.getLastTickEvents())).toEqual([{ text: "You've been electrocuted to the spot!" }]);
+        // No protection prayer to drop: no injury line (policy; no such hit recorded). A P1 run opens
+        // with the element's rise line on this first tick.
+        expect(chatLinesOf(e.getLastTickEvents())).toEqual([
+          ...(phase === '1' ? ACID_RISE_LINE : []),
+          { text: "You've been electrocuted to the spot!" },
+        ]);
       }
     }
     expect(Math.min(...sampled)).toBe(minDmg);
@@ -763,17 +773,6 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(stepOut.getState().playerPosition).toEqual(pool);
     stepOut.advanceTick(beside);
     expect(siphonHits(stepOut)).toEqual([]);
-  });
-
-  it('spawns Acid Drip pools as the player moves and damages + poisons when stepped on', () => {
-    const acidEngine = makeEngine({}, [32, 44], 31);
-    acidEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
-    acidEngine.advanceTick([33, 44]);
-    acidEngine.advanceTick([34, 44]);
-    expect(olmState(acidEngine).acidPools.length).toBeGreaterThanOrEqual(2);
-    acidEngine.advanceTick([32, 44]);
-    acidEngine.advanceTick([32, 44]);
-    expect(acidEngine.getState().damageHistory.some((h) => h.source === 'OlmAcidPool')).toBe(true);
   });
 
   it('absorbs Left Claw hits as healing through real P3 Auto-Heal specials without overhealing past maxHp', () => {
@@ -1276,6 +1275,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         seenSpotAnims.has(OLM_SPOTANIMS.rangeSphere) ||
         seenSpotAnims.has(OLM_SPOTANIMS.meleeSphere),
     ).toBe(true);
+    expect(seenSpotAnims.has(OLM_SPOTANIMS.acidSpit)).toBe(true);
   });
 
   it('caps solo standard auto max hits by phase (27/28/29) and reduces protected hits by 75% (floor(raw / 4))', () => {

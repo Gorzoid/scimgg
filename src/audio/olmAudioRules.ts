@@ -1,5 +1,6 @@
 import { isEncounterVisualEvent } from '../core/events/encounterVisual';
 import {
+  OLM_ACID_SPLASH_EVENT,
   OLM_AUTO_HEAL_END_EVENT,
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
@@ -17,7 +18,6 @@ const OLM_SPHERE_PROJECTILES = new Set<number>([
   OLM_SPOTANIMS.magicSphere,
   OLM_SPOTANIMS.rangeSphere,
   OLM_SPOTANIMS.meleeSphere,
-  OLM_SPOTANIMS.acidSpit,
 ]);
 
 /** Sound `id` from the event's `position`, heard within `range` tiles (unplaced without a position). */
@@ -75,6 +75,15 @@ export const olmAudioRules: Record<string, SoundRule> = {
             delayCycles: 10,
             position: proj.sourcePosition,
             range: 15,
+            channel: 'area',
+          });
+        } else if (proj.spotAnimId === OLM_SPOTANIMS.acidSpit) {
+          // Acid Spray's spits to tiles: range 15; Acid Drip's at the player: range 13 (RSProx; live kills).
+          pushLaunchOnce({
+            id: 1784,
+            delayCycles: 12,
+            position: proj.sourcePosition,
+            range: proj.target.kind === 'tile' ? 15 : 13,
             channel: 'area',
           });
         } else if (proj.spotAnimId === OLM_SPOTANIMS.healSpit) {
@@ -135,6 +144,8 @@ export const olmAudioRules: Record<string, SoundRule> = {
   },
   [OLM_TRANSITION_WAVE_EVENT]: areaSoundRule(OLM_TRANSITION_WAVE_EVENT, 3834, 15),
   [OLM_PORTAL_WARP_EVENT]: areaSoundRule(OLM_PORTAL_WARP_EVENT, 200, 3),
+  // Every Acid Spray pool as it lands; a drip's pools are silent (RSProx).
+  [OLM_ACID_SPLASH_EVENT]: areaSoundRule(OLM_ACID_SPLASH_EVENT, 3308, 3),
   [OLM_LIFE_SIPHON_HIT_EVENT]: areaSoundRule(OLM_LIFE_SIPHON_HIT_EVENT, 124, 10),
   [OLM_EXIT_CRYSTAL_EVENT]: {
     resolve: (event) => {

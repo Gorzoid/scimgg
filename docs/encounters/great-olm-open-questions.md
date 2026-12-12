@@ -543,3 +543,24 @@ small recurring gains, separate from the pre-final head damage restoration in it
       (`terminalDialog.ts`) prefers death and shows the death screen.
     - **P1 rise**: practice starts already risen and skips the Mystical Barrier entry and rise
       (item 7).
+
+30. **Acid phase (partly provisional)**: the timings, lifetimes, damage, sounds and tile rules in
+    [the facts](./great-olm-facts-spec.md) are settled by RSProx and live kills; these parts are not:
+    - **Acid Spray's tiles and count**: the spits land on distinct tiles in the rows the head faces,
+      sent in row order, but how they are picked is unknown. In live kills one lands on row 44 in 98
+      of 111 side-facing casts, and row 52 is almost never hit except at its ends, so a per-row draw
+      seems likely; the simulator picks uniformly from the rows. The count is 7–12 in live kills
+      (weighted as seen there) but reaches 15 on Grid Master worlds, so it may scale with something
+      the captures do not show.
+    - **The drip's last tick**: pools appear through cast + 24 in RSProx and most live kills, but
+      some live kills end at cast + 23 while the player keeps moving, which may be the earlier
+      delayed-action timing (item 14).
+    - **Pool lifetimes**: drip pools stand 15 ticks and spray pools 14 in every capture; whether that
+      is one server lifetime seen through different packet timing is not known.
+    - **Repeats within a phase**: Mod Ash
+      ([`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) says Olm
+      "tries to remember which it already did, so as not to do that one again in the phase". The
+      simulator picks uniformly among the eligible attacks; in live Head Phases the short-cooldown
+      Acid Spray is no more common than the long-cooldown attacks, which hints at that memory.
+    - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
+      must be re-trimmed (`fetch-cache`) before they show and play in a build.

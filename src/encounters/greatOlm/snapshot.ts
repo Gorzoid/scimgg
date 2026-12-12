@@ -29,6 +29,7 @@ export interface OlmRightClawSnapshot {
   readonly seqStartTick: number;
 }
 
+/** An acid pool (LOC `30032`): it is gone `ticksRemaining` ticks from now. */
 export interface OlmAcidPoolSnapshot {
   readonly x: number;
   readonly y: number;
@@ -93,6 +94,7 @@ export interface GreatOlmPublicState {
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];
   readonly lifeSiphons: readonly OlmLifeSiphonSnapshot[];
+  /** Ticks left of the Acid Drip on the player, adding pools under them (0 without one). */
   readonly acidDripTicks: number;
   /** The tick the exit crystal starts to shatter, once the head has died. */
   readonly exitCrystalShatterTick: number | null;

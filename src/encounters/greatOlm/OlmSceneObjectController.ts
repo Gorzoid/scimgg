@@ -171,16 +171,13 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
       ),
     );
 
+    // Always placed unrotated (RSProx: shape 10, rotation 0 on every pool).
     for (const pool of s.acidPools) {
       specs.push(
-        makeLocSpec(
-          `olm-acid-${pool.x}-${pool.y}`,
-          OLM_ACID_POOL_LOC_ID,
-          pool.x,
-          pool.y,
-          Math.abs(pool.x * 3 + pool.y * 7) % 4,
-          { classification: 'groundDecal', style: { depthBias: FLOOR_EFFECT_DEPTH_BIAS } },
-        ),
+        makeLocSpec(`olm-acid-${pool.x}-${pool.y}`, OLM_ACID_POOL_LOC_ID, pool.x, pool.y, 0, {
+          classification: 'groundDecal',
+          style: { depthBias: FLOOR_EFFECT_DEPTH_BIAS },
+        }),
       );
     }
 
