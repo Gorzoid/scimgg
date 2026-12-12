@@ -309,6 +309,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
     engine.advanceTick([33, 44]);
     engine.advanceTick([33, 44]);
     const before = olmState(engine);
@@ -324,9 +325,17 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const state = olmState(engine);
       expect(state.isComplete).toBe(true);
       expect(
-        [state.crystalBursts, state.lightningBolts, state.portals, state.fallingCrystals, state.lifeSiphons],
+        [
+          state.crystalBursts,
+          state.crystalBombs,
+          state.lightningBolts,
+          state.portals,
+          state.fallingCrystals,
+          state.lifeSiphons,
+        ],
         `tick ${engine.getState().currentTick}`,
-      ).toEqual([[], [], [], [], []]);
+      ).toEqual([[], [], [], [], [], []]);
+      expect(graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombExplode)).toEqual([]);
     }
     expect(engine.getEncounterOutcome().phase).toBe('victory');
   });
@@ -2050,7 +2059,13 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const state = olmState(engine);
     expect(state.isComplete).toBe(true);
     expect(state.phase).not.toBe('head');
-    expect([state.crystalBursts, state.lightningBolts, state.portals, state.fallingCrystals]).toEqual([[], [], [], []]);
+    expect([
+      state.crystalBursts,
+      state.crystalBombs,
+      state.lightningBolts,
+      state.portals,
+      state.fallingCrystals,
+    ]).toEqual([[], [], [], [], []]);
   });
 
   it('offers a chip per phase, named by phase because the head is full HP in all of them', () => {
@@ -2991,7 +3006,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const detonations: [number, EncounterGraphicCue][] = [];
       for (let offset = 1; offset <= 13; offset++) {
         const tick = stepTick(engine, [35, 44]);
-        for (const bomb of olmState(engine).crystalBombs) {
+        for (const bomb of olmState(engine).crystalBombs ?? []) {
           if (!shownFrom.has(`${bomb.x},${bomb.y}`)) shownFrom.set(`${bomb.x},${bomb.y}`, tick);
           expect(bomb.ticksRemaining).toBe(castTick + 11 - tick);
         }
@@ -3026,8 +3041,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const engine = makeEngine({}, [32, 44], 33);
       const castTick = engine.currentTick;
       engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
-      while (olmState(engine).crystalBombs.length === 0) stepTick(engine, [32, 44]);
-      const [bomb] = olmState(engine).crystalBombs;
+      while ((olmState(engine).crystalBombs ?? []).length === 0) stepTick(engine, [32, 44]);
+      const [bomb] = olmState(engine).crystalBombs ?? [];
       const stand = (
         [
           [bomb.x - distance, bomb.y],
@@ -3056,7 +3071,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const castTick = engine.currentTick;
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
     advanceToTick(engine, castTick + 5, [32, 44]);
-    const bombs = olmState(engine).crystalBombs;
+    const bombs = olmState(engine).crystalBombs ?? [];
     expect(bombs).toHaveLength(2);
     // The floor tile nearest both, so that each bomb's own ring applies.
     let stand: Coordinate = [32, 44];
@@ -3096,13 +3111,72 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     let detonated = -1;
     while (engine.currentTick < castTick + 12) {
       const tick = stepTick(engine, [37, 40]);
-      if (shown < 0 && olmState(engine).crystalBombs.length > 0) shown = tick;
+      if (shown < 0 && (olmState(engine).crystalBombs ?? []).length > 0) shown = tick;
       if (graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombExplode).length > 0) detonated = tick;
     }
     expect(engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)).toBe(false);
     // In flight when the head fell (it lands 2–5 ticks after the lob).
     expect(shown).toBeGreaterThan(fallTick);
     expect(detonated).toBe(castTick + 11);
+  });
+
+  it('stops a Targeted Falling Crystals stream at a P1/P2 head fall', () => {
+    const stand: Coordinate = [37, 40];
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal', olmMageHandDead: true }, stand, 17);
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    const cast = advanceToTargetedCrystalsCast(engine, stand);
+    // One lance hit kills the last claw, so the head falls a few drops into the stream.
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    let fallTick = -1;
+    const drops: number[] = [];
+    while (engine.currentTick < cast + 24) {
+      const tick = stepTick(engine, stand);
+      if (fallTick < 0 && !engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)) fallTick = tick;
+      for (const _ of projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.targetedCrystal)) drops.push(tick);
+    }
+    expect(fallTick).toBeGreaterThan(cast + 2);
+    expect(fallTick).toBeLessThan(cast + 22);
+    const cadence = Array.from({ length: 11 }, (_, i) => cast + 2 + 2 * i);
+    expect(drops).toEqual(cadence.filter((tick) => tick < fallTick));
+  });
+
+  it('stops a Targeted Falling Crystals stream and clears Crystal Bombs at a phase jump', () => {
+    const stand: Coordinate = [35, 44];
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal' }, stand, 17);
+    const cast = advanceToTargetedCrystalsCast(engine, stand);
+    advanceToTick(engine, cast + 2, stand);
+    expect(projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.targetedCrystal)).toHaveLength(1);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    expect(engine.executeEncounterCommand({ encounter: 'great_olm', type: 'jump-phase', phase: 2 })).toBe(true);
+    const after = { casts: 0, drops: 0, bombsShown: 0, detonations: 0 };
+    for (let t = 0; t < 24; t++) {
+      stepTick(engine, stand);
+      const events = engine.getLastTickEvents();
+      if (chatLinesOf(events).some((l) => l.text === 'The Great Olm sounds a cry...')) after.casts++;
+      after.drops += projectilesOf(events, OLM_SPOTANIMS.targetedCrystal).length;
+      after.bombsShown += (olmState(engine).crystalBombs ?? []).length;
+      after.detonations += graphicsOf(events, OLM_SPOTANIMS.crystalBombExplode).length;
+    }
+    expect(after).toEqual({ casts: 0, drops: 0, bombsShown: 0, detonations: 0 });
+  });
+
+  it('skips Targeted Falling Crystals drops while Specials is off and keeps their cadence', () => {
+    const stand: Coordinate = [35, 44];
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal' }, stand, 17);
+    const cast = advanceToTargetedCrystalsCast(engine, stand);
+    const drops: number[] = [];
+    while (engine.currentTick < cast + 24) {
+      const tick = engine.currentTick + 1;
+      // Off from the third drop's tick through the sixth's.
+      if (tick === cast + 6) engine.setMechanicsConfig({ olmSpecials: false });
+      if (tick === cast + 13) engine.setMechanicsConfig({ olmSpecials: true });
+      stepTick(engine, stand);
+      for (const _ of projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.targetedCrystal)) drops.push(tick - cast);
+    }
+    expect(drops).toEqual([2, 4, 14, 16, 18, 20, 22]);
   });
 
   it('falls on the next 2-tick heartbeat 3–4 ticks after the last claw falls, rises 34 later, opens parts at rise + 6 and acts at rise + 10, with heartbeat-aligned crystal waves', () => {

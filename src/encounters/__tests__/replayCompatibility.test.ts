@@ -1028,7 +1028,7 @@ const SCENARIOS: readonly Scenario[] = [
       expectExchange(run, OLM_LEFT_CLAW_ACTOR_ID);
       const olm = run.states.flatMap((state) => (state.encounter.kind === 'great_olm' ? [state.encounter.state] : []));
       expect(
-        olm.some((state) => state.crystalBombs.length > 0),
+        olm.some((state) => (state.crystalBombs ?? []).length > 0),
         'a Crystal Bomb landed',
       ).toBe(true);
       expect(

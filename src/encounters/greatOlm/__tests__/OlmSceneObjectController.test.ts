@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
   OLM_ACID_POOL_LOC_ID,
@@ -140,5 +141,32 @@ describe('OlmSceneObjectController', () => {
       [32, 44, 0, 'groundDecal'],
       [33, 44, 0, 'groundDecal'],
     ]);
+  });
+
+  it('reads a snapshot without crystalBombs, from before the Crystal phase, as having no bombs', () => {
+    const controller = new OlmSceneObjectController();
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+      combatSeed: 456,
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    for (let t = 0; t < 5; t++) engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    const snapshot = state.encounter;
+    if (!isGreatOlmSnapshot(snapshot)) throw new Error('Expected a Great Olm snapshot');
+    const { crystalBombs: _, ...older } = snapshot.state;
+    const bombLocs = (encounterState: typeof snapshot.state) =>
+      controller
+        .update({
+          currentTick: state.currentTick,
+          interpolatedTick: state.currentTick,
+          state: { ...state, encounter: { ...snapshot, state: encounterState } },
+          terrainHeights: null,
+        })
+        .filter((spec) => spec.data?.locId === OLM_CRYSTAL_BOMB_LOC_ID);
+    expect(bombLocs(snapshot.state)).toHaveLength(1);
+    expect(bombLocs(older)).toEqual([]);
   });
 });

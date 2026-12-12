@@ -916,3 +916,26 @@ describe('OlmSceneCompositor stale cues', () => {
     expect(afterDeath(OLM_SPOTANIMS.exitCrystalShatter, 2)).toBe(true);
   });
 });
+
+describe('OlmSceneCompositor 2D hazard overlay', () => {
+  it('paints a landed Crystal Bomb and reads a snapshot without crystalBombs as having none', () => {
+    const engine = new SimulationEngine({ encounter: new GreatOlmEncounter(1) });
+    engine.setMechanicsConfig({ [OLM_SIDE_KEY]: 'east', [OLM_START_PHASE_KEY]: '1' });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    for (let t = 0; t < 5; t++) engine.advanceTick([33, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('Expected a Great Olm snapshot');
+    expect(state.encounter.state.crystalBombs).toHaveLength(1);
+    // A snapshot from before the Crystal phase has no crystalBombs field.
+    const { crystalBombs: _, ...older } = state.encounter.state;
+    const olderState = { ...state, encounter: { ...state.encounter, state: older } };
+
+    const compositor = new OlmSceneCompositor();
+    const polygons = (simulationState: typeof state) => {
+      const queue = createQueue();
+      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, simulationState, 0, true, {});
+      return queue.commands.filter((cmd) => cmd.kind === 'poly2d').length;
+    };
+    expect(polygons(state) - polygons(olderState)).toBe(1);
+  });
+});

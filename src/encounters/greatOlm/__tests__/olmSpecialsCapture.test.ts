@@ -890,7 +890,7 @@ describe('Great Olm Crystal phase against the RSProx captures', () => {
     let detonateOffset: number | null = null;
     while (tick(engine) < cast + 12) {
       engine.advanceTick([...STAND]);
-      if (landOffset === null && olmState(engine).crystalBombs.length > 0) landOffset = tick(engine) - cast;
+      if (landOffset === null && (olmState(engine).crystalBombs ?? []).length > 0) landOffset = tick(engine) - cast;
       if (graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombExplode).length > 0) {
         detonateOffset = tick(engine) - cast;
       }

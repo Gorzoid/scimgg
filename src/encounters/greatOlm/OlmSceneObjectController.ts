@@ -195,7 +195,7 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
       );
     }
 
-    for (const bomb of s.crystalBombs) {
+    for (const bomb of s.crystalBombs ?? []) {
       specs.push(makeLocSpec(`olm-cbomb-${bomb.x}-${bomb.y}`, OLM_CRYSTAL_BOMB_LOC_ID, bomb.x, bomb.y, 0));
     }
 

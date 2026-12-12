@@ -107,7 +107,9 @@ export const olmAudioRules: Record<string, SoundRule> = {
           // A Crystal Bomb, not an ambient falling crystal (the same spotanim, launched undelayed from
           // the ceiling): the head's launch sound once, and each bomb's own sound on its tile, timed to
           // its landing (RSProx `sub-820`, `sub-843`, `sub-3282`, `sub-3285`: every cast and bomb; the
-          // game loops the bomb's sound 5 times, played here once).
+          // game loops the bomb's sound 5 times, played here once). Scheduled at the cast as the game
+          // sends it, so a phase jump or victory that clears the bomb in flight does not cancel it,
+          // like the other delayed sounds here.
           pushLaunchOnce({
             id: 1784,
             delayCycles: 12,

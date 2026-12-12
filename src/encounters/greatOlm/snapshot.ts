@@ -108,7 +108,8 @@ export interface GreatOlmPublicState {
   readonly rightClaw: OlmRightClawSnapshot;
   readonly acidPools: readonly OlmAcidPoolSnapshot[];
   readonly crystalBursts: readonly OlmCrystalBurstSnapshot[];
-  readonly crystalBombs: readonly OlmCrystalBombSnapshot[];
+  /** Absent from snapshots made before the Crystal phase existed; read it as `?? []`. */
+  readonly crystalBombs?: readonly OlmCrystalBombSnapshot[];
   readonly lightningBolts: readonly OlmLightningBoltSnapshot[];
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];
