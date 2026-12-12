@@ -99,6 +99,7 @@ import {
   OLM_PLAYER_START,
   OLM_PORTAL_WARP_EVENT,
   OLM_SOUND_ORIGINS,
+  OLM_TARGETED_CRYSTALS_CAST_EVENT,
   OLM_TRANSITION_WAVE_EVENT,
   OLM_TRANSITION_WAVE_SOUND_ORIGIN,
   type OlmClawSpecial,
@@ -271,7 +272,9 @@ const OLM_FALLING_CRYSTAL_SHATTER_HEIGHT = 20;
 const OLM_CRYSTAL_WAVE_INTERVAL_TICKS = 2;
 /**
  * A triple's tiles: numbered `i = 10 * (y - 35) + (x - 28)` over rows 35–51 and `[28, 52]` (171 tiles),
- * one uniformly from each of 3 bands of 57 (1,356/1,356 recorded triples; never `i > 170`).
+ * one uniformly from each of 3 bands of 57 (1,356/1,356 recorded triples; never `i > 170`). Crystal
+ * Bombs land on the same 171 tiles, distinct within a cast but with no bands (never on the rest of
+ * row 52 in RSProx or live kills).
  */
 const OLM_TRIPLE_CRYSTAL_TILES = 171;
 const OLM_TRIPLE_CRYSTAL_BANDS = 3;
@@ -279,9 +282,53 @@ const OLM_TRIPLE_CRYSTAL_BANDS = 3;
 const OLM_TRANSITION_CRYSTALS_AFTER_FALL_TICKS = 6;
 /** Life Siphon resolves at cast + 8 whatever the flight time (15/15 recorded casts). */
 const OLM_LIFE_SIPHON_RESOLVE_TICKS = 8;
-/** Life Siphon flight: `endDelayCycles = 46 + 10 * chebyshev(mouth tile, pool tile)` (30/30 recorded projectiles). */
-const OLM_LIFE_SIPHON_BASE_END_CYCLES = 46;
-const OLM_LIFE_SIPHON_CYCLES_PER_TILE = 10;
+/**
+ * The head's lobs at floor tiles (Life Siphon `1355`, Crystal Bomb `1357`):
+ * `endDelayCycles = 46 + 10 * chebyshev(mouth tile, target tile)`, unclamped (Life Siphon 30/30 recorded
+ * projectiles; Crystal Bomb every bomb in RSProx `sub-820`, `sub-3282`, `sub-3285` and `sub-843`, 1–10 tiles).
+ */
+const OLM_LOB_BASE_END_CYCLES = 46;
+const OLM_LOB_CYCLES_PER_TILE = 10;
+/**
+ * Every bomb of a Crystal Bomb cast detonates together at cast + 11, however long its flight, in the
+ * later delayed-action timing the simulator keeps (cast + 10 in the other; every completed cast in RSProx
+ * `sub-820`, `sub-3282` and `sub-3285`, matching the head seq's return to idle; great-olm-policy.md).
+ */
+const OLM_CRYSTAL_BOMB_DETONATE_TICKS = 11;
+/**
+ * Bombs per cast in a solo raid: 1 in P1/P2 (RSProx `sub-3282`, `sub-3285`), 2 in P3 and the Head Phase
+ * (RSProx `sub-843`; also observed in live solo kills). Larger teams throw more (open question 31).
+ */
+const OLM_CRYSTAL_BOMB_COUNT = 1;
+const OLM_CRYSTAL_BOMB_COUNT_EMPOWERED = 2;
+/**
+ * A bomb deals `15 * (4 - d)` typeless to a player whose start-of-tick tile is `d <= 3` tiles (Chebyshev)
+ * from it: observed in live kills as 15 at 3 tiles, 30 at 2 and at least 39 at 1, nothing from 4.
+ * The 60 on the bomb's own tile is extrapolated (Wiki Great_Olm: "The minimum amount of damage dealt
+ * is 15, increasing by an additional 15 damage for every tile closer to it"; open question 31).
+ */
+const OLM_CRYSTAL_BOMB_DAMAGE_PER_RING = 15;
+const OLM_CRYSTAL_BOMB_RADIUS = 3;
+/** The detonation graphic `40` stands 40 above the floor (RSProx `sub-820`: `height=40`). */
+const OLM_CRYSTAL_BOMB_EXPLODE_HEIGHT = 40;
+/**
+ * Targeted Falling Crystals: 11 drops (Wiki Great_Olm: "11 spiked crystals fall from above"), the first
+ * at cast + 2, then one every 2 ticks through cast + 22, in the later delayed-action timing (+ 1 in the
+ * other; every cast in RSProx `sub-820`, `sub-3282` and `sub-3285`, matching the head seq's return to idle).
+ */
+const OLM_TARGETED_CRYSTAL_DROPS = 11;
+const OLM_TARGETED_CRYSTAL_FIRST_DROP_TICKS = 2;
+const OLM_TARGETED_CRYSTAL_INTERVAL_TICKS = 2;
+/** A targeted crystal (`1352`, 60 cycles) shatters 2 ticks after its launch. */
+const OLM_TARGETED_CRYSTAL_LAND_TICKS = 2;
+/**
+ * A targeted crystal hits only its own tile, for 10–20 typeless (Wiki Great_Olm: "up to 15-20 damage to
+ * anyone in the targeted tile"; observed in live kills: 9–20, never on the tiles around it; open question 31).
+ */
+const OLM_TARGETED_CRYSTAL_MIN_DAMAGE = 10;
+const OLM_TARGETED_CRYSTAL_MAX_DAMAGE = 20;
+/** The targeted crystal's shatter `1353` stands 10 above the floor (RSProx `sub-820`: `height=10`). */
+const OLM_TARGETED_CRYSTAL_SHATTER_HEIGHT = 10;
 /** The head heals five times a Life Siphon's damage (Wiki Great_Olm; recordings). */
 const OLM_LIFE_SIPHON_HEAL_MULTIPLIER = 5;
 /**
@@ -321,6 +368,12 @@ function fallingCrystalSourceTile(target: Coordinate, hazardSeq: number): Coordi
     ([x, y]) => x >= OLM_ARENA_RECT.minX && x <= OLM_ARENA_RECT.maxX && y <= OLM_ARENA_RECT.maxY,
   );
   return options[(Math.imul(hazardSeq, 0x9e3779b1) >>> 16) % options.length] ?? target;
+}
+
+/** Tile `i` of the {@link OLM_TRIPLE_CRYSTAL_TILES} numbering (row by row from `[28, 35]`). */
+function crystalPoolTile(i: number): Coordinate {
+  const rowLength = OLM_ARENA_RECT.maxX - OLM_ARENA_RECT.minX + 1;
+  return [OLM_ARENA_RECT.minX + (i % rowLength), OLM_ARENA_RECT.minY + Math.floor(i / rowLength)];
 }
 
 function olmAutoMaxHit(phase: OlmPhase): number {
@@ -381,10 +434,12 @@ interface CrystalBurstState {
   readonly eruptTick: number;
 }
 
+/** Shown (LOC `29766`) from `landTick`, when its projectile lands; detonates on `explodeTick`. */
 interface CrystalBombState {
   readonly x: number;
   readonly y: number;
-  ticksRemaining: number;
+  readonly landTick: number;
+  readonly explodeTick: number;
 }
 
 /** On its start tile on `spawnTick`, then one tile a tick along `dy` until it leaves the floor. */
@@ -456,6 +511,16 @@ const createVisualBatch = (): VisualBatch => ({ animations: [], projectiles: [],
 
 function tileGraphic(spotAnimId: number, x: number, y: number, delayCycles = 0, height = 0): EncounterGraphicCue {
   return { spotAnimId, target: { kind: 'tile', position: [x, y] }, delayCycles, height };
+}
+
+/** Targeted Falling Crystals' red aura `246` on the target (RSProx `sub-3282`, `sub-3285`: on the player, height 0). */
+function targetedCrystalAura(actorId: string): EncounterGraphicCue {
+  return {
+    spotAnimId: OLM_SPOTANIMS.targetedCrystalAura,
+    target: { kind: 'attached', actorId },
+    delayCycles: 0,
+    height: 0,
+  };
 }
 
 function emitGameMessage(tickEvents: TickEvents, text: string, color?: string): void {
@@ -612,6 +677,7 @@ export class GreatOlmEncounter implements Encounter {
   private acidDripTicks = 0;
   private lastAcidPlayerPos: Coordinate | null = null;
   private burnTicksRemaining = 0;
+  /** Targeted Falling Crystals still to drop, the next on `nextTargetedCrystalTick`. */
   private targetedCrystalsRemaining = 0;
   private nextTargetedCrystalTick = Number.POSITIVE_INFINITY;
 
@@ -1205,8 +1271,10 @@ export class GreatOlmEncounter implements Encounter {
 
     this.launchQueuedDebugSpheres(ctx, mechanics, player, visuals);
 
+    this.stepTargetedCrystals(ctx, mechanics, player, startPos, visuals);
     this.stepCrystalWaves(ctx, mechanics, startPos, visuals);
     this.stepFallingCrystals(ctx, startPos, damages, visuals);
+    this.stepCrystalBombs(ctx, startPos, damages, visuals);
     this.stepLightningBolts(ctx, player, startPos, damages, visuals);
     this.stepLifeSiphons(ctx, startPos, damages, visuals);
     this.stepCrystalBursts(ctx, startPos, damages, visuals);
@@ -1284,14 +1352,12 @@ export class GreatOlmEncounter implements Encounter {
     const damages: EnvironmentalDamage[] = [];
     const visuals = createVisualBatch();
     this.stepPendingCallbacks(ctx, damages, visuals);
-    // Step timed player debuffs (Acid Drip, Deep Burn, Targeted Falling Crystals).
+    // Step timed player debuffs (Acid Drip, Deep Burn).
     this.stepAcidDrip(ctx);
     this.stepDeepBurn(player, damages, visuals);
-    this.stepTargetedCrystals(ctx, visuals);
 
     // Step persistent ground hazards resolved post-movement.
     this.stepAcidPools(ctx, damages);
-    this.stepCrystalBombs(ctx, damages, visuals);
     emitEncounterVisual(ctx.tickEvents, visuals);
     return damages;
   }
@@ -1365,7 +1431,7 @@ export class GreatOlmEncounter implements Encounter {
       }
       case 'trigger-crystal-bomb': {
         if (head) {
-          this.startCrystalBomb(ctx.tick, visuals);
+          this.startCrystalBombs(ctx.tick, visuals);
         }
         return { gameEvents: this.buildVisualEvents(visuals) };
       }
@@ -1486,11 +1552,6 @@ export class GreatOlmEncounter implements Encounter {
 
     // Case A: Player outside current LOS -> turn toward player (no attack / no special).
     // Turning on AUTO_1 or AUTO_2 sets shiftedAuto = true for catchup on the following NULL / SPECIAL slot.
-    // - From MIDDLE: turn toward the outer side the player is on (Mage Far -> LEFT, Pinky -> RIGHT).
-    // - From RIGHT / LEFT when player is exclusively in the opposite outer zone: snap directly across.
-    // - From RIGHT / LEFT when player is in the opposite-side ∩ MIDDLE overlap (e.g. Mage Mid / Melee Turn):
-    //   snap all the way across if that opposite hand took a non-splash hit (3:0 Mage Hand), otherwise
-    //   turn to MIDDLE (3:0 splash or 4:1 Melee Turn).
     if (!visible) {
       const oldDir = this.headDirection;
       let newDir: OlmHeadDirection;
@@ -1712,7 +1773,7 @@ export class GreatOlmEncounter implements Encounter {
         candidates.push(() => this.fireDeepBurn(player, ctx, visuals));
       }
       if (hasCrystal && this.targetedCrystalsCooldown === 0) {
-        candidates.push(() => this.fireTargetedFallingCrystals(ctx, visuals));
+        candidates.push(() => this.fireTargetedFallingCrystals(player, ctx, visuals));
       }
       if (hasCrystal && this.crystalBombCooldown === 0) {
         candidates.push(() => this.fireCrystalBomb(ctx, visuals));
@@ -2073,49 +2134,60 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Targeted Falling Crystals: drops 5 player-tracking crystals every 2 ticks (`1352` + warning `246` ->
-   * shatter `1353`; https://oldschool.runescape.wiki/w/Great_Olm#Crystal_phase + RSProx `MAP_PROJANIM`;
-   * long-tier 76t lockout / 80t min spacing + shared 16t elemental lockout).
+   * Targeted Falling Crystals (long-tier 76t lockout / 80t min spacing + shared 16t elemental lockout).
+   * The cast's lines and launch sound (`324` from the mouth tile, RSProx `sub-820`, `sub-3282`,
+   * `sub-3285`), then {@link OLM_TARGETED_CRYSTAL_DROPS} drops (`stepTargetedCrystals`), with the red aura
+   * `246` on the target at the cast and on every drop (Wiki Great_Olm: "targeting one player with a red aura").
    */
-  private fireTargetedFallingCrystals(ctx: EncounterContext, visuals: VisualBatch): void {
+  private fireTargetedFallingCrystals(player: PlayerActor, ctx: EncounterContext, visuals: VisualBatch): void {
     this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
     this.targetedCrystalsCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
-    this.targetedCrystalsRemaining = 4;
-    this.nextTargetedCrystalTick = ctx.tick + 2;
-    emitGameMessage(ctx.tickEvents, 'The Great Olm shatters crystals from the ceiling!', '#c084fc');
-    this.spawnTargetedFallingCrystal(ctx.playerPos, ctx.tick, visuals);
+    this.targetedCrystalsRemaining = OLM_TARGETED_CRYSTAL_DROPS;
+    this.nextTargetedCrystalTick = ctx.tick + OLM_TARGETED_CRYSTAL_FIRST_DROP_TICKS;
+    emitGameMessage(ctx.tickEvents, 'The Great Olm sounds a cry...');
+    emitGameMessage(
+      ctx.tickEvents,
+      'The Great Olm has chosen you as its target - watch out!',
+      CHAT_HIGHLIGHT_COLORS.red,
+    );
+    ctx.tickEvents.emit({
+      type: OLM_TARGETED_CRYSTALS_CAST_EVENT,
+      position: [...olmMouthTile(this.side, this.headDirection)],
+    });
+    visuals.graphics.push(targetedCrystalAura(player.id));
   }
 
-  /**
-   * Crystal Bomb: lobs distance-scaled `crystalBombProjectile` (1357) spawning LOC `29766`
-   * (https://oldschool.runescape.wiki/w/Great_Olm#Crystal_phase + RSProx captures; short-tier 44t
-   * lockout / 48t min spacing + shared 16t elemental lockout, fixed 7-tick post-impact fuse).
-   */
+  /** Crystal Bomb (short-tier 44t lockout / 48t min spacing + shared 16t elemental lockout); no chat line. */
   private fireCrystalBomb(ctx: EncounterContext, visuals: VisualBatch): void {
     this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
     this.crystalBombCooldown = OLM_SHORT_ELEMENTAL_COOLDOWN_TICKS;
-    emitGameMessage(ctx.tickEvents, 'The Great Olm lobs a massive crystal bomb!', '#ef4444');
-    this.startCrystalBomb(ctx.tick, visuals);
+    this.startCrystalBombs(ctx.tick, visuals);
   }
 
-  private startCrystalBomb(tick: number, visuals: VisualBatch): void {
-    const tile = this.pickRandomWalkableTile();
-    if (!tile) return;
-    const dist = chebyshevDistance(olmMouthTile(this.side, this.headDirection), tile);
-    const endDelayCycles = Math.min(146, Math.max(66, 46 + 8 * dist));
-    const impactDelayTicks = this.impactTicksFromEndDelayCycles(endDelayCycles);
-    this.pushHeadProjectile(
-      visuals,
-      OLM_SPOTANIMS.crystalBombProjectile,
-      { kind: 'tile', position: [...tile] },
-      endDelayCycles,
-    );
-    this.pendingCallbacks.push({
-      impactTick: tick + impactDelayTicks,
-      run: () => {
-        this.crystalBombs.push({ x: tile[0], y: tile[1], ticksRemaining: 8 });
-      },
-    });
+  /**
+   * Lobs `1357` from the mouth at {@link OLM_CRYSTAL_BOMB_COUNT} (P3 and Head:
+   * {@link OLM_CRYSTAL_BOMB_COUNT_EMPOWERED}) distinct tiles. Each shows as LOC `29766` from the tick its
+   * projectile lands (`ceil(endDelayCycles / 30)`, RSProx `sub-820`, `sub-3282`) and all detonate together
+   * ({@link OLM_CRYSTAL_BOMB_DETONATE_TICKS}), also while the head is down after a fall (observed in live kills).
+   */
+  private startCrystalBombs(tick: number, visuals: VisualBatch): void {
+    const mouth = olmMouthTile(this.side, this.headDirection);
+    const count = this.isEmpowered() ? OLM_CRYSTAL_BOMB_COUNT_EMPOWERED : OLM_CRYSTAL_BOMB_COUNT;
+    for (const tile of this.pickDistinctCrystalPoolTiles(count)) {
+      const endDelayCycles = OLM_LOB_BASE_END_CYCLES + OLM_LOB_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
+      this.pushHeadProjectile(
+        visuals,
+        OLM_SPOTANIMS.crystalBombProjectile,
+        { kind: 'tile', position: [...tile] },
+        endDelayCycles,
+      );
+      this.crystalBombs.push({
+        x: tile[0],
+        y: tile[1],
+        landTick: tick + Math.ceil(endDelayCycles / CYCLES_PER_TICK),
+        explodeTick: tick + OLM_CRYSTAL_BOMB_DETONATE_TICKS,
+      });
+    }
   }
 
   private fireLifeSiphon(ctx: EncounterContext, visuals: VisualBatch): void {
@@ -2132,8 +2204,7 @@ export class GreatOlmEncounter implements Encounter {
   private startLifeSiphon(tick: number, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
     const pools = this.pickDistinctWalkableTiles(2).map((tile) => {
-      const endDelayCycles =
-        OLM_LIFE_SIPHON_BASE_END_CYCLES + OLM_LIFE_SIPHON_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
+      const endDelayCycles = OLM_LOB_BASE_END_CYCLES + OLM_LOB_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.healSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
       visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.lifeSiphonPool, tile[0], tile[1], endDelayCycles));
       // Shown from its landing, or from the first undelayed re-send if that comes first.
@@ -2174,21 +2245,23 @@ export class GreatOlmEncounter implements Encounter {
     });
   }
 
+  /** Like {@link spawnFallingCrystal}, from above a neighbouring tile (RSProx and live kills: always), with no shadow. */
   private spawnTargetedFallingCrystal(tile: Coordinate, tick: number, visuals: VisualBatch): void {
-    const id = `fall-${this.nextHazardId++}`;
-    this.fallingCrystals.push({ id, x: tile[0], y: tile[1], landTick: tick + 2, targeted: true });
-    visuals.graphics.push({
-      spotAnimId: OLM_SPOTANIMS.targetedCrystalWarning,
-      target: { kind: 'tile', position: [...tile] },
-      delayCycles: 0,
-      height: 0,
+    const hazardSeq = this.nextHazardId++;
+    this.fallingCrystals.push({
+      id: `fall-${hazardSeq}`,
+      x: tile[0],
+      y: tile[1],
+      landTick: tick + OLM_TARGETED_CRYSTAL_LAND_TICKS,
+      targeted: true,
     });
+    const [sourceX, sourceY] = fallingCrystalSourceTile(tile, hazardSeq);
     visuals.projectiles.push({
       spotAnimId: OLM_SPOTANIMS.targetedCrystal,
-      sourcePosition: [tile[0] + 0.5, tile[1] + 0.5],
+      sourcePosition: [sourceX + 0.5, sourceY + 0.5],
       target: { kind: 'tile', position: [...tile] },
       startDelayCycles: 0,
-      endDelayCycles: 2 * CYCLES_PER_TICK,
+      endDelayCycles: OLM_TARGETED_CRYSTAL_LAND_TICKS * CYCLES_PER_TICK,
       slope: 10,
       startOffset: 64,
       startHeight: 1000,
@@ -2779,6 +2852,26 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
+  /**
+   * A Targeted Falling Crystals drop: on the target's start-of-tick tile (RSProx `sub-820`, `sub-3285`;
+   * observed in live kills on 613 of 622 drops aimed at the observed player), so a player who keeps moving has two
+   * steps before it lands. Like the crystal waves, the toggles skip drops without stopping the schedule.
+   */
+  private stepTargetedCrystals(
+    ctx: EncounterContext,
+    mechanics: Partial<MechanicsConfig>,
+    player: PlayerActor,
+    startPos: Coordinate,
+    visuals: VisualBatch,
+  ): void {
+    if (this.targetedCrystalsRemaining <= 0 || ctx.tick < this.nextTargetedCrystalTick) return;
+    this.targetedCrystalsRemaining--;
+    this.nextTargetedCrystalTick = ctx.tick + OLM_TARGETED_CRYSTAL_INTERVAL_TICKS;
+    if (mechanics.olmAttacks === false || mechanics.olmSpecials === false) return;
+    visuals.graphics.push(targetedCrystalAura(player.id));
+    this.spawnTargetedFallingCrystal(startPos, ctx.tick, visuals);
+  }
+
   private stepPendingCallbacks(ctx: EncounterContext, damages: EnvironmentalDamage[], visuals: VisualBatch): void {
     const waiting: PendingDelayedCallback[] = [];
     for (const cb of this.pendingCallbacks) {
@@ -2820,13 +2913,6 @@ export class GreatOlmEncounter implements Encounter {
       player.stats = nextStats;
     }
     this.burnTicksRemaining--;
-  }
-
-  private stepTargetedCrystals(ctx: EncounterContext, visuals: VisualBatch): void {
-    if (this.targetedCrystalsRemaining <= 0 || ctx.tick < this.nextTargetedCrystalTick) return;
-    this.spawnTargetedFallingCrystal(ctx.playerPos, ctx.tick, visuals);
-    this.targetedCrystalsRemaining--;
-    this.nextTargetedCrystalTick = ctx.tick + 2;
   }
 
   private stepAcidPools(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
@@ -2873,30 +2959,32 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Crystal Bomb detonation: `crystalBombExplode` (40) deals 35 typeless on center tile or 20 adjacent
-   * (https://oldschool.runescape.wiki/w/Great_Olm#Crystal_phase; exact linear ring falloff simplified
-   * to center/adjacent is simulator policy).
+   * A bomb's detonation: its LOC goes and `crystalBombExplode` (`40`) plays on its tile, and each bomb
+   * damages a start-of-tick tile within {@link OLM_CRYSTAL_BOMB_RADIUS} separately (observed in live kills:
+   * two bombs 2 tiles away, two hits).
    */
-  private stepCrystalBombs(ctx: EncounterContext, damages: EnvironmentalDamage[], visuals: VisualBatch): void {
+  private stepCrystalBombs(
+    ctx: EncounterContext,
+    startPos: Coordinate,
+    damages: EnvironmentalDamage[],
+    visuals: VisualBatch,
+  ): void {
     const remaining: CrystalBombState[] = [];
     for (const bomb of this.crystalBombs) {
-      bomb.ticksRemaining--;
-      if (bomb.ticksRemaining <= 0) {
-        visuals.graphics.push({
-          spotAnimId: OLM_SPOTANIMS.crystalBombExplode,
-          target: { kind: 'tile', position: [bomb.x, bomb.y] },
-          delayCycles: 0,
-          height: 0,
-        });
-        const dx = Math.abs(ctx.playerPos[0] - bomb.x);
-        const dy = Math.abs(ctx.playerPos[1] - bomb.y);
-        if (dx === 0 && dy === 0) {
-          damages.push({ baseDamage: 35, attackType: 'typeless', source: 'OlmCrystalBomb' });
-        } else if (dx <= 1 && dy <= 1) {
-          damages.push({ baseDamage: 20, attackType: 'typeless', source: 'OlmCrystalBomb' });
-        }
-      } else {
+      if (ctx.tick < bomb.explodeTick) {
         remaining.push(bomb);
+        continue;
+      }
+      visuals.graphics.push(
+        tileGraphic(OLM_SPOTANIMS.crystalBombExplode, bomb.x, bomb.y, 0, OLM_CRYSTAL_BOMB_EXPLODE_HEIGHT),
+      );
+      const d = chebyshevDistance(startPos, [bomb.x, bomb.y]);
+      if (d <= OLM_CRYSTAL_BOMB_RADIUS) {
+        damages.push({
+          baseDamage: OLM_CRYSTAL_BOMB_DAMAGE_PER_RING * (OLM_CRYSTAL_BOMB_RADIUS + 1 - d),
+          attackType: 'typeless',
+          source: 'OlmCrystalBomb',
+        });
       }
     }
     this.crystalBombs = remaining;
@@ -2994,7 +3082,11 @@ export class GreatOlmEncounter implements Encounter {
     this.portals = remaining;
   }
 
-  /** Lands {@link OLM_FALLING_CRYSTAL_LAND_TICKS} ticks after its wave: 16–25 on the tile, 10–16 on the 8 around it. */
+  /**
+   * Lands {@link OLM_FALLING_CRYSTAL_LAND_TICKS} ticks after its wave: 16–25 on the tile, 10–16 on the 8
+   * around it. A targeted crystal lands {@link OLM_TARGETED_CRYSTAL_LAND_TICKS} after its drop and hits
+   * its own tile only.
+   */
   private stepFallingCrystals(
     ctx: EncounterContext,
     startPos: Coordinate,
@@ -3007,18 +3099,35 @@ export class GreatOlmEncounter implements Encounter {
         remaining.push(crystal);
         continue;
       }
-      visuals.graphics.push(
-        crystal.targeted
-          ? tileGraphic(OLM_SPOTANIMS.targetedCrystalShatter, crystal.x, crystal.y)
-          : tileGraphic(OLM_SPOTANIMS.fallingCrystalShatter, crystal.x, crystal.y, 0, OLM_FALLING_CRYSTAL_SHATTER_HEIGHT),
-      );
-      const source = crystal.targeted ? 'OlmTargetedCrystal' : 'OlmFallingCrystal';
       const dx = Math.abs(startPos[0] - crystal.x);
       const dy = Math.abs(startPos[1] - crystal.y);
+      if (crystal.targeted) {
+        visuals.graphics.push(
+          tileGraphic(
+            OLM_SPOTANIMS.targetedCrystalShatter,
+            crystal.x,
+            crystal.y,
+            0,
+            OLM_TARGETED_CRYSTAL_SHATTER_HEIGHT,
+          ),
+        );
+        if (dx !== 0 || dy !== 0) continue;
+        damages.push({
+          baseDamage: this.randomInt(OLM_TARGETED_CRYSTAL_MIN_DAMAGE, OLM_TARGETED_CRYSTAL_MAX_DAMAGE),
+          attackType: 'typeless',
+          source: 'OlmTargetedCrystal',
+        });
+        // RSProx `sub-820`, `sub-3282`, `sub-3285`: with every hit, and never with an ambient crystal's.
+        emitGameMessage(ctx.tickEvents, 'The falling crystal shatters into you.');
+        continue;
+      }
+      visuals.graphics.push(
+        tileGraphic(OLM_SPOTANIMS.fallingCrystalShatter, crystal.x, crystal.y, 0, OLM_FALLING_CRYSTAL_SHATTER_HEIGHT),
+      );
       if (dx === 0 && dy === 0) {
-        damages.push({ baseDamage: this.randomInt(16, 25), attackType: 'typeless', source });
+        damages.push({ baseDamage: this.randomInt(16, 25), attackType: 'typeless', source: 'OlmFallingCrystal' });
       } else if (dx <= 1 && dy <= 1) {
-        damages.push({ baseDamage: this.randomInt(10, 16), attackType: 'typeless', source });
+        damages.push({ baseDamage: this.randomInt(10, 16), attackType: 'typeless', source: 'OlmFallingCrystal' });
       }
     }
     this.fallingCrystals = remaining;
@@ -3189,12 +3298,17 @@ export class GreatOlmEncounter implements Encounter {
 
   /** One tile from each band of {@link OLM_TRIPLE_CRYSTAL_TILES}. */
   private pickTripleCrystalTiles(): Coordinate[] {
-    const rowLength = OLM_ARENA_RECT.maxX - OLM_ARENA_RECT.minX + 1;
     const bandSize = OLM_TRIPLE_CRYSTAL_TILES / OLM_TRIPLE_CRYSTAL_BANDS;
-    return Array.from({ length: OLM_TRIPLE_CRYSTAL_BANDS }, (_, band): Coordinate => {
-      const i = band * bandSize + Math.floor(this.random() * bandSize);
-      return [OLM_ARENA_RECT.minX + (i % rowLength), OLM_ARENA_RECT.minY + Math.floor(i / rowLength)];
-    });
+    return Array.from({ length: OLM_TRIPLE_CRYSTAL_BANDS }, (_, band) =>
+      crystalPoolTile(band * bandSize + Math.floor(this.random() * bandSize)),
+    );
+  }
+
+  /** `count` distinct tiles, uniformly from all of {@link OLM_TRIPLE_CRYSTAL_TILES}. */
+  private pickDistinctCrystalPoolTiles(count: number): Coordinate[] {
+    const picked = new Set<number>();
+    while (picked.size < count) picked.add(Math.floor(this.random() * OLM_TRIPLE_CRYSTAL_TILES));
+    return [...picked].map(crystalPoolTile);
   }
 
   private pickRandomWalkableTile(predicate?: (tile: Coordinate) => boolean): Coordinate | null {
@@ -3259,7 +3373,10 @@ export class GreatOlmEncounter implements Encounter {
         ticksRemaining: Math.max(0, eruptTick - ctx.tick),
         erupted: ctx.tick >= eruptTick,
       })),
-      crystalBombs: this.crystalBombs.map((bomb) => ({ ...bomb })),
+      // Only once landed, as the LOC shows, so 2D reveals no more than 3D.
+      crystalBombs: this.crystalBombs.flatMap(({ x, y, landTick, explodeTick }) =>
+        ctx.tick >= landTick ? [{ x, y, ticksRemaining: explodeTick - ctx.tick }] : [],
+      ),
       lightningBolts: this.lightningBolts.map(({ id, x, y, dy }) => ({ id, x, y, dy })),
       // Hidden until the game first marks the tile (`stepPortals`), so 2D reveals no more than 3D.
       portals: this.portals.flatMap(({ id, x, y, castTick }) =>

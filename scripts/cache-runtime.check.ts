@@ -1351,7 +1351,7 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
     },
     {
       command: { encounter: 'great_olm', type: 'trigger-crystal-bomb' },
-      outcome: 'crystal bomb spawned',
+      outcome: 'crystal bomb landed',
       produced: (session) => {
         const snap = session.engine.getEncounterSnapshot();
         return isGreatOlmSnapshot(snap) && snap.state.crystalBombs.length > 0;

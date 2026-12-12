@@ -9,6 +9,7 @@ import {
   OLM_MAGIC_SPLASH_EVENT,
   OLM_PHASE_ANIM_EVENT,
   OLM_PORTAL_WARP_EVENT,
+  OLM_TARGETED_CRYSTALS_CAST_EVENT,
   OLM_TRANSITION_WAVE_EVENT,
 } from '../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../npcs/olm/constants';
@@ -93,6 +94,27 @@ export const olmAudioRules: Record<string, SoundRule> = {
             range: 13,
             channel: 'area',
           });
+        } else if (proj.spotAnimId === OLM_SPOTANIMS.crystalBombProjectile && proj.startDelayCycles > 0) {
+          // A Crystal Bomb, not an ambient falling crystal (the same spotanim, launched undelayed from
+          // the ceiling): the head's launch sound once, and each bomb's own sound on its tile, timed to
+          // its landing (RSProx `sub-820`, `sub-843`, `sub-3282`, `sub-3285`: every cast and bomb; the
+          // game loops the bomb's sound 5 times, played here once).
+          pushLaunchOnce({
+            id: 1784,
+            delayCycles: 12,
+            position: proj.sourcePosition,
+            range: 15,
+            channel: 'area',
+          });
+          if (proj.target.kind === 'tile') {
+            sounds.push({
+              id: 3120,
+              delayCycles: proj.endDelayCycles,
+              position: proj.target.position,
+              range: 10,
+              channel: 'area',
+            });
+          }
         } else if (proj.spotAnimId === OLM_SPOTANIMS.fireWallTravel1) {
           pushLaunchOnce({
             id: 3750,
@@ -109,8 +131,10 @@ export const olmAudioRules: Record<string, SoundRule> = {
           sounds.push({
             id: 3821,
             ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
-            ...(position ? { position, range: 13, channel: 'area' as const } : {}),
+            ...(position ? { position, range: 3, channel: 'area' as const } : {}),
           });
+        } else if (graphic.spotAnimId === OLM_SPOTANIMS.crystalBombExplode) {
+          sounds.push({ id: 1021, ...(position ? { position, range: 10, channel: 'area' as const } : {}) });
         } else if (graphic.spotAnimId === OLM_SPOTANIMS.fallingCrystalShatter) {
           sounds.push({
             id: 1021,
@@ -131,7 +155,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
 
       return sounds.length > 0 ? play(sounds) : silent;
     },
-    preloadIds: [585, 740, 1021, 1784, 3749, 3750, 3821, 3887],
+    preloadIds: [585, 740, 1021, 1784, 3120, 3749, 3750, 3821, 3887],
   },
   [OLM_CRYSTAL_BURST_EVENT]: {
     resolve: (event) => {
@@ -161,6 +185,15 @@ export const olmAudioRules: Record<string, SoundRule> = {
     preloadIds: [227],
   },
   [OLM_TRANSITION_WAVE_EVENT]: areaSoundRule(OLM_TRANSITION_WAVE_EVENT, 3834, 15),
+  // RSProx `sub-820`, `sub-3282`, `sub-3285`: every cast, from the mouth tile.
+  [OLM_TARGETED_CRYSTALS_CAST_EVENT]: {
+    resolve: (event) => {
+      if (event.type !== OLM_TARGETED_CRYSTALS_CAST_EVENT) return silent;
+      const position = coordinateFrom(event.position);
+      return play({ id: 324, delayCycles: 12, ...(position ? { position, range: 15, channel: 'area' as const } : {}) });
+    },
+    preloadIds: [324],
+  },
   [OLM_PORTAL_WARP_EVENT]: areaSoundRule(OLM_PORTAL_WARP_EVENT, 200, 3),
   [OLM_LIFE_SIPHON_HIT_EVENT]: areaSoundRule(OLM_LIFE_SIPHON_HIT_EVENT, 124, 10),
   [OLM_EXIT_CRYSTAL_EVENT]: {
@@ -196,10 +229,12 @@ export const olmAudioRules: Record<string, SoundRule> = {
     resolve: (event) => {
       if (event.type !== OLM_FLAME_WALL_EXPIRED_EVENT) return silent;
       const position = coordinateFrom(event.position);
-      return play({
-        id: 3750,
-        ...(position ? { position, range: 15, channel: 'area' as const } : {}),
-      });
+      return play([
+        {
+          id: 3750,
+          ...(position ? { position, range: 15, channel: 'area' as const } : { channel: 'sfx' as const }),
+        },
+      ]);
     },
     preloadIds: [3750],
   },

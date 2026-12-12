@@ -138,6 +138,7 @@ export const OLM_SEQS = {
 export const OLM_CRYSTAL_BURST_SHOVE_SEQ = 1114;
 
 export const OLM_SPOTANIMS = {
+  /** `olm_crystal_bomb_explode` (seq 5422): a Crystal Bomb detonating on its tile. */
   crystalBombExplode: 40,
   /**
    * `raids_olm_central_shattercrystal`: a Crystal Burst tile's shatter as its large crystal goes
@@ -146,8 +147,8 @@ export const OLM_SPOTANIMS = {
   crystalBurstShatter: 1338,
   /** Water spell splash shown when dousing a Flame Wall tile (NPC 7558). */
   douseSplash: 85,
-  /** Tile warning indicator spawned on targeted falling crystal impact tiles. */
-  targetedCrystalWarning: 246,
+  /** `sp_attackglow_red`: the red aura on the player Targeted Falling Crystals target. */
+  targetedCrystalAura: 246,
   magicAuto: 1339,
   rangeAuto: 1340,
   magicSphere: 1341,
@@ -161,14 +162,20 @@ export const OLM_SPOTANIMS = {
   burnProjectile: 1349,
   burnSpread: 1350,
   burnSpot: 1351,
-  /** Fast 2-tick falling crystal launched at targeted player tiles. */
+  /**
+   * A Targeted Falling Crystal's 2-tick drop onto the target's tile. The cache names it
+   * `olm_crystal_bomb_travel`, but every capture uses it for these crystals (RSProx `sub-820`, `sub-3282`).
+   */
   targetedCrystal: 1352,
-  /** Shatter graphic on targeted falling crystal impact tiles. */
+  /** `olm_crystalwave_shatter` (seq 7502): a Targeted Falling Crystal landing on its tile. */
   targetedCrystalShatter: 1353,
   acidSpit: 1354,
   healSpit: 1355,
   lightning: 1356,
-  /** Shared projectile spotanim for ambient/transition ceiling crystals and lobbed crystal bombs. */
+  /**
+   * `olm_crystalrock_falling`, shared by the ambient falling crystals and the Crystal Bomb the head lobs
+   * (its model `32690` is the bomb LOC `29766`'s).
+   */
   crystalBombProjectile: 1357,
   fallingCrystal: 1357,
   fallingCrystalShatter: 1358,

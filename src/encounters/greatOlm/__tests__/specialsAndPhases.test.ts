@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { chebyshevDistance } from '../../../core/coordinates';
+import {
+  type EncounterGraphicCue,
+  isEncounterVisualEvent,
+  type NpcProjectileCue,
+} from '../../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { GameEvent } from '../../../core/events/types';
 import { promoteHitQueueDeath, recordNpcLethalTransition } from '../../../core/npcDeath';
@@ -41,9 +46,11 @@ import {
   OLM_NPC_SPAWNS,
   OLM_PHASE_ANIM_EVENT,
   OLM_PORTAL_WARP_EVENT,
+  OLM_TARGETED_CRYSTALS_CAST_EVENT,
   OLM_TRANSITION_WAVE_EVENT,
   OLM_WALL_LOC_PLACEMENTS,
   type OlmSide,
+  olmMouthTile,
 } from '../constants';
 import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
@@ -1631,19 +1638,6 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       flameEngine.advanceTick([...adjacentFire.position]);
       expect(flameEngine.getState().playerPosition).toEqual(adjacentFire.position);
     }
-
-    // Crystal Bomb lands via distance-scaled projectile (1357) with a 7-tick fuse before exploding.
-    const bombEngine = makeEngine({}, [32, 44], 33);
-    bombEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
-    for (let i = 0; i < 5; i++) {
-      bombEngine.advanceTick([32, 44]);
-      if (olmState(bombEngine).crystalBombs.length > 0) break;
-    }
-    const bomb = olmState(bombEngine).crystalBombs[0];
-    expect(bomb).toBeDefined();
-    expect(bomb.ticksRemaining).toBe(7);
-    for (let i = 0; i < 7; i++) bombEngine.advanceTick([bomb.x, bomb.y]);
-    expect(bombEngine.getState().damageHistory.some((h) => h.source === 'OlmCrystalBomb')).toBe(true);
   });
   it('revives a P3 claw after 34 ticks at full HP, unattackable for 6 more, then advances to Head Phase and Victory', () => {
     // 1) P3 cripple and 34-tick revive when second claw is left alive:
@@ -2713,28 +2707,259 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(burnPulseTicks[1] - burnPulseTicks[0]).toBe(8);
   });
 
-  it('drops Targeted Falling Crystals with 1352 + 246 -> 1353 in Crystal phase', () => {
-    const crystalSearch = makeEngine({ olmAttacks: true, olmSpecials: true, olmElement: 'crystal' }, [35, 44], 85);
-    let saw1352And246 = false;
-    let saw1353 = false;
-    for (let t = 1; t <= 300; t++) {
-      crystalSearch.advanceTick([35, 44]);
-      for (const ev of crystalSearch.getLastTickEvents()) {
-        if (!isEncounterVisualEvent(ev)) continue;
-        if (
-          ev.projectiles?.some((p) => p.spotAnimId === OLM_SPOTANIMS.targetedCrystal && p.endDelayCycles === 60) &&
-          ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.targetedCrystalWarning)
-        ) {
-          saw1352And246 = true;
+  it('casts Targeted Falling Crystals with the cry, the red target line and 324, then drops 11 from cast + 2, two ticks apart', () => {
+    const stand: Coordinate = [35, 44];
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal' }, stand, 17);
+    advanceToTargetedCrystalsCast(engine, stand);
+    const castEvents = engine.getLastTickEvents();
+    const snap = olmState(engine);
+    expect(chatLinesOf(castEvents).filter((line) => line.text.includes('Great Olm'))).toEqual([
+      { text: 'The Great Olm sounds a cry...' },
+      { text: 'The Great Olm has chosen you as its target - watch out!', color: CHAT_HIGHLIGHT_COLORS.red },
+    ]);
+    // Its launch sound's origin: the mouth tile (RSProx: every cast).
+    expect(castEvents.filter((ev) => ev.type === OLM_TARGETED_CRYSTALS_CAST_EVENT).map(positionOf)).toEqual([
+      olmMouthTile(snap.side, snap.headDirection),
+    ]);
+
+    const drops: [number, NpcProjectileCue][] = [];
+    const auras: number[] = [graphicsOf(castEvents, OLM_SPOTANIMS.targetedCrystalAura).length > 0 ? 0 : -1];
+    const shatters: [number, EncounterGraphicCue][] = [];
+    const hits: [number, number][] = [];
+    const hitLines: number[] = [];
+    for (let offset = 1; offset <= 26; offset++) {
+      const tick = stepTick(engine, stand);
+      const events = engine.getLastTickEvents();
+      for (const p of projectilesOf(events, OLM_SPOTANIMS.targetedCrystal)) drops.push([offset, p]);
+      for (const g of graphicsOf(events, OLM_SPOTANIMS.targetedCrystalAura)) {
+        expect(g.target).toEqual({ kind: 'attached', actorId: 'player' });
+        auras.push(offset);
+      }
+      for (const g of graphicsOf(events, OLM_SPOTANIMS.targetedCrystalShatter)) shatters.push([offset, g]);
+      for (const h of engine.getState().damageHistory) {
+        if (h.tick === tick && h.source === 'OlmTargetedCrystal') hits.push([offset, h.baseDamage]);
+      }
+      if (chatLinesOf(events).some((line) => line.text === 'The falling crystal shatters into you.'))
+        hitLines.push(offset);
+    }
+
+    const dropOffsets = Array.from({ length: 11 }, (_, i) => 2 + 2 * i);
+    expect(drops.map(([offset]) => offset)).toEqual(dropOffsets);
+    expect(auras).toEqual([0, ...dropOffsets]);
+    for (const [, drop] of drops) {
+      // RSProx: sd 0, ed 60, sh 1000, eh 0, slope 10, progress 64, from above a tile next to the target.
+      expect(drop).toMatchObject({
+        target: { kind: 'tile', position: stand },
+        startDelayCycles: 0,
+        endDelayCycles: 60,
+        slope: 10,
+        startOffset: 64,
+        startHeight: 1000,
+        endHeight: 0,
+      });
+      const source: Coordinate = [Math.floor(drop.sourcePosition[0]), Math.floor(drop.sourcePosition[1])];
+      expect(chebyshevDistance(source, stand)).toBe(1);
+    }
+    expect(shatters.map(([offset]) => offset)).toEqual(dropOffsets.map((o) => o + 2));
+    for (const [, shatter] of shatters) expect(shatter).toMatchObject({ target: { position: stand }, height: 10 });
+    // A player standing still is hit by every one, for 10–20, with its line.
+    expect(hits.map(([offset]) => offset)).toEqual(dropOffsets.map((o) => o + 2));
+    for (const [, damage] of hits) {
+      expect(damage).toBeGreaterThanOrEqual(10);
+      expect(damage).toBeLessThanOrEqual(20);
+    }
+    expect(hitLines).toEqual(dropOffsets.map((o) => o + 2));
+  });
+
+  it("drops each targeted crystal on the target's start-of-tick tile and hits only a player who starts the landing tick on it", () => {
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal' }, [35, 44], 17);
+    const castTick = advanceToTargetedCrystalsCast(engine, [35, 44]);
+    // Step one tile a tick around a 3-tile loop, then stand still: drops on a tile the player is
+    // leaving, landings beside the player, and landings on them.
+    const loop: Coordinate[] = [
+      [34, 44],
+      [34, 45],
+      [35, 45],
+    ];
+    const positions = new Map<number, Coordinate>([[castTick, [...engine.getState().playerPosition] as Coordinate]]);
+    const drops: [number, Coordinate][] = [];
+    const hitTicks = new Set<number>();
+    for (let offset = 1; offset <= 26; offset++) {
+      const tick = stepTick(engine, offset <= 14 ? loop[offset % loop.length] : [35, 45]);
+      positions.set(tick, [...engine.getState().playerPosition] as Coordinate);
+      for (const p of projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.targetedCrystal)) {
+        drops.push([tick, tileOf(p.target)]);
+      }
+      if (engine.getState().damageHistory.some((h) => h.tick === tick && h.source === 'OlmTargetedCrystal')) {
+        hitTicks.add(tick);
+      }
+    }
+    expect(drops).toHaveLength(11);
+    let movedOnDropTick = 0;
+    let besideOnLanding = 0;
+    let hitOnLanding = 0;
+    for (const [tick, target] of drops) {
+      // The tile the player started the drop tick on, not the one they reach during it.
+      expect(target).toEqual(positions.get(tick - 1));
+      if (chebyshevDistance(positions.get(tick)!, target) > 0) movedOnDropTick++;
+      const landingStart = positions.get(tick + 1)!;
+      const onTile = chebyshevDistance(landingStart, target) === 0;
+      expect(hitTicks.has(tick + 2)).toBe(onTile);
+      if (onTile) hitOnLanding++;
+      else if (chebyshevDistance(landingStart, target) === 1) besideOnLanding++;
+    }
+    expect(movedOnDropTick).toBeGreaterThan(0);
+    expect(besideOnLanding).toBeGreaterThan(0);
+    expect(hitOnLanding).toBeGreaterThan(0);
+  });
+
+  it('lobs 1 Crystal Bomb in P1 and 2 in P3, flight 46 + 10 per tile, shown from the landing tick and all detonating at cast + 11', () => {
+    for (const { phase, seed, count } of [
+      { phase: '1', seed: 3, count: 1 },
+      { phase: '3', seed: 14, count: 2 },
+    ]) {
+      const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal', olmStartPhase: phase }, [35, 44], seed);
+      let castTick = -1;
+      let bombs: NpcProjectileCue[] = [];
+      for (let i = 0; i < 80 && castTick < 0; i++) {
+        const tick = stepTick(engine, [35, 44]);
+        bombs = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombProjectile).filter(
+          (p) => p.startDelayCycles > 0,
+        );
+        if (bombs.length > 0) castTick = tick;
+      }
+      expect(castTick).toBeGreaterThan(0);
+      expect(bombs).toHaveLength(count);
+      // No chat line goes with a Crystal Bomb (RSProx: every cast).
+      expect(chatLinesOf(engine.getLastTickEvents()).filter((l) => /bomb/i.test(l.text))).toEqual([]);
+      const snap = olmState(engine);
+      const mouth = olmMouthTile(snap.side, snap.headDirection);
+      const tiles = bombs.map((p) => tileOf(p.target));
+      expect(new Set(tiles.map(String)).size).toBe(count);
+      for (const p of bombs) {
+        const tile = tileOf(p.target);
+        expect(p).toMatchObject({ sourcePosition: [mouth[0] + 0.5, mouth[1] + 0.5], startDelayCycles: 32, slope: 5 });
+        expect(p.endDelayCycles).toBe(46 + 10 * chebyshevDistance(mouth, tile));
+        // The falling crystals' 171 tiles: rows 35–51 and [28, 52].
+        expect(tile[1] <= 51 || (tile[0] === 28 && tile[1] === 52)).toBe(true);
+      }
+
+      const shownFrom = new Map<string, number>();
+      const detonations: [number, EncounterGraphicCue][] = [];
+      for (let offset = 1; offset <= 13; offset++) {
+        const tick = stepTick(engine, [35, 44]);
+        for (const bomb of olmState(engine).crystalBombs) {
+          if (!shownFrom.has(`${bomb.x},${bomb.y}`)) shownFrom.set(`${bomb.x},${bomb.y}`, tick);
+          expect(bomb.ticksRemaining).toBe(castTick + 11 - tick);
         }
-        if (ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.targetedCrystalShatter)) {
-          saw1353 = true;
+        for (const g of graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombExplode)) {
+          detonations.push([tick - castTick, g]);
         }
       }
-      if (saw1352And246 && saw1353) break;
+      for (const p of bombs) {
+        const [x, y] = tileOf(p.target);
+        expect(shownFrom.get(`${x},${y}`)).toBe(castTick + Math.ceil(p.endDelayCycles / 30));
+      }
+      expect(detonations.map(([offset, g]) => [offset, tileOf(g.target), g.height])).toEqual(
+        tiles.map((tile) => [11, tile, 40]),
+      );
+      expect(olmState(engine).crystalBombs).toEqual([]);
     }
-    expect(saw1352And246).toBe(true);
-    expect(saw1353).toBe(true);
+  });
+
+  it('deals 15 per tile inside 3 tiles of a Crystal Bomb, judged on the start-of-tick tile', () => {
+    // [Chebyshev distance at the start of the detonation tick, step taken during it, expected damage].
+    const cases: [number, 'stay' | 'onto', readonly number[]][] = [
+      [0, 'stay', [60]],
+      [1, 'stay', [45]],
+      [2, 'stay', [30]],
+      [3, 'stay', [15]],
+      [4, 'stay', []],
+      // Stepping onto the bomb on its detonation tick does not change the damage.
+      [2, 'onto', [30]],
+      [4, 'onto', []],
+    ];
+    for (const [distance, step, expected] of cases) {
+      const engine = makeEngine({}, [32, 44], 33);
+      const castTick = engine.currentTick;
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+      while (olmState(engine).crystalBombs.length === 0) stepTick(engine, [32, 44]);
+      const [bomb] = olmState(engine).crystalBombs;
+      const stand = (
+        [
+          [bomb.x - distance, bomb.y],
+          [bomb.x + distance, bomb.y],
+          [bomb.x, bomb.y - distance],
+          [bomb.x, bomb.y + distance],
+        ] as Coordinate[]
+      ).find(([x, y]) => isOlmMainFloorTile(x, y) && y >= 35);
+      if (!stand) throw new Error(`No floor tile ${distance} from the bomb`);
+      advanceToTick(engine, castTick + 10, stand);
+      expect(engine.getState().playerPosition).toEqual(stand);
+      const tick = stepTick(engine, step === 'onto' ? [bomb.x, bomb.y] : stand);
+      if (step === 'onto') expect(engine.getState().playerPosition).not.toEqual(stand);
+      expect(tick).toBe(castTick + 11);
+      expect(
+        engine
+          .getState()
+          .damageHistory.filter((h) => h.source === 'OlmCrystalBomb')
+          .map((h) => [h.tick, h.baseDamage]),
+      ).toEqual(expected.map((damage) => [castTick + 11, damage]));
+    }
+  });
+
+  it('hits once per Crystal Bomb in range', () => {
+    const engine = makeEngine({ olmStartPhase: '3' }, [32, 44], 2);
+    const castTick = engine.currentTick;
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    advanceToTick(engine, castTick + 5, [32, 44]);
+    const bombs = olmState(engine).crystalBombs;
+    expect(bombs).toHaveLength(2);
+    // The floor tile nearest both, so that each bomb's own ring applies.
+    let stand: Coordinate = [32, 44];
+    let best = Number.POSITIVE_INFINITY;
+    for (let x = 28; x <= 37; x++) {
+      for (let y = 35; y <= 51; y++) {
+        const worst = Math.max(...bombs.map((b) => chebyshevDistance([x, y], [b.x, b.y])));
+        if (worst < best) [best, stand] = [worst, [x, y]];
+      }
+    }
+    expect(best).toBeLessThanOrEqual(3);
+    advanceToTick(engine, castTick + 11, stand);
+    const damage = engine
+      .getState()
+      .damageHistory.filter((h) => h.source === 'OlmCrystalBomb')
+      .map((h) => h.baseDamage)
+      .sort((a, b) => a - b);
+    const expected = bombs.map((b) => 15 * (4 - chebyshevDistance(stand, [b.x, b.y]))).sort((a, b) => a - b);
+    expect(damage).toEqual(expected);
+  });
+
+  it('keeps a Crystal Bomb lobbed just before a head fall: it lands and detonates during the transition', () => {
+    const mechanics = { olmAttacks: true, olmSpecials: false, olmMageHandDead: true };
+    const engine = makeEngine(mechanics, [37, 40], 86);
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    while (olmState(engine).transitionTicks === 0) stepTick(engine, [37, 40]);
+    engine.setAttackTarget(null);
+    // The fall comes on the last transition tick above the 34 to the rise; lob the bomb the tick before.
+    const fallTick = engine.currentTick + olmState(engine).transitionTicks - 34;
+    advanceToTick(engine, fallTick - 1, [37, 40]);
+    expect(engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)).toBe(true);
+    const castTick = engine.currentTick;
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    let shown = -1;
+    let detonated = -1;
+    while (engine.currentTick < castTick + 12) {
+      const tick = stepTick(engine, [37, 40]);
+      if (shown < 0 && olmState(engine).crystalBombs.length > 0) shown = tick;
+      if (graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombExplode).length > 0) detonated = tick;
+    }
+    expect(engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)).toBe(false);
+    // In flight when the head fell (it lands 2–5 ticks after the lob).
+    expect(shown).toBeGreaterThan(fallTick);
+    expect(detonated).toBe(castTick + 11);
   });
 
   it('falls on the next 2-tick heartbeat 3–4 ticks after the last claw falls, rises 34 later, opens parts at rise + 6 and acts at rise + 10, with heartbeat-aligned crystal waves', () => {
@@ -3375,6 +3600,15 @@ function firstStandardAuto(engine: SimulationEngine, tile: Coordinate) {
     }
   }
   throw new Error('No standard auto landed');
+}
+
+/** Advances until Targeted Falling Crystals are cast (its first chat line) and returns the cast tick. */
+function advanceToTargetedCrystalsCast(engine: SimulationEngine, walkTarget: Coordinate): number {
+  for (let i = 0; i < 120; i++) {
+    const tick = stepTick(engine, walkTarget);
+    if (chatLinesOf(engine.getLastTickEvents()).some((l) => l.text === 'The Great Olm sounds a cry...')) return tick;
+  }
+  throw new Error('No Targeted Falling Crystals cast within 120 ticks');
 }
 
 /** Advances one tick and returns it; throws instead of spinning once the run can no longer advance. */

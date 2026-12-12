@@ -193,14 +193,6 @@ export class OlmSceneCompositor extends SceneCompositor {
     return cue.target.kind === 'tile' ? FLOOR_STYLE : undefined;
   }
 
-  /**
-   * Replaces Great Olm's invisible 5×5 clickbox dummy (`model 32709`, an 8-vertex 3.77×4.03-tile cube):
-   * - Head (`7554`) binds to its posed animated LOC body sub-model (`32523` of LOC `29881`) with
-   *   underground vertices excluded so its tall cube does not steal clicks from the hands.
-   * - Left and Right Claws (`7555` / `7553`) bind to full 5×5-tile boxes at their cache-scaled
-   *   heights (`155` / `96` OSRS units) with `useBoundingBox: true` so the entire 5×5 square above
-   *   each hand is clickable without diagonal-triangle spillover onto walkable tiles or Head.
-   */
   protected override getNpcHitTestEntries(): Array<{ actorId: string; hitTestData: NpcHitTestData }> {
     const entries = super.getNpcHitTestEntries();
     const state = this.currentOlmState;

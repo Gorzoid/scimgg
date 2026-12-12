@@ -42,6 +42,7 @@ export interface OlmCrystalBurstSnapshot {
   readonly erupted: boolean;
 }
 
+/** A landed Crystal Bomb (LOC `29766`), `ticksRemaining` until it detonates. */
 export interface OlmCrystalBombSnapshot {
   readonly x: number;
   readonly y: number;
@@ -67,6 +68,7 @@ export interface OlmFallingCrystalSnapshot {
   readonly x: number;
   readonly y: number;
   readonly ticksRemaining: number;
+  /** A Targeted Falling Crystal (`1352`), which hits its own tile only. */
   readonly targeted?: boolean;
 }
 

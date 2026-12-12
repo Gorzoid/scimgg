@@ -296,7 +296,12 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=26,great_olm=4': '239034d7',
     // Flame phase added (Flame Wall NPC 7558, Deep Burn, snapshot flameWalls & burnTicksRemaining fields).
     'engine=26,great_olm=5': '43db74b0',
-    // Crystal phase added (Crystal Bomb LOC 29766, Targeted Falling Crystals, snapshot crystalBombs field).
-    'engine=26,great_olm=6': '65ed2732',
+    // Crystal phase added (Crystal Bomb LOC 29766, Targeted Falling Crystals, snapshot crystalBombs field);
+    // this opening still runs the Flame phase.
+    'engine=26,great_olm=6': '323407d5',
+  },
+  'great_olm/crystal-phase': {
+    // Crystal phase added: a Crystal Bomb and a Targeted Falling Crystals cast against the Left Claw.
+    'engine=26,great_olm=6': '977de9cd',
   },
 };

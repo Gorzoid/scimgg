@@ -28,6 +28,8 @@ export const OLM_MAGIC_SPLASH_EVENT = 'olm_magic_splash';
 /** A P1/P2 transition's crystal wave launching (its sound, from `position`). */
 export const OLM_TRANSITION_WAVE_EVENT = 'olm_transition_wave';
 export const OLM_FLAME_WALL_EXPIRED_EVENT = 'olm_flame_wall_expired';
+/** Targeted Falling Crystals being cast (its launch sound, from the mouth tile `position`). */
+export const OLM_TARGETED_CRYSTALS_CAST_EVENT = 'olm_targeted_crystals_cast';
 /** Where a transition wave's launch sound plays from (recordings: every one of 600). */
 export const OLM_TRANSITION_WAVE_SOUND_ORIGIN: Coordinate = [33, 43];
 /**

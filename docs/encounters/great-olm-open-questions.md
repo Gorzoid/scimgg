@@ -526,9 +526,9 @@ small recurring gains, separate from the pre-final head damage restoration in it
     group views, one partial solo P1 view; counts are per view, not per raid) against full simulated
     runs left these gaps:
     - **Elemental phase attacks**: Acid (`1354`, Acid Drip/Spray), Flame (Flame Wall `1347`/`1348`,
-      Deep Burn `1349`/`1351`), and Crystal (Crystal Bomb `1357` -> LOC `29766`, Targeted Falling
-      Crystals `1352` + `246` -> `1353`) are all implemented; Targeted Falling Crystals launch
-      sound `324` remains unmapped pending capture range/delay verification.
+      Deep Burn `1349`/`1351`), and Crystal (Crystal Bomb `1357` -> LOC `29766` -> `40`, Targeted
+      Falling Crystals `1352` -> `1353` with the aura `246` and launch sound `324`) are implemented;
+      the Crystal phase's remaining unknowns are open question 31.
     - **Armour-dependent block sounds (shared, pending a decision)**: 298 of 355 isolated
       zero-damage head autos played an equipment-specific block sound, not `511`
       (`LkQFdwRQ@3433`: `2843`; `NnQw7JNV@3937`: `2767`). With no shield, an Oathplate chest gave
@@ -550,5 +550,20 @@ small recurring gains, separate from the pre-final head damage restoration in it
     `douseSplash` `85`), but checking for water runes / Humidify / manual water-spell casts remains
     unimplemented (currently simulator policy allows dousing without inventory water runes).
 
-31. **Crystal Bomb Fuse Variance**: RSProx observed bomb fuses of `6–8t` (`10–11t` total
-    launch-to-detonation); `scimgg` uses a fixed `7`-tick post-impact fuse.
+31. **Crystal phase unknowns**: the timing, geometry, counts and sounds are settled by the RSProx
+    captures (great-olm-facts-spec.md); a Crystal Bomb's 6–8 ticks between landing and detonation are
+    its flight time, as every bomb of a cast detonates at cast + 11 (+ 10 in the other delayed-action
+    timing). Still open:
+    - *Damage on a bomb's own tile*: `15 * (4 - d)` fits 15 at 3 tiles, 30 at 2 and the HP-capped 39
+      at 1 seen in live kills and the Wiki's "increasing by an additional 15 damage for every tile
+      closer"; no recorded player stood on a bomb, so the simulator's 60 there is extrapolated. The
+      RSProx captures read 13 and 26, which are 15 and 30 under the 15% damage reduction found for
+      Crystal Burst (item 14), and are not used for damage.
+    - *Targeted crystal damage range*: live kills show 9–20 over 61 hits (one 9), the Wiki "up to
+      15-20"; the simulator rolls 10–20.
+    - *Bomb count by team size*: solo raids throw 1 in P1/P2 and 2 in P3 and the Head Phase; the group
+      captures throw one more with the P3/Head Phase seqs too (`4` and `5` in `sub-820`), but how the
+      base count grows with the team is not settled (the Wiki's "up to three at most; two for
+      smaller groups" is outdated). The simulator is solo.
+    - *Targeted Falling Crystals through a head fall*: no capture has a cast running when the head
+      fell; the simulator stops the remaining drops at a P1/P2 fall (those already dropped land).

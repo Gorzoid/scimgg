@@ -971,7 +971,7 @@ const SCENARIOS: readonly Scenario[] = [
     // Attacks Left Claw from Thumb, crosses to LHS to turn Olm's head, eats, and moves to Pinky.
     id: 'great_olm/opening-and-turn',
     kind: 'great_olm',
-    mechanics: { olmSide: 'east', olmStartPhase: '1', olmElement: 'crystal', olmAttacks: true, olmSpecials: true },
+    mechanics: { olmSide: 'east', olmStartPhase: '1', olmElement: 'flame', olmAttacks: true, olmSpecials: true },
     seeds: { encounterSeed: 0x0110 },
     combatSeed: 0x0111,
     startPosition: [37, 41],
@@ -994,6 +994,47 @@ const SCENARIOS: readonly Scenario[] = [
       expect(headDirections.size, 'Olm turned its head during the run').toBeGreaterThan(1);
       expect(last(run).inventory[0]).toBeNull();
       expect(run.states.map((state) => state.playerPosition.join(','))).toContain('37,45');
+    },
+  },
+  {
+    // Crystal phase: the Left Claw from Thumb through a Crystal Bomb and a Targeted Falling Crystals
+    // cast, stepping off the targeted tile part of the way.
+    id: 'great_olm/crystal-phase',
+    kind: 'great_olm',
+    mechanics: {
+      olmSide: 'east',
+      olmStartPhase: '1',
+      olmElement: 'crystal',
+      olmAttacks: true,
+      olmSpecials: true,
+      infiniteHealth: true,
+    },
+    seeds: { encounterSeed: 0x0120 },
+    combatSeed: 0x0121,
+    startPosition: [37, 41],
+    equipment: { weapon: DRAGON_HUNTER_LANCE },
+    inventory: [ANGLERFISH, ANGLERFISH],
+    ticks: 160,
+    script: {
+      1: { actions: [protect(PrayerType.ProtectMagic), attack(OLM_LEFT_CLAW_ACTOR_ID)] },
+      40: { walk: [36, 41] },
+      42: { walk: [37, 41] },
+      44: { actions: [attack(OLM_LEFT_CLAW_ACTOR_ID)] },
+      70: { walk: [36, 40] },
+      72: { walk: [37, 41] },
+      74: { actions: [attack(OLM_LEFT_CLAW_ACTOR_ID)] },
+    },
+    verify(run) {
+      expectExchange(run, OLM_LEFT_CLAW_ACTOR_ID);
+      const olm = run.states.flatMap((state) => (state.encounter.kind === 'great_olm' ? [state.encounter.state] : []));
+      expect(
+        olm.some((state) => state.crystalBombs.length > 0),
+        'a Crystal Bomb landed',
+      ).toBe(true);
+      expect(
+        olm.some((state) => state.fallingCrystals.some((c) => c.targeted)),
+        'a targeted crystal fell',
+      ).toBe(true);
     },
   },
 ];

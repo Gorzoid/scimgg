@@ -92,17 +92,21 @@ describe('OlmSceneObjectController', () => {
     });
     expect(afterBurst.some((s) => s.data?.locId === OLM_LARGE_CRYSTALS_LOC_ID)).toBe(true);
 
-    // Crystal Bomb lands via distance-scaled projectile (at tick 4 or 5) as 29766.
-    const encounterBefore = engine.getState().encounter;
-    if (encounterBefore.kind === 'great_olm' && encounterBefore.state.crystalBombs.length === 0) {
-      engine.advanceTick([32, 44]);
-    }
-    const afterBomb = controller.update({
-      currentTick: engine.getState().currentTick,
-      interpolatedTick: engine.getState().currentTick,
-      state: engine.getState(),
-      terrainHeights: null,
-    });
-    expect(afterBomb.some((s) => s.data?.locId === OLM_CRYSTAL_BOMB_LOC_ID)).toBe(true);
+    // The Crystal Bomb (29766) shows once its lob lands, by cast + 5 for the farthest tile, until it
+    // detonates at cast + 11.
+    const bombLocsAt = (tick: number) => {
+      while (engine.getState().currentTick < tick) engine.advanceTick([32, 44]);
+      return controller
+        .update({
+          currentTick: engine.getState().currentTick,
+          interpolatedTick: engine.getState().currentTick,
+          state: engine.getState(),
+          terrainHeights: null,
+        })
+        .filter((s) => s.data?.locId === OLM_CRYSTAL_BOMB_LOC_ID);
+    };
+    expect(bombLocsAt(5)).toHaveLength(1);
+    expect(bombLocsAt(10)).toHaveLength(1);
+    expect(bombLocsAt(11)).toHaveLength(0);
   });
 });

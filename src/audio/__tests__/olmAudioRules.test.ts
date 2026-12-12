@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EncounterVisualEvent } from '../../core/events/encounterVisual';
+import type { GameEvent } from '../../core/events/types';
 import {
   OLM_AUTO_HEAL_END_EVENT,
   OLM_CLAW_SPECIAL,
@@ -10,6 +11,7 @@ import {
   OLM_LIFE_SIPHON_HIT_EVENT,
   OLM_PHASE_ANIM_EVENT,
   OLM_PORTAL_WARP_EVENT,
+  OLM_TARGETED_CRYSTALS_CAST_EVENT,
   OLM_TRANSITION_WAVE_EVENT,
 } from '../../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../../npcs/olm/constants';
@@ -299,5 +301,77 @@ describe('olmAudioRules', () => {
       [3821, 'area', 100],
       [3834, 'area', undefined],
     ]);
+  });
+
+  it('places the Crystal phase sounds: bomb launch, landing and detonation, targeted crystal cast and shatter', () => {
+    const resolve = (event: GameEvent) => {
+      const rule = olmAudioRules[event.type].resolve;
+      if (typeof rule !== 'function') throw new Error(`Expected a resolver for ${event.type}`);
+      return rule(event);
+    };
+    const lob = {
+      spotAnimId: OLM_SPOTANIMS.crystalBombProjectile,
+      sourcePosition: [38.5, 44.5] as [number, number],
+      target: { kind: 'tile' as const, position: [33, 41] as [number, number] },
+      startDelayCycles: 32,
+      endDelayCycles: 96,
+      slope: 5,
+      startOffset: 0,
+      startHeight: 340,
+      endHeight: 0,
+    };
+    const visual = (
+      projectiles: EncounterVisualEvent['projectiles'],
+      graphics: EncounterVisualEvent['graphics'],
+    ): EncounterVisualEvent => ({
+      type: 'encounter_visual',
+      eventId: 60,
+      tick: 60,
+      animations: [],
+      projectiles,
+      graphics,
+    });
+
+    // RSProx: the head's 1784 once a cast, and each bomb's 3120 on its tile, timed to its landing.
+    expect(resolve(visual([lob, { ...lob, target: { kind: 'tile', position: [30, 47] } }], []))).toMatchObject({
+      sound: [
+        { id: 1784, delayCycles: 12, position: [38.5, 44.5], range: 15, channel: 'area' },
+        { id: 3120, delayCycles: 96, position: [33, 41], range: 10, channel: 'area' },
+        { id: 3120, delayCycles: 96, position: [30, 47], range: 10, channel: 'area' },
+      ],
+    });
+    // The same spotanim falling undelayed from the ceiling is an ambient crystal, which has none.
+    expect(resolve(visual([{ ...lob, startDelayCycles: 0, startHeight: 1000, slope: 10 }], []))).toEqual({
+      kind: 'silent',
+    });
+    expect(
+      resolve(
+        visual(
+          [],
+          [
+            {
+              spotAnimId: OLM_SPOTANIMS.crystalBombExplode,
+              target: { kind: 'tile', position: [33, 41] },
+              delayCycles: 0,
+              height: 40,
+            },
+            {
+              spotAnimId: OLM_SPOTANIMS.targetedCrystalShatter,
+              target: { kind: 'tile', position: [35, 44] },
+              delayCycles: 0,
+              height: 10,
+            },
+          ],
+        ),
+      ),
+    ).toMatchObject({
+      sound: [
+        { id: 1021, position: [33, 41], range: 10, channel: 'area' },
+        { id: 3821, position: [35, 44], range: 3, channel: 'area' },
+      ],
+    });
+    expect(
+      resolve({ eventId: 61, tick: 61, type: OLM_TARGETED_CRYSTALS_CAST_EVENT, position: [38, 46] }),
+    ).toMatchObject({ sound: { id: 324, delayCycles: 12, position: [38, 46], range: 15, channel: 'area' } });
   });
 });

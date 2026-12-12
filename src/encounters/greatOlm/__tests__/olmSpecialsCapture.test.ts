@@ -27,6 +27,7 @@ import {
   type OlmClawSpecial,
 } from '../constants';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
+import { OLM_CRYSTAL_BOMB_CASTS, OLM_TARGETED_CRYSTALS_CASTS } from './fixtures/olmCrystalPhaseCapture';
 import {
   type CapturedBolt,
   CLAW_SPECIAL_SEQ_TICKS,
@@ -835,5 +836,93 @@ describe('Great Olm specials against the recordings', () => {
       expect(opening.onActionBeat).toBe(true);
       expect(opening.byOffset[opening.delay]).toMatchObject({ message: true, crystals: 1, headPhase: true });
     });
+  });
+});
+
+/**
+ * The Crystal phase's timing and geometry in the RSProx captures (`fixtures/olmCrystalPhaseCapture.ts`),
+ * and the simulator's casts against the later delayed-action timing it keeps.
+ */
+describe('Great Olm Crystal phase against the RSProx captures', () => {
+  const lateDropOffsets = Array.from({ length: 11 }, (_, i) => 2 + 2 * i);
+
+  it('lobs each Crystal Bomb 46 + 10 cycles per tile from the mouth; a cast detonates together, at cast + 11 in the later timing', () => {
+    for (const cast of OLM_CRYSTAL_BOMB_CASTS) {
+      const tiles = new Set(cast.bombs.map(({ target }) => String(target)));
+      expect(tiles.size).toBe(cast.bombs.length);
+      for (const bomb of cast.bombs) {
+        expect(bomb.endDelayCycles).toBe(46 + 10 * chebyshev(bomb.mouth, bomb.target));
+        // The falling crystals' 171 tiles: rows 35–51 and [28, 52].
+        expect(bomb.target[1] <= 51 || sameTile(bomb.target, [28, 52])).toBe(true);
+        if (cast.idle === null) continue;
+        const later = cast.idle === 3;
+        expect(bomb.detonateOffset).toBe(later ? 11 : 10);
+        expect(bomb.landOffset).toBe(Math.ceil(bomb.endDelayCycles / 30) - (later ? 0 : 1));
+      }
+    }
+    // One more bomb with the P3/Head Phase seqs: solo 1 and 2, the group raid 4 and 5.
+    const counts = (capture: string, empowered: boolean) =>
+      new Set(
+        OLM_CRYSTAL_BOMB_CASTS.filter((c) => c.capture === capture && c.empowered === empowered).map(
+          (c) => c.bombs.length,
+        ),
+      );
+    for (const capture of ['sub-3282', 'sub-3285']) expect(counts(capture, false)).toEqual(new Set([1]));
+    expect(counts('sub-843', true)).toEqual(new Set([2]));
+    expect(counts('sub-820', false)).toEqual(new Set([4]));
+    expect(counts('sub-820', true)).toEqual(new Set([5]));
+
+    // The simulator, in its later timing: shown from ceil(flight / 30), detonating at cast + 11.
+    const engine = makeEngine(3, { olmElement: 'crystal' });
+    let cast = -1;
+    let lobs: NpcProjectileCue[] = [];
+    while (cast < 0) {
+      engine.advanceTick([...STAND]);
+      lobs = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombProjectile).filter(
+        (p) => p.startDelayCycles > 0,
+      );
+      if (lobs.length > 0) cast = tick(engine);
+      if (tick(engine) > 200) throw new Error('No Crystal Bomb within 200 ticks');
+    }
+    expect(lobs).toHaveLength(1);
+    const [lob] = lobs;
+    let landOffset: number | null = null;
+    let detonateOffset: number | null = null;
+    while (tick(engine) < cast + 12) {
+      engine.advanceTick([...STAND]);
+      if (landOffset === null && olmState(engine).crystalBombs.length > 0) landOffset = tick(engine) - cast;
+      if (graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombExplode).length > 0) {
+        detonateOffset = tick(engine) - cast;
+      }
+    }
+    expect(landOffset).toBe(Math.ceil(lob.endDelayCycles / 30));
+    expect(detonateOffset).toBe(11);
+  });
+
+  it('drops 11 targeted crystals a cast, 2 ticks apart, from cast + 2 in the later timing (+ 1 in the other)', () => {
+    const mouths = new Set(['38,42', '38,44', '38,46', '27,42', '27,44', '27,46']);
+    for (const cast of OLM_TARGETED_CRYSTALS_CASTS) {
+      expect(mouths.has(String(cast.mouth))).toBe(true);
+      expect(cast.dropOffsets).toHaveLength(11);
+      if (cast.idle === null) continue;
+      expect(cast.dropOffsets).toEqual(lateDropOffsets.map((o) => o - (cast.idle === 3 ? 0 : 1)));
+    }
+
+    const engine = makeEngine(17, { olmElement: 'crystal' });
+    let cast = -1;
+    while (cast < 0) {
+      engine.advanceTick([...STAND]);
+      if (chatLinesOf(engine.getLastTickEvents()).some((l) => l.text === 'The Great Olm sounds a cry...')) {
+        cast = tick(engine);
+      }
+      if (tick(engine) > 200) throw new Error('No Targeted Falling Crystals within 200 ticks');
+    }
+    const dropOffsets: number[] = [];
+    while (tick(engine) < cast + 24) {
+      engine.advanceTick([...STAND]);
+      const drops = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.targetedCrystal);
+      dropOffsets.push(...drops.map(() => tick(engine) - cast));
+    }
+    expect(dropOffsets).toEqual(lateDropOffsets);
   });
 });
