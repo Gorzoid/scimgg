@@ -223,8 +223,9 @@ const OLM_SHORT_ELEMENTAL_COOLDOWN_TICKS = 48;
 /** Long-tier elemental phase attack cooldown (Acid Drip, Flame Wall, Deep Burn, Targeted Crystals): 76t lockout, min 80t spacing (RSProx). */
 const OLM_LONG_ELEMENTAL_COOLDOWN_TICKS = 80;
 /**
- * Acid Drip adds pools on each of the 24 ticks after its cast, cast + 1 through cast + 24 (RSProx
- * `sub-3282`, `sub-3285`; the same in live kills).
+ * Acid Drip adds pools on each of the 24 ticks after its cast, cast + 1 through cast + 24 (policy:
+ * RSProx `sub-3285@16906` and `sub-3282@7488` pool on cast + 24, but `sub-3285@16802` ends by
+ * cast + 23; open question 30).
  */
 const OLM_ACID_DRIP_TICKS = 24;
 /** An acid pool stands this many ticks from its LOC add to its delete: 15 for a drip pool, 14 for a spray pool (RSProx). */
@@ -2333,7 +2334,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * "The Great Olm rises with the power of acid." as an elemental phase's parts appear, the element's
-   * name coloured (RSProx; no line for P3).
+   * name colored (RSProx; no line for P3).
    */
   private emitElementLine(ctx: EncounterContext): void {
     if (this.element === 'empowered') return;
@@ -2380,7 +2381,6 @@ export class GreatOlmEncounter implements Encounter {
    */
   private enterHeadPhase(ctx: EncounterContext): void {
     this.phase = 'head';
-    this.element = 'empowered';
     this.startHeadPhaseCrystalWaves(ctx.tick, this.headActionTimer % 4 === 1);
     emitGameMessage(ctx.tickEvents, 'The Great Olm is giving its all. This is its final stand.');
   }

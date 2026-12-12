@@ -292,8 +292,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Claw specials, Life Siphon, falling crystals and the phase timing matched to recordings; the
     // tick-23 Crystal Burst shove is a forced move that keeps the Left Claw targeted.
     'engine=26,great_olm=3': '9be65ce2',
-    // The Acid phase: the element draw at the run start shifts the fight's random rolls; this opening
-    // ends before any acid attack.
+    // The Acid phase: the hashed encounter state gains `element`, `acidPools` and `acidDripTicks`
+    // (this scenario pins `olmElement: 'acid'`, so nothing is drawn); it ends before any acid attack.
     'engine=26,great_olm=4': '239034d7',
   },
   'great_olm/acid-spray-and-drip': {
