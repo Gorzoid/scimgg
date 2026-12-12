@@ -3231,7 +3231,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(scorchHit?.attackType).toBe('typeless');
     expect(scorchHit?.baseDamage).toBeGreaterThanOrEqual(41);
     expect(scorchHit?.baseDamage).toBeLessThanOrEqual(65);
-    // A plain game line, with no colour (RSProx `sub-820`).
+    // A plain game line, with no color (RSProx `sub-820`).
     expect(chatLinesOf(trappedEngine.getLastTickEvents())).toEqual([
       { text: 'You are scorched by the imbued flames.' },
     ]);
@@ -3332,7 +3332,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
 
     // Boundary corridorY rows (36 and 50) spawn both 10-tile fire walls (y=35,37 and y=49,51): every
-    // recorded cast was centred on rows 36..50, a player on [28, 36] and one on [36, 36] included.
+    // recorded cast was centered on rows 36..50, a player on [28, 36] and one on [36, 36] included.
     for (const [pos, expectedCorridorY] of [
       [[36, 36], 36],
       [[28, 36], 36],

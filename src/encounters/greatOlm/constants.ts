@@ -135,8 +135,8 @@ export const OLM_WEST_ALCOVE: Coordinate = [27, 40];
 export const OLM_EAST_ALCOVE: Coordinate = [38, 48];
 
 /**
- * The rows a Flame Wall can be centred on (`36..50`): both walls must fit on floor rows `35..51`.
- * In live kills every cast was centred on the target's row, on `36..50` (both ends repeatedly, a
+ * The rows a Flame Wall can be centered on (`36..50`): both walls must fit on floor rows `35..51`.
+ * In live kills every cast was centered on the target's row, on `36..50` (both ends repeatedly, a
  * player standing on `[28, 36]` and one on `[36, 36]` included), never on row 51 or above, with no
  * wall ever on row 52. A target on row 35 or the entrance row (`y <= 35`) leaves no room for the
  * south wall, and the attack fails ("Flame Skip"). The north bound (`y >= 51` fails) fits the

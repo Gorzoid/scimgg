@@ -587,8 +587,8 @@ small recurring gains, separate from the pre-final head damage restoration in it
       column, a Shadow alcove included; whether the game does is unverified.
     - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 9 in `sub-820`;
       12 and 16 were also seen, probably with another hit. The simulator uses 5–10.
-    - *Flame Skip*: in live kills every cast was centred on rows `36..50` (both ends repeatedly), so a
-      target on `y <= 35` fails. No cast was ever centred on row 51 or above, which fits the north
+    - *Flame Skip*: in live kills every cast was centered on rows `36..50` (both ends repeatedly), so a
+      target on `y <= 35` fails. No cast was ever centered on row 51 or above, which fits the north
       bound (`y >= 51` fails) but does not prove it.
     - *Blank flame attacks*: 8 Flame-phase head attacks in live kills had no projectile and no chat
       line, and only one had a player on `y >= 51`. The failure condition may not be only the edge
