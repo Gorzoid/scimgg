@@ -4,7 +4,7 @@ import {
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
   OLM_EXIT_CRYSTAL_EVENT,
-  OLM_FLAME_WALL_EXPIRED_EVENT,
+  OLM_FIRE_DOUSED_EVENT,
   OLM_LIFE_SIPHON_HIT_EVENT,
   OLM_MAGIC_SPLASH_EVENT,
   OLM_PHASE_ANIM_EVENT,
@@ -94,10 +94,13 @@ export const olmAudioRules: Record<string, SoundRule> = {
             channel: 'area',
           });
         } else if (proj.spotAnimId === OLM_SPOTANIMS.fireWallTravel1) {
+          // Once a cast for its two lead projectiles, from the mouth; nothing sounds at the walls' expiry
+          // (RSProx `sub-3282`/`sub-3285`/`sub-3389`).
           pushLaunchOnce({
             id: 3750,
+            delayCycles: 12,
             position: proj.sourcePosition,
-            range: 15,
+            range: 13,
             channel: 'area',
           });
         }
@@ -186,17 +189,17 @@ export const olmAudioRules: Record<string, SoundRule> = {
     },
     preloadIds: [3405],
   },
-  [OLM_FLAME_WALL_EXPIRED_EVENT]: {
+  // A doused Fire's splash on its tile, 60 cycles late (RSProx `sub-3285`; every recorded douse).
+  [OLM_FIRE_DOUSED_EVENT]: {
     resolve: (event) => {
-      if (event.type !== OLM_FLAME_WALL_EXPIRED_EVENT) return silent;
+      if (event.type !== OLM_FIRE_DOUSED_EVENT) return silent;
       const position = coordinateFrom(event.position);
-      return play([
-        {
-          id: 3750,
-          ...(position ? { position, range: 15, channel: 'area' as const } : { channel: 'sfx' as const }),
-        },
-      ]);
+      return play({
+        id: 1876,
+        delayCycles: 60,
+        ...(position ? { position, range: 10, channel: 'area' as const } : {}),
+      });
     },
-    preloadIds: [3750],
+    preloadIds: [1876],
   },
 };

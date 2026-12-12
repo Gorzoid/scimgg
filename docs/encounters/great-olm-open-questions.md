@@ -545,7 +545,27 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **P1 rise**: practice starts already risen and skips the Mystical Barrier entry and rise
       (item 7).
 
-30. **Flame Wall Douse Water-Spell Requirement**: Clicking `Douse` on a Fire Wall NPC (`7558`) routes
-    cleanly through `npcInteraction` (walking cardinally adjacent and extinguishing the tile with
-    `douseSplash` `85`), but checking for water runes / Humidify / manual water-spell casts remains
-    unimplemented (currently simulator policy allows dousing without inventory water runes).
+30. **Douse requirement**: in the game the Fire's `Douse` option casts a water or ice spell the
+    player has the runes for (RSProx `sub-3285`) or uses a watering can, and otherwise fails with "The
+    magical fire doesn't seem likely to be affected by anything you're carrying." (the watering can
+    and the failure line observed in live kills). The simulator douses whatever the player carries
+    ([policy](./great-olm-policy.md)).
+    Which spells qualify and how the spell's cast, its animation and its runes fit in are unsettled;
+    checking the inventory needs player state the encounter does not read today. Douse itself works
+    from a diagonal tile too (`sub-3285`: `opnpc1` from `(35, 50)` on the Fire at `(34, 49)`).
+
+31. **Flame Wall damage and Flame Skip bounds**:
+    - *Scorch*: the Wiki gives 50–65. Scorches of 41, 42, 45, 50, 52, 53, 56 and 60–65 were observed
+      in live kills, with a protection prayer on and no shield that reduces them, and 49 in RSProx
+      `sub-820` (a Grid Master raid). 37 and 40, and several of 20–32, also fell on scorch ticks and
+      may be other hits. The simulator uses 41–65.
+    - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 9 in `sub-820`;
+      12 and 16 were also seen, probably with another hit. The simulator uses 5–10.
+    - *Flame Skip*: every recorded cast was centred on rows `36..50` (both ends repeatedly), so a
+      target on `y <= 35` fails. No cast was ever centred on row 51 or above, which fits the north
+      bound (`y >= 51` fails) but does not prove it.
+    - *Blank flame attacks*: 8 Flame-phase head attacks in live kills had no projectile and no chat
+      line, and only one had a player on `y >= 51`. The failure condition may not be only the edge
+      rows.
+    - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
+      the simulator leaps the player into the corridor; no recording shows the game's choice.

@@ -12,6 +12,7 @@ import {
   OLM_CRYSTAL_BURST_SHOVE_SEQ,
   OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_FIRE_WALL_ACTOR_PREFIX,
+  OLM_FLAME_WALL_LEAP_SEQ,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_ACTOR_ID,
   OLM_HEAD_EMPTY_LOC_ID,
@@ -36,6 +37,7 @@ import {
   OLM_CRYSTAL_BURST_EVENT,
   OLM_CYCLE_STEP,
   OLM_EXIT_CRYSTAL_EVENT,
+  OLM_FIRE_DOUSED_EVENT,
   OLM_LIFE_SIPHON_HIT_EVENT,
   OLM_MAGIC_SPLASH_EVENT,
   OLM_NPC_SPAWNS,
@@ -1595,43 +1597,82 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
   });
 
   it('resolves Flame Wall + Fire 7558 Douse via npcInteraction', () => {
-    // Flame Wall spawns Fire NPCs (7558) after 4-tick warning; Douse routes through npcInteraction (not Attack).
+    // Flame Wall spawns Fire NPCs (7558) at cast + 4; Douse routes through npcInteraction (not Attack).
     const flameEngine = makeEngine({}, [32, 44], 32);
     flameEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
     for (let i = 0; i < 4; i++) flameEngine.advanceTick([32, 44]);
     const fireNpcs = flameEngine.getState().npcs.filter((n) => n.id.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX));
-    expect(fireNpcs.length).toBeGreaterThan(0);
+    expect(fireNpcs.length).toBe(20);
 
-    const adjacentFire = fireNpcs.find((n) => n.position[0] === 32 && Math.abs(n.position[1] - 44) === 1);
-    expect(adjacentFire).toBeDefined();
-    if (adjacentFire) {
-      expect(flameEngine.acceptsEncounterInput({ kind: 'npcInteraction', targetId: adjacentFire.id })).toBe(true);
-      expect(flameEngine.acceptsEncounterInput({ kind: 'npcInteraction', targetId: OLM_HEAD_ACTOR_ID })).toBe(false);
+    const adjacentFire = fireNpcs.find((n) => n.position[0] === 32 && n.position[1] === 45);
+    if (!adjacentFire) throw new Error('No Fire on [32, 45]');
+    expect(flameEngine.acceptsEncounterInput({ kind: 'npcInteraction', targetId: adjacentFire.id })).toBe(true);
+    expect(flameEngine.acceptsEncounterInput({ kind: 'npcInteraction', targetId: OLM_HEAD_ACTOR_ID })).toBe(false);
 
-      // Attacking a Fire NPC must neither damage nor extinguish it.
-      flameEngine.setAttackTarget(adjacentFire.id);
-      flameEngine.advanceTick([32, 44]);
-      expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(true);
+    // Attacking a Fire NPC must neither damage nor extinguish it.
+    flameEngine.setAttackTarget(adjacentFire.id);
+    flameEngine.advanceTick([32, 44]);
+    expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(true);
 
-      // Dousing via npcInteraction extinguishes the adjacent tile, emits splash 85, and clears blocking.
-      flameEngine.applyAction({ type: 'npcInteraction', targetId: adjacentFire.id });
-      flameEngine.advanceTick([32, 44]);
-      expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(false);
-      expect(flameEngine.acceptsEncounterInput({ kind: 'npcInteraction', targetId: adjacentFire.id })).toBe(false);
-      expect(
-        flameEngine
-          .getLastTickEvents()
-          .some(
-            (ev) => isEncounterVisualEvent(ev) && ev.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.douseSplash),
-          ),
-      ).toBe(true);
-      expect(hasGameMessage(flameEngine, 'You douse the flames!')).toBe(true);
+    // RSProx `sub-3285`: the spam line and splash sound 1876 on the douse tick, no graphic, the tile
+    // open a tick later and the Fire gone the tick after.
+    flameEngine.applyAction({ type: 'npcInteraction', targetId: adjacentFire.id });
+    flameEngine.advanceTick([32, 44]);
+    const douseEvents = flameEngine.getLastTickEvents();
+    expect(douseEvents.filter((ev) => ev.type === 'game_message')).toMatchObject([
+      { kind: 'spam', segments: [{ text: 'You douse the flame.' }] },
+    ]);
+    expect(douseEvents.filter((ev) => ev.type === OLM_FIRE_DOUSED_EVENT)).toMatchObject([{ position: [32, 45] }]);
+    expect(douseEvents.filter(isEncounterVisualEvent).flatMap((ev) => ev.graphics)).toEqual([]);
+    expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(true);
+    // A second Douse on the same Fire does nothing.
+    expect(flameEngine.acceptsEncounterInput({ kind: 'npcInteraction', targetId: adjacentFire.id })).toBe(false);
 
-      // Player can immediately step through the extinguished fire wall tile on the next tick.
-      flameEngine.advanceTick([...adjacentFire.position]);
-      expect(flameEngine.getState().playerPosition).toEqual(adjacentFire.position);
-    }
+    // Douse + 1: the tile is open (the player steps onto it), the Fire still stands.
+    flameEngine.advanceTick([32, 45]);
+    expect(flameEngine.getState().playerPosition).toEqual([32, 45]);
+    expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(true);
+
+    // Douse + 2: the Fire goes.
+    flameEngine.advanceTick([32, 46]);
+    expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(false);
+    expect(flameEngine.getState().playerPosition).toEqual([32, 46]);
   });
+
+  it('douses a Fire from a diagonal tile without stepping', () => {
+    const engine = makeEngine({}, [33, 44], 32);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    for (let i = 0; i < 4; i++) engine.advanceTick([33, 44]);
+    const diagonalFire = engine
+      .getState()
+      .npcs.find((n) => n.id.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX) && n.position[0] === 32 && n.position[1] === 45);
+    if (!diagonalFire) throw new Error('No Fire on [32, 45]');
+    engine.applyAction({ type: 'npcInteraction', targetId: diagonalFire.id });
+    engine.advanceTick([33, 44]);
+    expect(engine.getState().playerPosition).toEqual([33, 44]);
+    expect(hasGameMessage(engine, 'You douse the flame.')).toBe(true);
+  });
+
+  it('opens a Fire tile when the Fire dies, such as to an area spell splash', () => {
+    const engine = makeEngine({}, [32, 44], 32);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    for (let i = 0; i < 4; i++) engine.advanceTick([32, 44]);
+    const fire = engine
+      .getState()
+      .npcs.find((n) => n.id.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX) && n.position[0] === 32 && n.position[1] === 45);
+    if (!fire) throw new Error('No Fire on [32, 45]');
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    const fireActor = world.getNpc(fire.id);
+    if (!fireActor) throw new Error('No Fire actor');
+    fireActor.vitals.hp = 0;
+    fireActor.alive = false;
+    // The NPC band sees the Fire dead and opens its tile before the player's step.
+    engine.advanceTick([32, 45]);
+    expect(engine.getState().playerPosition).toEqual([32, 45]);
+    engine.advanceTick([32, 46]);
+    expect(engine.getState().playerPosition).toEqual([32, 46]);
+  });
+
   it('revives a P3 claw after 34 ticks at full HP, unattackable for 6 more, then advances to Head Phase and Victory', () => {
     // 1) P3 cripple and 34-tick revive when second claw is left alive:
     const p3Engine = makeEngine({ olmStartPhase: '3', olmAttacks: false }, [37, 41], 51);
@@ -2481,16 +2522,17 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // The crystal leaves 1 HP: the siphon's hit takes 1, so the head heals 5.
     ['takes the last HP', 'crystal + 1'],
   ] as const)('heals the head and says "Your health is sapped!" only when a Life Siphon hit %s', (lands, playerHp) => {
-    const engine = makeEngine({ olmStartPhase: 'head', infiniteHealth: false, olmAttacks: true }, [33, 44], 1);
+    const engine = makeEngine({ olmStartPhase: 'head', infiniteHealth: false, olmAttacks: true }, [33, 44], 2);
     const world = Reflect.get(engine, 'worldState') as WorldState;
-    // Cast on tick 0, resolving on tick 8, the tick a falling crystal lands on the player's tile.
+    // Cast on tick 0, resolving on tick 8, the tick a falling crystal lands on the player's tile. (Seed 2:
+    // seed 1's run has a Deep Burn hit on tick 8 too, ahead of both.)
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
     advanceToTick(engine, 7, [33, 44]);
     const head = world.getNpc(OLM_HEAD_ACTOR_ID)!;
     head.vitals.hp = 400;
     if (playerHp === 'crystal + 1') {
       // The same run's crystal damage on tick 8, from an undisturbed probe.
-      const probe = makeEngine({ olmStartPhase: 'head', infiniteHealth: false, olmAttacks: true }, [33, 44], 1);
+      const probe = makeEngine({ olmStartPhase: 'head', infiniteHealth: false, olmAttacks: true }, [33, 44], 2);
       probe.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
       advanceToTick(probe, 7, [33, 44]);
       (Reflect.get(probe, 'worldState') as WorldState).getPlayer()!.vitals.hp = 99;
@@ -2670,28 +2712,114 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(gapAttacks).toBeGreaterThan(0);
   });
 
-  it('pulses Deep Burn every 8 ticks without mutating prior stats snapshots', () => {
-    const flameSearch = makeEngine({ olmAttacks: true, olmSpecials: true, olmElement: 'flame' }, [35, 44], 84);
-    const burnPulseTicks: number[] = [];
-    let verifiedImmutableBurnStats = false;
-    for (let t = 1; t <= 300; t++) {
-      const prevState = flameSearch.getState();
-      const prevAttack = prevState.stats.attack.current;
-      flameSearch.advanceTick([35, 44]);
-      const nextState = flameSearch.getState();
-      if (nextState.damageHistory.at(-1)?.tick === t && nextState.damageHistory.at(-1)?.source === 'OlmDeepBurn') {
-        burnPulseTicks.push(t);
-        expect(prevState.stats.attack.current).toBe(prevAttack);
-        // Passive 100-tick stat regen may restore +1 on the same tick as a -2 Deep Burn drain.
-        const regen = t % 100 === 0 && prevAttack < 99 ? 1 : 0;
-        expect(nextState.stats.attack.current).toBe(Math.max(1, prevAttack - 2 + regen));
-        verifiedImmutableBurnStats = true;
-        if (burnPulseTicks.length >= 2) break;
+  it('burns six times from the landing, draining Prayer too, with the hit a tick after each pulse', () => {
+    // RSProx `sub-843`: flight 46 + 10 per tile, the infection line on landing, six pulses 8 apart
+    // (graphic 1351 at height 110, -2 to the five combat stats and Prayer), the 5 the tick after.
+    const mechanics = { olmAttacks: true, olmSpecials: true, olmElement: 'flame' } as const;
+    const engine = makeEngine(mechanics, [35, 44], 84);
+    let castTick = -1;
+    let endDelayCycles = -1;
+    let dist = -1;
+    for (let t = 1; t <= 300 && castTick < 0; t++) {
+      engine.advanceTick([35, 44]);
+      const burn = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.burnProjectile)[0];
+      if (!burn) continue;
+      castTick = engine.getState().currentTick;
+      endDelayCycles = burn.endDelayCycles;
+      dist = Math.max(
+        Math.abs(Math.floor(burn.sourcePosition[0]) - 35),
+        Math.abs(Math.floor(burn.sourcePosition[1]) - 44),
+      );
+      expect(chatLinesOf(engine.getLastTickEvents())).toEqual([]);
+    }
+    expect(castTick).toBeGreaterThan(0);
+    expect(endDelayCycles).toBe(46 + 10 * dist);
+    // Hold the head still so only the burn touches the player from here.
+    engine.setMechanicsConfig({
+      infiniteHealth: true,
+      infiniteStamina: true,
+      olmSide: 'east',
+      olmStartPhase: '1',
+      ...mechanics,
+      olmAttacks: false,
+      olmSpecials: false,
+    });
+
+    const impactTick = castTick + Math.floor((endDelayCycles - 1) / 30);
+    const pulses: number[] = [];
+    const hits: number[] = [];
+    const lines: [number, string][] = [];
+    for (let t = castTick + 1; t <= impactTick + 50; t++) {
+      const before = engine.getState();
+      engine.advanceTick([35, 44]);
+      const after = engine.getState();
+      const events = engine.getLastTickEvents();
+      for (const line of chatLinesOf(events)) lines.push([t, line.text]);
+      for (const hit of after.damageHistory.filter((h) => h.tick === t && h.source === 'OlmDeepBurn')) {
+        expect(hit.baseDamage).toBe(5);
+        hits.push(t);
+      }
+      const spots = graphicsOf(events, OLM_SPOTANIMS.burnSpot);
+      if (spots.length === 0) {
+        expect(after.stats.attack.current).toBeGreaterThanOrEqual(before.stats.attack.current);
+        expect(after.stats.prayer.current).toBe(before.stats.prayer.current);
+        continue;
+      }
+      pulses.push(t);
+      expect(spots).toEqual([
+        expect.objectContaining({ height: 110, target: { kind: 'attached', actorId: 'player' } }),
+      ]);
+      // The drains land on the pulse itself (passive regen may return 1 to a combat stat on a 100-tick beat).
+      for (const skill of ['attack', 'strength', 'defence', 'ranged', 'magic'] as const) {
+        expect(before.stats[skill].current - after.stats[skill].current, `${skill} @${t}`).toBeGreaterThanOrEqual(1);
+        expect(before.stats[skill].current - after.stats[skill].current, `${skill} @${t}`).toBeLessThanOrEqual(2);
+      }
+      expect(after.stats.prayer.current).toBe(before.stats.prayer.current - 2);
+      expect(after.prayerState.points).toBe(before.prayerState.points - 2);
+    }
+    const expectedPulses = [0, 8, 16, 24, 32, 40].map((d) => impactTick + d);
+    expect(pulses).toEqual(expectedPulses);
+    expect(hits).toEqual(expectedPulses.map((t) => t + 1));
+    expect(lines).toEqual([
+      [impactTick, 'The Great Olm infects you with a burning overwhelming power.'],
+      [impactTick + 40, 'You feel the deep burning inside dissipate.'],
+    ]);
+  });
+
+  it('switches prayers off when a Deep Burn pulse empties Prayer, and not under Infinite Prayer', () => {
+    for (const infinitePrayer of [false, true]) {
+      const mechanics = { olmAttacks: true, olmSpecials: true, olmElement: 'flame', infinitePrayer } as const;
+      const engine = makeEngine(mechanics, [35, 44], 84);
+      let landed = -1;
+      for (let t = 1; t <= 300 && landed < 0; t++) {
+        engine.advanceTick([35, 44]);
+        if (hasGameMessage(engine, 'The Great Olm infects you')) landed = engine.getState().currentTick;
+      }
+      expect(landed).toBeGreaterThan(0);
+      engine.setMechanicsConfig({
+        infiniteHealth: true,
+        infiniteStamina: true,
+        olmSide: 'east',
+        olmStartPhase: '1',
+        ...mechanics,
+        olmAttacks: false,
+        olmSpecials: false,
+      });
+      engine.queueProtectionPrayer(PrayerType.ProtectMagic);
+      for (let t = landed + 1; t < landed + 8; t++) engine.advanceTick([35, 44]);
+      expect(engine.getState().activePrayer).toBe(PrayerType.ProtectMagic);
+      engine.prayerState.points = 2;
+      engine.advanceTick([35, 44]); // the second pulse
+      expect(graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.burnSpot)).toHaveLength(1);
+      if (infinitePrayer) {
+        expect(engine.getState().activePrayer).toBe(PrayerType.ProtectMagic);
+        expect(engine.getState().prayerState.points).toBeGreaterThan(0);
+      } else {
+        expect(engine.getState().prayerState.points).toBe(0);
+        expect(engine.getState().activePrayer).toBeNull();
+        expect(engine.getLastTickEvents().some((ev) => ev.type === 'prayer_depleted')).toBe(true);
       }
     }
-    expect(verifiedImmutableBurnStats).toBe(true);
-    expect(burnPulseTicks.length).toBeGreaterThanOrEqual(2);
-    expect(burnPulseTicks[1] - burnPulseTicks[0]).toBe(8);
   });
 
   it('falls on the next 2-tick heartbeat 3–4 ticks after the last claw falls, rises 34 later, opens parts at rise + 6 and acts at rise + 10, with heartbeat-aligned crystal waves', () => {
@@ -3092,16 +3220,19 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
     expect(trappedEngine.getState().damageHistory.some((h) => h.source === 'OlmFlameWall')).toBe(false);
 
-    // T+11: expires after 7 active ticks / 9 blocked ticks, dealing 50-65 typeless damage if trapped.
+    // T+11: expires after 7 active ticks / 9 blocked ticks, dealing 41-65 typeless damage if trapped.
     trappedEngine.advanceTick([31, 44]);
     expect(olmState(trappedEngine).flameWalls).toHaveLength(0);
     expect(trappedEngine.getState().npcs.some((n) => n.id.startsWith('olm-fire-'))).toBe(false);
     const scorchHit = trappedEngine.getState().damageHistory.find((h) => h.source === 'OlmFlameWall');
     expect(scorchHit).toBeDefined();
     expect(scorchHit?.attackType).toBe('typeless');
-    expect(scorchHit?.baseDamage).toBeGreaterThanOrEqual(50);
+    expect(scorchHit?.baseDamage).toBeGreaterThanOrEqual(41);
     expect(scorchHit?.baseDamage).toBeLessThanOrEqual(65);
-    expect(hasGameMessage(trappedEngine, 'You are scorched by the imbued flames.')).toBe(true);
+    // A plain game line, with no colour (RSProx `sub-820`).
+    expect(chatLinesOf(trappedEngine.getLastTickEvents())).toEqual([
+      { text: 'You are scorched by the imbued flames.' },
+    ]);
 
     // T+12: N/S walkability is restored once the flame wall expires.
     trappedEngine.advanceTick([31, 42]);
@@ -3112,19 +3243,25 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Interior wall row: corridorY=44 -> rows 43 & 45 -> player on [33, 45] leaps outside to [33, 46].
     const outerEngine = makeEngine({ olmAttacks: false, olmSpecials: false }, [33, 44], 93);
     outerEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    expect(chatLinesOf(outerEngine.getLastTickEvents())).toEqual([]);
     outerEngine.advanceTick([33, 45]);
     expect(outerEngine.getState().playerPosition).toEqual([33, 45]);
 
     outerEngine.advanceTick([33, 44]);
     expect(outerEngine.getState().playerPosition).toEqual([33, 46]);
     expect(outerEngine.didLastTickDiscardWalkTarget()).toBe(true);
+    // A forced move with the knockback seq 1114 (RSProx `sub-820`).
+    expect(outerEngine.getLastTickEvents().filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
+      { from: [33, 45], to: [33, 46], sequenceId: OLM_FLAME_WALL_LEAP_SEQ },
+    ]);
+    expect(OLM_FLAME_WALL_LEAP_SEQ).toBe(1114);
     const leapHit = outerEngine.getState().damageHistory.find((h) => h.source === 'OlmFlameWall');
     expect(leapHit?.attackType).toBe('typeless');
-    expect(leapHit?.baseDamage).toBeGreaterThanOrEqual(7);
+    expect(leapHit?.baseDamage).toBeGreaterThanOrEqual(5);
     expect(leapHit?.baseDamage).toBeLessThanOrEqual(10);
-    expect(hasGameMessage(outerEngine, 'You leap away from the flame, getting slightly scorched in the process.')).toBe(
-      true,
-    );
+    expect(chatLinesOf(outerEngine.getLastTickEvents())).toEqual([
+      { text: 'You leap away from the flame, getting slightly scorched in the process.' },
+    ]);
 
     // NE crystal rock [37, 52] unwalkable: corridorY=50, player on [37, 51] falls back inside to [37, 50].
     const neRockEngine = makeEngine({ olmAttacks: false, olmSpecials: false }, [37, 50], 94);
@@ -3136,13 +3273,52 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(neRockEngine.didLastTickDiscardWalkTarget()).toBe(true);
   });
 
-  it('prevents Flame Wall from spawning on Flame Skip edge rows (y <= 36 and y >= 51) without falling back to an auto or catch-up', () => {
-    // South 2 rows (y <= 36, including entrance y=34 and East 4:1 Flame Skip [36, 36]) and
-    // North 2 rows (y >= 51, including West 4:1 Flame Skip [29, 51]) fail Flame Wall spawn.
+  it('does not leap a player off a wall row outside the wall itself, such as in an alcove', () => {
+    // The wall covers x = 28..37 only (RSProx: 20 blocking LOCs and 20 Fires a cast); with Olm East the
+    // West Shadow alcove [27, 40] is open floor on the wall's row.
+    const engine = makeEngine({ olmAttacks: false, olmSpecials: false }, [28, 41], 93);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([27, 40]);
+    expect(engine.getState().playerPosition).toEqual([27, 40]);
+    engine.advanceTick([27, 40]);
+    expect(olmState(engine).flameWalls[0]?.blocked).toBe(true);
+    expect(engine.getState().playerPosition).toEqual([27, 40]);
+    expect(engine.getState().damageHistory.some((h) => h.source === 'OlmFlameWall')).toBe(false);
+    expect(engine.getLastTickEvents().some((ev) => ev.type === 'player_forced_move')).toBe(false);
+  });
+
+  it('lifts a Flame Wall’s collision when a head fall clears it', () => {
+    const engine = makeEngine({ olmAttacks: true, olmSpecials: false, olmMageHandDead: true }, [37, 40], 86);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    for (let i = 0; i < 200 && olmState(engine).transitionTicks === 0; i++) engine.advanceTick([37, 40]);
+    expect(olmState(engine).transitionTicks).toBeGreaterThan(0);
+    engine.setAttackTarget(null);
+
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    const castTick = engine.getState().currentTick;
+    for (let i = 0; i < 2; i++) engine.advanceTick([37, 40]);
+    expect(olmState(engine).flameWalls[0]?.blocked).toBe(true);
+    // The fall comes 3-5 ticks after the claw's death, well before the walls' expiry at cast + 11.
+    while (olmState(engine).flameWalls.length > 0) engine.advanceTick([37, 40]);
+    expect(engine.getState().currentTick).toBeLessThan(castTick + 11);
+    expect(engine.getState().npcs.some((n) => n.id.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX))).toBe(false);
+
+    // Row 41 is open again at once.
+    engine.advanceTick([37, 43]);
+    engine.advanceTick([37, 43]);
+    expect(engine.getState().playerPosition).toEqual([37, 43]);
+  });
+
+  it('prevents Flame Wall from spawning on Flame Skip edge rows (y <= 35 and y >= 51) without falling back to an auto or catch-up', () => {
+    // Row 35 and the entrance row 34 (y <= 35) and the north rows (y >= 51, West 4:1 Flame Skip
+    // [29, 51]) leave no room for both walls.
     for (const [pos, side] of [
       [[32, 34], 'east'],
       [[35, 35], 'east'],
-      [[36, 36], 'east'],
       [[29, 51], 'west'],
       [[32, 52], 'west'],
     ] as const) {
@@ -3153,8 +3329,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       expect(skipCmdEngine.getLastTickEvents()).toHaveLength(0);
     }
 
-    // Boundary corridorY rows (37 and 50) spawn both 10-tile fire walls (y=36,38 and y=49,51).
+    // Boundary corridorY rows (36 and 50) spawn both 10-tile fire walls (y=35,37 and y=49,51): every
+    // recorded cast was centred on rows 36..50, a player on [28, 36] and one on [36, 36] included.
     for (const [pos, expectedCorridorY] of [
+      [[36, 36], 36],
+      [[28, 36], 36],
       [[37, 37], 37],
       [[28, 50], 50],
     ] as const) {
@@ -3168,11 +3347,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       expect(edgeValidEngine.getState().npcs.filter((n) => n.id.startsWith('olm-fire-'))).toHaveLength(20);
     }
 
-    // Live empowered Head-phase rolls while standing on East [36, 36] and West [29, 51] Flame Skip
+    // Live empowered Head-phase rolls while standing on East [35, 35] and West [29, 51] Flame Skip
     // tiles (Claws defeated so Portals/Crystal Burst cannot move the player off the edge row)
     // produce blank failed Flame Wall ticks with no walls/projectiles/messages and no catch-up.
     for (const [pos, side, seed] of [
-      [[36, 36], 'east', 101],
+      [[35, 35], 'east', 101],
       [[29, 51], 'west', 102],
     ] as const) {
       const liveSkipEngine = makeEngine(

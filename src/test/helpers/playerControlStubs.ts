@@ -4,6 +4,7 @@ type PlayerControlOps = Pick<
   EncounterContext,
   | 'teleportPlayer'
   | 'forceMovePlayer'
+  | 'drainPlayerPrayer'
   | 'lockPlayerActionsUntil'
   | 'bindPlayerMovementUntil'
   | 'releasePlayerMovementBind'
@@ -23,6 +24,7 @@ export function createUnusedPlayerControlOps(): PlayerControlOps {
   return {
     teleportPlayer: () => unexpected('teleportPlayer'),
     forceMovePlayer: () => unexpected('forceMovePlayer'),
+    drainPlayerPrayer: () => unexpected('drainPlayerPrayer'),
     lockPlayerActionsUntil: () => unexpected('lockPlayerActionsUntil'),
     bindPlayerMovementUntil: () => unexpected('bindPlayerMovementUntil'),
     releasePlayerMovementBind: () => unexpected('releasePlayerMovementBind'),

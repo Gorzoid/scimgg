@@ -660,6 +660,11 @@ export class SimulationEngine {
       teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
       forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number }): void =>
         this.forceMovePlayer(position, options?.sequenceId),
+      drainPlayerPrayer: (points: number): void => {
+        this.applyPrayerPointsDelta(-points);
+        const player = this.player();
+        player.stats = withStatCurrent(player.stats, 'prayer', player.prayerState.points);
+      },
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
       releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
@@ -882,22 +887,8 @@ export class SimulationEngine {
       };
     }
 
-    // Infinite Prayer ignores a drain but keeps a restore; the hook's other effects (a lockout, say) still apply.
-    if (
-      result.prayerPointsDelta !== undefined &&
-      !(this.mechanicsConfig.infinitePrayer && result.prayerPointsDelta < 0)
-    ) {
-      const player = this.player();
-      const previousPoints = player.prayerState.points;
-      player.prayerState = {
-        ...player.prayerState,
-        points: Math.max(
-          0,
-          Math.min(player.prayerState.maxPoints, player.prayerState.points + result.prayerPointsDelta),
-        ),
-      };
-      if (previousPoints > 0 && player.prayerState.points === 0) this.finalizePrayerDepletion(this.worldState.tick);
-    }
+    // The hook's other effects (a lockout, say) apply whether or not Infinite Prayer ignores its drain.
+    if (result.prayerPointsDelta !== undefined) this.applyPrayerPointsDelta(result.prayerPointsDelta);
     if (result.playerStatDrains !== undefined) {
       const player = this.player();
       let stats = player.stats;
@@ -1639,7 +1630,9 @@ export class SimulationEngine {
     if (this.walkTargetDiscarded) {
       movementResult = { position: [...player.position] as Coordinate, stepTiles: [] };
     } else if (interactionNpc) {
-      movementResult = playerMoveToNpc(player.position, interactionNpc.position, interactionNpc.size, shouldRun);
+      movementResult = this.isInNpcInteractionReach(player.position, interactionNpc)
+        ? { position: [...player.position] as Coordinate, stepTiles: [] }
+        : playerMoveToNpc(player.position, interactionNpc.position, interactionNpc.size, shouldRun);
     } else if (attackNpc !== undefined && canPlayerStartAttackOn(player, attackNpc) && attackNpc.kind === 'npc') {
       const npc = attackNpc as NpcActor;
       const { attackRange, meleeReach } = resolvePlayerAttackParams(player, {
@@ -1714,12 +1707,7 @@ export class SimulationEngine {
       npcMovements,
       setProtectionPrayer,
     );
-    if (
-      interactionNpc &&
-      !this.walkTargetDiscarded &&
-      isInAttackRange(player.position, interactionNpc.position, interactionNpc.size, 1, true) &&
-      !isUnderNpc(player.position, interactionNpc.position, interactionNpc.size)
-    ) {
+    if (interactionNpc && !this.walkTargetDiscarded && this.isInNpcInteractionReach(player.position, interactionNpc)) {
       player.pendingNpcInteraction = undefined;
       this.encounter.onNpcInteraction?.({ kind: 'npcInteraction', targetId: interactionNpc.id }, postPlayerMoveCtx);
     }
@@ -3076,6 +3064,14 @@ export class SimulationEngine {
     return this.encounter.acceptsInput?.(input, this.buildEngineContext()) ?? false;
   }
 
+  /** Beside the interaction's NPC (not under it), by the encounter's reach for it (`npcInteractionReach`). */
+  private isInNpcInteractionReach(position: Coordinate, npc: NpcActor): boolean {
+    const reach = this.encounter.npcInteractionReach?.(npc.id) ?? 'cardinal';
+    return (
+      isInAttackRange(position, npc.position, npc.size, 1, true, reach) && !isUnderNpc(position, npc.position, npc.size)
+    );
+  }
+
   private getNpcInteractionTarget(player: PlayerActor): NpcActor | null {
     const targetId = player.pendingNpcInteraction;
     if (targetId === undefined) return null;
@@ -4249,6 +4245,21 @@ export class SimulationEngine {
   private restartHpRegen(tick: number, rapidHealActive: boolean): void {
     const player = this.player();
     player.combatTimers = { ...player.combatTimers, hpRegenTick: tick + hpRegenInterval(rapidHealActive) };
+  }
+
+  /**
+   * An encounter's change to the player's prayer points, clamped to `0..max`. Infinite Prayer ignores
+   * a drain but keeps a restore; a drain that empties the points switches the prayers off.
+   */
+  private applyPrayerPointsDelta(delta: number): void {
+    if (this.mechanicsConfig.infinitePrayer && delta < 0) return;
+    const player = this.player();
+    const previousPoints = player.prayerState.points;
+    player.prayerState = {
+      ...player.prayerState,
+      points: Math.max(0, Math.min(player.prayerState.maxPoints, previousPoints + delta)),
+    };
+    if (previousPoints > 0 && player.prayerState.points === 0) this.finalizePrayerDepletion(this.worldState.tick);
   }
 
   /**
