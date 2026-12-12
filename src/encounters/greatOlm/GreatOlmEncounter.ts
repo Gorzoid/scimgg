@@ -2349,7 +2349,7 @@ export class GreatOlmEncounter implements Encounter {
     });
   }
 
-  /** Like {@link spawnFallingCrystal}, from above a neighbouring tile (RSProx and live kills: always), with no shadow. */
+  /** Like {@link spawnFallingCrystal}, from above a neighboring tile (RSProx and live kills: always), with no shadow. */
   private spawnTargetedFallingCrystal(tile: Coordinate, tick: number, visuals: VisualBatch): void {
     const hazardSeq = this.nextHazardId++;
     this.fallingCrystals.push({
@@ -3109,7 +3109,7 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * A bomb's detonation: its LOC goes and `crystalBombExplode` (`40`) plays on its tile, and each bomb
    * damages a start-of-tick tile within {@link OLM_CRYSTAL_BOMB_RADIUS} separately (observed in live kills:
-   * two bombs 2 tiles away, two hits).
+   * two bombs 3 tiles away, two hits of 15; RSProx `sub-820`: two bombs 2 tiles away, two hits).
    */
   private stepCrystalBombs(
     ctx: EncounterContext,
