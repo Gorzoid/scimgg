@@ -143,7 +143,57 @@ describe('OlmSceneObjectController', () => {
     ]);
   });
 
-  it('reads a snapshot without crystalBombs, from before the Crystal phase, as having no bombs', () => {
+  it('renders a frame from a recording made before the Acid phase, which lacks its fields', () => {
+    const controller = new OlmSceneObjectController();
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+      combatSeed: 456,
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+    engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { acidPools, acidDripTicks, element, ...older } = state.encounter.state;
+    expect(acidPools).toHaveLength(1);
+
+    const specs = controller.update({
+      currentTick: state.currentTick,
+      interpolatedTick: state.currentTick,
+      state: { ...state, encounter: { ...state.encounter, state: older } },
+      terrainHeights: null,
+    });
+    expect(specs.some((spec) => spec.id === 'olm-wall-west-head')).toBe(true);
+    expect(specs.filter((spec) => spec.data?.locId === OLM_ACID_POOL_LOC_ID)).toEqual([]);
+  });
+
+  it('renders a frame from a recording made before the Flame phase, which lacks its fields', () => {
+    const controller = new OlmSceneObjectController();
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+      combatSeed: 456,
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { flameWalls, burnTicksRemaining, ...older } = state.encounter.state;
+    expect(flameWalls).toHaveLength(1);
+    expect(burnTicksRemaining).toBe(0);
+
+    const specs = controller.update({
+      currentTick: state.currentTick,
+      interpolatedTick: state.currentTick,
+      state: { ...state, encounter: { ...state.encounter, state: older } },
+      terrainHeights: null,
+    });
+    expect(specs.some((spec) => spec.id === 'olm-wall-west-head')).toBe(true);
+  });
+
+  it('renders a frame from a recording made before the Crystal phase, which lacks its fields', () => {
     const controller = new OlmSceneObjectController();
     const engine = new SimulationEngine({
       encounter: new GreatOlmEncounter(456),
@@ -154,19 +204,19 @@ describe('OlmSceneObjectController', () => {
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
     for (let t = 0; t < 5; t++) engine.advanceTick([32, 44]);
     const state = engine.getState();
-    const snapshot = state.encounter;
-    if (!isGreatOlmSnapshot(snapshot)) throw new Error('Expected a Great Olm snapshot');
-    const { crystalBombs: _, ...older } = snapshot.state;
-    const bombLocs = (encounterState: typeof snapshot.state) =>
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { crystalBombs, ...older } = state.encounter.state;
+    expect(crystalBombs).toHaveLength(1);
+    const bombLocs = (frame: typeof state) =>
       controller
         .update({
           currentTick: state.currentTick,
           interpolatedTick: state.currentTick,
-          state: { ...state, encounter: { ...snapshot, state: encounterState } },
+          state: frame,
           terrainHeights: null,
         })
         .filter((spec) => spec.data?.locId === OLM_CRYSTAL_BOMB_LOC_ID);
-    expect(bombLocs(snapshot.state)).toHaveLength(1);
-    expect(bombLocs(older)).toEqual([]);
+    expect(bombLocs(state)).toHaveLength(1);
+    expect(bombLocs({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
   });
 });

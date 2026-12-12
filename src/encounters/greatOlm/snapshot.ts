@@ -80,13 +80,9 @@ export interface OlmLifeSiphonSnapshot {
   readonly ticksRemaining: number;
 }
 
+/** A Flame Wall from its cast to its expiry: its walls stand on `corridorY ± 1`. */
 export interface OlmFlameWallSnapshot {
   readonly corridorY: number;
-  readonly blockTicks: number;
-  readonly blocked: boolean;
-  readonly warningTicks: number;
-  readonly activeTicks: number;
-  readonly spawned: boolean;
 }
 
 /**
@@ -95,7 +91,8 @@ export interface OlmFlameWallSnapshot {
 export interface GreatOlmPublicState {
   readonly phase: OlmPhase;
   readonly side: OlmSide;
-  readonly element: OlmElementState;
+  /** The phase's element. Absent in older recordings. */
+  readonly element?: OlmElementState;
   readonly headDirection: OlmHeadDirection;
   readonly cycleStep: OlmCycleStep;
   readonly shiftedAuto: boolean;
@@ -106,18 +103,24 @@ export interface GreatOlmPublicState {
   readonly head: OlmHeadPartSnapshot;
   readonly leftClaw: OlmLeftClawSnapshot;
   readonly rightClaw: OlmRightClawSnapshot;
-  readonly acidPools: readonly OlmAcidPoolSnapshot[];
+  /** Absent in older recordings. */
+  readonly acidPools?: readonly OlmAcidPoolSnapshot[];
   readonly crystalBursts: readonly OlmCrystalBurstSnapshot[];
-  /** Absent from snapshots made before the Crystal phase existed; read it as `?? []`. */
+  /** Absent in older recordings. */
   readonly crystalBombs?: readonly OlmCrystalBombSnapshot[];
   readonly lightningBolts: readonly OlmLightningBoltSnapshot[];
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];
   readonly lifeSiphons: readonly OlmLifeSiphonSnapshot[];
-  readonly flameWalls: readonly OlmFlameWallSnapshot[];
-  readonly burnTicksRemaining: number;
-  /** Ticks left of the Acid Drip on the player, adding pools under them (0 without one). */
-  readonly acidDripTicks: number;
+  /** Absent in older recordings. */
+  readonly flameWalls?: readonly OlmFlameWallSnapshot[];
+  /** Ticks left of a Deep Burn on the player (0 without one). Absent in older recordings. */
+  readonly burnTicksRemaining?: number;
+  /**
+   * Ticks left of the Acid Drip on the player, adding pools under them (0 without one). Absent in older
+   * recordings.
+   */
+  readonly acidDripTicks?: number;
   /** The tick the exit crystal starts to shatter, once the head has died. */
   readonly exitCrystalShatterTick: number | null;
   /** The cues the renderer drops: those of a fight a phase jump rebuilt, or of hazards the head's death cleared. */

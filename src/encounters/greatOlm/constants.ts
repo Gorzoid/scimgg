@@ -147,7 +147,7 @@ export const OLM_EAST_ALCOVE: Coordinate = [38, 48];
  * player standing on `[28, 36]` and one on `[36, 36]` included), never on row 51 or above, with no
  * wall ever on row 52. A target on row 35 or the entrance row (`y <= 35`) leaves no room for the
  * south wall, and the attack fails ("Flame Skip"). The north bound (`y >= 51` fails) fits the
- * observations but none settles it (open questions item 32).
+ * observations but none settles it (open question 32).
  */
 export const OLM_FLAME_WALL_MIN_CORRIDOR_Y = OLM_ARENA_RECT.minY + 1;
 export const OLM_FLAME_WALL_MAX_CORRIDOR_Y = OLM_ARENA_RECT.maxY - 2;

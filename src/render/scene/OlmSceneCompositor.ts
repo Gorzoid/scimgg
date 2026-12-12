@@ -366,7 +366,7 @@ export class OlmSceneCompositor extends SceneCompositor {
     if (is2D) {
       const toCoord = (p: { readonly x: number; readonly y: number }): Coordinate => [p.x, p.y];
       const flameCorridorTiles: Coordinate[] = [];
-      for (const fw of state.flameWalls) {
+      for (const fw of state.flameWalls ?? []) {
         for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
           if (isOlmMainFloorTile(x, fw.corridorY)) {
             flameCorridorTiles.push([x, fw.corridorY]);
@@ -374,7 +374,7 @@ export class OlmSceneCompositor extends SceneCompositor {
         }
       }
       const hazardLayers = [
-        [state.acidPools.map(toCoord), OVERLAY_COLORS.acid, 'olm-acid', 0.006],
+        [(state.acidPools ?? []).map(toCoord), OVERLAY_COLORS.acid, 'olm-acid', 0.006],
         [state.crystalBursts.map(toCoord), OVERLAY_COLORS.crystal, 'olm-cburst', 0.008],
         [(state.crystalBombs ?? []).map(toCoord), OVERLAY_COLORS.bomb, 'olm-cbomb', 0.009],
         [state.lightningBolts.map(toCoord), OVERLAY_COLORS.lightning, 'olm-lightning', 0.01],

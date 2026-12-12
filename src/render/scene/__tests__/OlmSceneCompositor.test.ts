@@ -915,27 +915,84 @@ describe('OlmSceneCompositor stale cues', () => {
     expect(afterDeath(OLM_SPOTANIMS.magicAuto, 2)).toBe(true);
     expect(afterDeath(OLM_SPOTANIMS.exitCrystalShatter, 2)).toBe(true);
   });
-});
 
-describe('OlmSceneCompositor 2D hazard overlay', () => {
-  it('paints a landed Crystal Bomb and reads a snapshot without crystalBombs as having none', () => {
-    const engine = new SimulationEngine({ encounter: new GreatOlmEncounter(1) });
-    engine.setMechanicsConfig({ [OLM_SIDE_KEY]: 'east', [OLM_START_PHASE_KEY]: '1' });
-    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
-    for (let t = 0; t < 5; t++) engine.advanceTick([33, 44]);
+  it('paints the 2D hazard overlay of a recording made before the Acid phase, which lacks its fields', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+    engine.advanceTick([32, 44]);
     const state = engine.getState();
-    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('Expected a Great Olm snapshot');
-    expect(state.encounter.state.crystalBombs).toHaveLength(1);
-    // A snapshot from before the Crystal phase has no crystalBombs field.
-    const { crystalBombs: _, ...older } = state.encounter.state;
-    const olderState = { ...state, encounter: { ...state.encounter, state: older } };
-
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { acidPools, acidDripTicks, element, ...older } = state.encounter.state;
     const compositor = new OlmSceneCompositor();
-    const polygons = (simulationState: typeof state) => {
+    // The pool's tile, [32, 44], painted as a 2D polygon from its south-west corner.
+    const poolPolygons = (frame: typeof state) => {
       const queue = createQueue();
-      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, simulationState, 0, true, {});
-      return queue.commands.filter((cmd) => cmd.kind === 'poly2d').length;
+      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, frame, 0, true, {});
+      return queue.commands.filter(
+        (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === 320 && cmd.points[0]?.y === 440,
+      );
     };
-    expect(polygons(state) - polygons(olderState)).toBe(1);
+    expect(acidPools).toHaveLength(1);
+    expect(poolPolygons(state)).toHaveLength(1);
+    expect(poolPolygons({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
+    compositor.dispose();
+  });
+
+  it('paints the 2D hazard overlay of a recording made before the Flame phase, which lacks its fields', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { flameWalls, burnTicksRemaining, ...older } = state.encounter.state;
+    const compositor = new OlmSceneCompositor();
+    // The corridor tile the player stands on, [32, 44], painted as a 2D polygon from its south-west corner.
+    const corridorPolygons = (frame: typeof state) => {
+      const queue = createQueue();
+      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, frame, 0, true, {});
+      return queue.commands.filter(
+        (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === 320 && cmd.points[0]?.y === 440,
+      );
+    };
+    expect(flameWalls).toEqual([{ corridorY: 44 }]);
+    expect(burnTicksRemaining).toBe(0);
+    expect(corridorPolygons(state)).toHaveLength(1);
+    expect(corridorPolygons({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
+    compositor.dispose();
+  });
+
+  it('paints the 2D hazard overlay of a recording made before the Crystal phase, which lacks its fields', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    for (let t = 0; t < 5; t++) engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { crystalBombs, ...older } = state.encounter.state;
+    expect(crystalBombs).toHaveLength(1);
+    const [bomb] = crystalBombs ?? [];
+    const compositor = new OlmSceneCompositor();
+    // The landed bomb's tile, painted as a 2D polygon from its south-west corner.
+    const bombPolygons = (frame: typeof state) => {
+      const queue = createQueue();
+      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, frame, 0, true, {});
+      return queue.commands.filter(
+        (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === bomb.x * 10 && cmd.points[0]?.y === bomb.y * 10,
+      );
+    };
+    expect(bombPolygons(state)).toHaveLength(1);
+    expect(bombPolygons({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
+    compositor.dispose();
   });
 });
