@@ -88,8 +88,8 @@ const fireCount = (engine: ReturnType<typeof makeEngine>): number =>
 /** Whether the installed arena lets the player onto the tile (a standing wall's tiles block). */
 const isWalkable = (x: number, y: number): boolean => getArenaConfig().walkableTiles?.has(`${x},${y}`) === true;
 /** "The Great Olm rises with the power of acid." (in green) or "...flame." (in red), as RSProx sends them. */
-const riseLine = (element: OlmElementState) =>
-  element === 'empowered'
+const riseLine = (element: OlmElementState | undefined) =>
+  element === undefined || element === 'empowered'
     ? []
     : [
         { text: 'The Great Olm rises with the power of ' },
@@ -949,7 +949,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(olmState(engine).portals).toHaveLength(1);
   });
 
-  it('keeps Prayer Spheres with Specials off, which only removes claw specials, Life Siphon and falling crystals', () => {
+  it('keeps Prayer Spheres with Specials & Elements off, which removes claw specials, elemental attacks, Life Siphon and falling crystals', () => {
     const p1 = makeEngine({ olmAttacks: true, olmSpecials: false }, [33, 44], 77);
     const p1Projectiles = new Set<number>();
     for (let t = 1; t <= 600; t++) {
@@ -3352,7 +3352,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
   });
 
   it('gives P2 another element than P1 under Random, and keeps a fixed Flame into P2', () => {
-    const elementsAcrossTheFall = (olmElement: string, seed: number): [OlmElementState, OlmElementState] => {
+    const elementsAcrossTheFall = (
+      olmElement: string,
+      seed: number,
+    ): [OlmElementState | undefined, OlmElementState | undefined] => {
       const engine = makeEngine({ olmMageHandDead: true, olmElement }, [37, 40], seed);
       const first = olmState(engine).element;
       const world = Reflect.get(engine, 'worldState') as WorldState;
@@ -3364,7 +3367,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       expect(olmState(engine).phase, `seed ${seed}`).toBe(2);
       return [first, olmState(engine).element];
     };
-    const firsts = new Set<OlmElementState>();
+    const firsts = new Set<OlmElementState | undefined>();
     for (let seed = 1; seed <= 8; seed++) {
       const [p1, p2] = elementsAcrossTheFall('random', seed);
       firsts.add(p1);

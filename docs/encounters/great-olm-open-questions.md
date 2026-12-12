@@ -565,6 +565,14 @@ small recurring gains, separate from the pre-final head damage restoration in it
       "tries to remember which it already did, so as not to do that one again in the phase". The
       simulator picks uniformly among the eligible attacks; in live Head Phases the short-cooldown
       Acid Spray is no more common than the long-cooldown attacks, which hints at that memory.
+    - **How often Life Siphon is picked**: the simulator puts Life Siphon in the uniform pick whenever
+      it is off its own cooldown. With Acid alone that gives about the live ratio, but with all six
+      elemental attacks in the pick it fires about twice as often as group raids show (about 1.1
+      against 0.57 per 100 Head Phase ticks), first at a median 19 ticks into the Head Phase against
+      56, and it almost never misses a Head Phase, which 4 of 22 live ones do. The four scale-1 solo
+      Head Phases (306 ticks, 3 Life Siphons) are too short to settle it. The rule is unknown; one
+      untested idea is that Life Siphon is drawn as one of the phase's full attack list whether the
+      others are eligible or not.
     - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
       must be re-trimmed (`fetch-cache`) before they show and play in a build.
 

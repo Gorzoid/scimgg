@@ -125,10 +125,11 @@ describe('olmAudioRules', () => {
         [32, 42],
       ].map((pos) => ({
         spotAnimId: OLM_SPOTANIMS.acidSpit,
-        sourcePosition: [40.5, 44.5],
+        // From the east wall's middle mouth tile (38, 44), with the spray's `46 + 10 * d` flight.
+        sourcePosition: [38.5, 44.5],
         target: { kind: 'tile', position: pos as [number, number] },
         startDelayCycles: 32,
-        endDelayCycles: 81,
+        endDelayCycles: 46 + 10 * Math.max(Math.abs(pos[0] - 38), Math.abs(pos[1] - 44)),
         slope: 5,
         startOffset: 0,
         startHeight: 340,

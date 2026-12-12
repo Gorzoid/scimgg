@@ -26,9 +26,10 @@ function acidEngine(startPos: Coordinate, seed = 31, mechanics: Partial<Mechanic
   );
 }
 
+const poolsOf = (engine: SimulationEngine) => olmState(engine).acidPools ?? [];
 const poolTiles = (engine: SimulationEngine) =>
-  olmState(engine)
-    .acidPools.map((pool) => `${pool.x},${pool.y}`)
+  poolsOf(engine)
+    .map((pool) => `${pool.x},${pool.y}`)
     .sort();
 
 const acidHitTicks = (engine: SimulationEngine) =>
@@ -245,7 +246,7 @@ describe('Great Olm Acid phase', () => {
           splashes.set(String((event as { readonly position?: unknown }).position), tick);
         }
       }
-      for (const pool of olmState(engine).acidPools) {
+      for (const pool of poolsOf(engine)) {
         const key = `${pool.x},${pool.y}`;
         if (landTicks.has(key) && !seen.has(key)) seen.set(key, tick);
       }
@@ -256,7 +257,7 @@ describe('Great Olm Acid phase', () => {
     }
     // The last pool to land is shown for 14 ticks.
     const lastKey = [...landTicks].find(([, land]) => land === lastLand)![0];
-    const lastPool = () => olmState(engine).acidPools.find((p) => `${p.x},${p.y}` === lastKey);
+    const lastPool = () => poolsOf(engine).find((p) => `${p.x},${p.y}` === lastKey);
     expect(lastPool()?.ticksRemaining).toBe(14);
     while (engine.currentTick < lastLand + 13) step(engine, stand);
     expect(lastPool()?.ticksRemaining).toBe(1);

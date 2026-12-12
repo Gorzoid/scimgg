@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
   OLM_ACID_POOL_LOC_ID,
@@ -121,5 +122,30 @@ describe('OlmSceneObjectController', () => {
       [32, 44, 0, 'groundDecal'],
       [33, 44, 0, 'groundDecal'],
     ]);
+  });
+
+  it('renders a frame from a recording made before the Acid phase, which lacks its fields', () => {
+    const controller = new OlmSceneObjectController();
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+      combatSeed: 456,
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+    engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { acidPools, acidDripTicks, element, ...older } = state.encounter.state;
+    expect(acidPools).toHaveLength(1);
+
+    const specs = controller.update({
+      currentTick: state.currentTick,
+      interpolatedTick: state.currentTick,
+      state: { ...state, encounter: { ...state.encounter, state: older } },
+      terrainHeights: null,
+    });
+    expect(specs.some((spec) => spec.id === 'olm-wall-west-head')).toBe(true);
+    expect(specs.filter((spec) => spec.data?.locId === OLM_ACID_POOL_LOC_ID)).toEqual([]);
   });
 });
