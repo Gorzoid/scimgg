@@ -3,7 +3,7 @@ import type { GameEvent } from '../../../core/events/types';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import { OLM_HEAD_ACTOR_ID, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
-import type { OlmElement } from '../constants';
+import { OLM_TARGETED_CRYSTALS_CAST_EVENT, type OlmElement } from '../constants';
 import type { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { createOlmTestEngine, projectilesOf } from './olmTestHelpers';
 
@@ -41,11 +41,26 @@ const ELEMENTAL_ATTACKS: readonly {
     minGap: 80,
     castIn: (events) => projectilesOf(events, OLM_SPOTANIMS.burnProjectile).length > 0,
   },
+  {
+    name: 'Crystal Bomb',
+    element: 'crystal',
+    minGap: 48,
+    // The head's lob is delayed, unlike an ambient falling crystal's drop (the same spotanim).
+    castIn: (events) =>
+      projectilesOf(events, OLM_SPOTANIMS.crystalBombProjectile).some((lob) => lob.startDelayCycles > 0),
+  },
+  {
+    name: 'Targeted Falling Crystals',
+    element: 'crystal',
+    minGap: 80,
+    // The cast launches nothing from the mouth; its drops (`1352`) follow from cast + 2.
+    castIn: (events) => events.some((event) => event.type === OLM_TARGETED_CRYSTALS_CAST_EVENT),
+  },
 ];
 const SHARED_ELEMENTAL_GAP = 20;
 const OPENING_LOCKOUT_ATTACKS = 3;
 
-/** Every head attack launches one of these from the mouth. */
+/** Every head attack but a Targeted Falling Crystals cast launches one of these from the mouth. */
 const HEAD_ATTACK_SPOTANIMS = [
   OLM_SPOTANIMS.magicAuto,
   OLM_SPOTANIMS.rangeAuto,
@@ -57,6 +72,9 @@ const HEAD_ATTACK_SPOTANIMS = [
   OLM_SPOTANIMS.fireWallTravel1,
   OLM_SPOTANIMS.burnProjectile,
 ];
+const isHeadAttack = (events: readonly GameEvent[]) =>
+  HEAD_ATTACK_SPOTANIMS.some((id) => projectilesOf(events, id).length > 0) ||
+  ELEMENTAL_ATTACKS.some((attack) => attack.castIn(events));
 const STAND: [number, number] = [33, 44];
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -87,7 +105,7 @@ function logHeadAttacks(engine: SimulationEngine, ticks: number): HeadAttackLog 
       if (firstElementalAttack < 0) firstElementalAttack = attacks;
     }
     if (projectilesOf(events, OLM_SPOTANIMS.healSpit).length > 0) lifeSiphons.push(tick);
-    if (HEAD_ATTACK_SPOTANIMS.some((id) => projectilesOf(events, id).length > 0)) attacks++;
+    if (isHeadAttack(events)) attacks++;
   }
   return { casts, elementals, lifeSiphons, firstElementalAttack };
 }
@@ -170,6 +188,7 @@ describe('Great Olm head specials', () => {
       phaseSpecialCooldown: number;
       acidDripCooldown: number;
       flameWallCooldown: number;
+      targetedCrystalsCooldown: number;
       prayerSphereCooldown: number;
       performHeadAttack: (...args: unknown[]) => void;
     };
@@ -190,6 +209,8 @@ describe('Great Olm head specials', () => {
         'fireAcidSpray',
         'fireFlameWall',
         'fireDeepBurn',
+        'fireTargetedFallingCrystals',
+        'startCrystalBombs',
         'firePrayerSphere',
         'fireStandardAutoAttack',
       ]) {
@@ -214,6 +235,7 @@ describe('Great Olm head specials', () => {
         shared: internals.phaseSpecialCooldown,
         drip: internals.acidDripCooldown,
         ...(element === 'flame' ? { flameWall: internals.flameWallCooldown } : {}),
+        ...(element === 'crystal' ? { targetedCrystals: internals.targetedCrystalsCooldown } : {}),
       };
     }
 
@@ -240,6 +262,23 @@ describe('Great Olm head specials', () => {
         draws: 3,
         shared: 0,
         flameWall: 0,
+      });
+    });
+
+    it('picks Targeted Falling Crystals with it off, starting its cooldowns, and fires a standard auto instead', () => {
+      // Style roll, special roll, pick (the first crystal candidate, Targeted Falling Crystals).
+      const rolls = [0.5, 0.05, 0, 0.01];
+      expect(headAttack(true, rolls, 'crystal')).toMatchObject({
+        fired: ['fireTargetedFallingCrystals'],
+        shared: 20,
+        targetedCrystals: 80,
+      });
+      expect(headAttack(false, rolls, 'crystal')).toEqual({
+        fired: ['fireStandardAutoAttack'],
+        draws: 3,
+        shared: 20,
+        drip: 0,
+        targetedCrystals: 80,
       });
     });
 

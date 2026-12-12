@@ -3185,6 +3185,18 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(drops).toEqual([2, 4, 14, 16, 18, 20, 22]);
   });
 
+  it('fires no crystal attacks with Specials & Elements off: no Targeted Falling Crystals stream starts', () => {
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal', olmSpecials: false }, [35, 44], 17);
+    for (let t = 0; t < 400; t++) {
+      stepTick(engine, [35, 44]);
+      const events = engine.getLastTickEvents();
+      expect(chatLinesOf(events).map((l) => l.text)).not.toContain('The Great Olm sounds a cry...');
+      expect(projectilesOf(events, OLM_SPOTANIMS.targetedCrystal)).toEqual([]);
+      expect(projectilesOf(events, OLM_SPOTANIMS.crystalBombProjectile)).toEqual([]);
+      expect(olmState(engine).crystalBombs ?? []).toEqual([]);
+    }
+  });
+
   it('falls on the next 2-tick heartbeat 3–4 ticks after the last claw falls, rises 34 later, opens parts at rise + 6 and acts at rise + 10, with heartbeat-aligned crystal waves', () => {
     const mechanics = { olmAttacks: true, olmSpecials: false, olmMageHandDead: true };
     const engine = makeEngine(mechanics, [37, 40], 86);
