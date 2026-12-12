@@ -71,13 +71,9 @@ export interface OlmLifeSiphonSnapshot {
   readonly ticksRemaining: number;
 }
 
+/** A Flame Wall from its cast to its expiry: its walls stand on `corridorY ± 1`. */
 export interface OlmFlameWallSnapshot {
   readonly corridorY: number;
-  readonly blockTicks: number;
-  readonly blocked: boolean;
-  readonly warningTicks: number;
-  readonly activeTicks: number;
-  readonly spawned: boolean;
 }
 
 /**
@@ -103,8 +99,10 @@ export interface GreatOlmPublicState {
   readonly portals: readonly OlmPortalSnapshot[];
   readonly fallingCrystals: readonly OlmFallingCrystalSnapshot[];
   readonly lifeSiphons: readonly OlmLifeSiphonSnapshot[];
-  readonly flameWalls: readonly OlmFlameWallSnapshot[];
-  readonly burnTicksRemaining: number;
+  /** Absent from states recorded before the Flame phase, as is `burnTicksRemaining`. */
+  readonly flameWalls?: readonly OlmFlameWallSnapshot[];
+  /** Ticks left of a Deep Burn on the player (0 without one). */
+  readonly burnTicksRemaining?: number;
   /** Ticks left of the Acid Drip on the player, adding pools under them (0 without one). */
   readonly acidDripTicks: number;
   /** The tick the exit crystal starts to shatter, once the head has died. */

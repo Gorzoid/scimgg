@@ -154,7 +154,6 @@ export const OLM_SPOTANIMS = {
   fireWallTravel1: 1347,
   fireWallTravel2: 1348,
   burnProjectile: 1349,
-  burnSpread: 1350,
   /** On the burning player at each Deep Burn pulse (RSProx `sub-843`: height 110). */
   burnSpot: 1351,
   acidSpit: 1354,

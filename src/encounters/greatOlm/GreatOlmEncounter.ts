@@ -345,7 +345,7 @@ const FLAME_WALL_EXPIRY_TICKS = 11;
  * Typeless damage of a leap off a wall tile and of the scorch at expiry: the ranges observed in group
  * raids only (live kills and RSProx `sub-820`, raid scale 54). No solo raid shows either and neither
  * shows a trend with scale, so they stand for scale 1 (the Wiki's 8-10 and 50-65 are narrower; open
- * questions item 32).
+ * question 32).
  */
 const FLAME_WALL_LEAP_DAMAGE = { min: 5, max: 10 } as const;
 const FLAME_WALL_SCORCH_DAMAGE = { min: 41, max: 65 } as const;
@@ -1093,7 +1093,7 @@ export class GreatOlmEncounter implements Encounter {
    * casts a water or ice spell the player has the runes for, or uses a watering can, from range on the
    * click's tick (seen in live kills: up to 8 tiles with a spell, 2 with a can), and otherwise fails.
    * The simulator resolves it as the engine's ordinary NPC interaction, walking the player to an
-   * edge-adjacent tile, and checks for neither (policy; open questions item 31).
+   * edge-adjacent tile, and checks for neither (policy; open question 31).
    */
   onNpcInteraction({ targetId }: EncounterNpcInteraction, ctx: EncounterContext): void {
     const player = ctx.world.getPlayer();
@@ -2067,20 +2067,23 @@ export class GreatOlmEncounter implements Encounter {
    * (https://oldschool.runescape.wiki/w/Great_Olm; RSProx `sub-3282`, `sub-3285`, Challenge Mode `sub-3389`). With the
    * target on a row with no room for both walls ({@link canSpawnOlmFlameWallAt}) the attack fails (Wiki)
    * and Olm does nothing in its place, as in the blank Flame-phase attacks observed in live kills (open
-   * questions item 32). Neither outcome sends a chat line.
+   * question 32). Neither outcome sends a chat line. A failed cast starts no cooldown: in live
+   * kills the one blank attack with a player on row 51 was followed by a Deep Burn 16 ticks later and a
+   * Flame Wall 64 ticks later, and other blanks by a Flame Wall 8 ticks later.
    */
   private fireFlameWall(ctx: EncounterContext, visuals: VisualBatch): void {
+    if (!this.startFlameWall(ctx.playerPos, ctx.tick, visuals)) return;
     this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
     this.flameWallCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
-    this.startFlameWall(ctx.playerPos, ctx.tick, visuals);
   }
 
   /**
    * Two `1347` projectiles from the mouth to the far wall's tile on each wall row, then a `1348` from
-   * there to each of the row's other 9 tiles (RSProx `MAP_PROJANIM`: every cast sends all 18).
+   * there to each of the row's other 9 tiles (RSProx `MAP_PROJANIM`: every cast sends all 18). False
+   * for a Flame Skip, which sends nothing.
    */
-  private startFlameWall(playerPos: Coordinate, castTick: number, visuals: VisualBatch): void {
-    if (!canSpawnOlmFlameWallAt(playerPos)) return;
+  private startFlameWall(playerPos: Coordinate, castTick: number, visuals: VisualBatch): boolean {
+    if (!canSpawnOlmFlameWallAt(playerPos)) return false;
     const corridorY = playerPos[1];
     const farWallX = this.side === 'east' ? OLM_ARENA_RECT.minX : OLM_ARENA_RECT.maxX;
     const stepX = this.side === 'east' ? 1 : -1;
@@ -2117,6 +2120,7 @@ export class GreatOlmEncounter implements Encounter {
       blocked: false,
       spawned: false,
     });
+    return true;
   }
 
   /**
@@ -2467,9 +2471,7 @@ export class GreatOlmEncounter implements Encounter {
     this.setPartLoc('head', ctx.tick, null, { kind: 'empty', tick: ctx.tick + OLM_FALL_TO_EMPTY_LOC_TICKS });
     this.setPartOneShotAnim(this.headAnim, OLM_SEQS.headNormal.fall, ctx.tick, 3, OLM_SEQS.headNormal.hidden);
     this.emitPhaseAnimSound(ctx, 'fall');
-    this.clearTemporaryEffects(ctx);
-    // Without a cleared Flame Wall's tiles, which would otherwise block until the rise.
-    this.reinstallArenaConfig();
+    this.clearTemporaryEffects();
     if (ctx.world.getNpc(OLM_HEAD_ACTOR_ID)) ctx.despawnNpc(OLM_HEAD_ACTOR_ID);
     // Waves from fall + 6 through the rise (fall + 34): 15 waves (recordings: 22/22 transitions).
     // The action clock ran until this tick (not on it): `fall + 6` is an action beat when the timer,
@@ -2638,7 +2640,7 @@ export class GreatOlmEncounter implements Encounter {
     this.cueCut = { beforeTick: tick + 1, includesAutos: false };
     if (fallTick <= tick) this.emitPhaseAnimSound(ctx, 'fall');
     // Policy: the hazards still in flight are cleared; in the game they play out.
-    this.clearTemporaryEffects(ctx);
+    for (const fw of this.flameWalls) this.despawnFires(ctx, fw);
     this.clearAllHazardState();
     this.reinstallArenaConfig();
     if (ownership === 'encounter-owned') {
@@ -2692,23 +2694,20 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * At a P1/P2 head fall. Launched Prayer Spheres finish, with the damage they leave for the next tick
    * (recordings: impacts on the fall tick, `DmNE3_ZY@2471`, and after it, `OeNrkmq8@3675`); a portal's
-   * damage is always due before a fall could clear it.
+   * damage is always due before a fall could clear it. Flame Walls, their Fires and a running Deep Burn
+   * run on to their normal end (observed in live kills: walls gone at cast + 11 after the fall, burns
+   * pulsing on after it): `stepFlameWalls` and `stepDeepBurn` keep running through the transition, and
+   * the arena keeps the walls' tiles while the side is null.
    */
-  private clearTemporaryEffects(ctx: EncounterContext): void {
+  private clearTemporaryEffects(): void {
     // Spits still in flight leave no pool; a drip runs on (live kills: drips cast 2 ticks before a
     // fall kept adding pools for their full length).
     this.pendingAcidSplashes = [];
-    this.burnTicksRemaining = 0;
+    // A Deep Burn still in flight is dropped as the spits are (policy: no recording has one).
     this.deepBurnLandTick = null;
     this.queuedDebugSpheres = [];
     this.pendingHeadHeals = [];
     this.lifeSiphons = [];
-    // The Flame Walls go with their Fires, and so does the collision they added (the callers
-    // reinstall the arena).
-    for (const fw of this.flameWalls) this.despawnFires(ctx, fw);
-    this.flameWalls = [];
-    this.pendingDouses = [];
-    this.blockedFireTiles.clear();
   }
 
   /**
@@ -2757,7 +2756,7 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * A Deep Burn starts on the tick its projectile lands, with the infection line, and pulses every 8
    * ticks from then, six in all: graphic `1351` on the player (and its `740`), 2 drained from each
-   * combat stat (to no less than 1, unverified: open questions item 32) and from Prayer at once, and 5
+   * combat stat (to no less than 1, unverified: open question 32) and from Prayer at once, and 5
    * typeless the next tick (RSProx `sub-843`: the drains on the pulse, the hitpoints a tick later). The last pulse
    * sends the dissipate line.
    */
@@ -3183,8 +3182,15 @@ export class GreatOlmEncounter implements Encounter {
   private shovePlayerOffTile(ctx: EncounterContext): void {
     const [px, py] = this.livePlayerPos(ctx);
     const walkable = this.getArenaConfig().walkableTiles;
-    const targets = NEIGHBOUR_OFFSETS.map(([dx, dy]): Coordinate => [px + dx, py + dy]).filter(([x, y]) =>
-      walkable?.has(tileKey(x, y)),
+    // A Flame Wall that starts to block later this band ({@link stepFlameWalls}) is closed to the shove
+    // too, so one tick never moves the player twice, shoved onto a wall tile and leaped off it (policy).
+    const closing = new Set(
+      this.flameWalls
+        .filter((fw) => !fw.blocked && ctx.tick - fw.castTick >= FLAME_WALL_BLOCK_TICKS)
+        .flatMap((fw) => fw.tiles.map(([x, y]) => tileKey(x, y))),
+    );
+    const targets = NEIGHBOUR_OFFSETS.map(([dx, dy]): Coordinate => [px + dx, py + dy]).filter(
+      ([x, y]) => walkable?.has(tileKey(x, y)) && !closing.has(tileKey(x, y)),
     );
     if (targets.length === 0) return;
     const target = targets[Math.floor(this.random() * targets.length)];
@@ -3224,7 +3230,6 @@ export class GreatOlmEncounter implements Encounter {
     for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
       for (let y = OLM_ARENA_RECT.minY; y <= OLM_ARENA_RECT.maxY; y++) {
         if (!isOlmMainFloorTile(x, y)) continue;
-        if (this.blockedFireTiles.has(tileKey(x, y))) continue;
         const coord: Coordinate = [x, y];
         if (predicate && !predicate(coord)) continue;
         candidates.push(coord);
@@ -3297,17 +3302,7 @@ export class GreatOlmEncounter implements Encounter {
             : [],
         ),
       ),
-      flameWalls: this.flameWalls.map(({ corridorY, castTick, blocked, spawned }) => ({
-        corridorY,
-        blockTicks: Math.max(0, castTick + FLAME_WALL_BLOCK_TICKS - ctx.tick),
-        blocked,
-        warningTicks: Math.max(0, castTick + FLAME_WALL_FIRE_SPAWN_TICKS - ctx.tick),
-        activeTicks: Math.min(
-          FLAME_WALL_EXPIRY_TICKS - FLAME_WALL_FIRE_SPAWN_TICKS,
-          castTick + FLAME_WALL_EXPIRY_TICKS - ctx.tick,
-        ),
-        spawned,
-      })),
+      flameWalls: this.flameWalls.map(({ corridorY }) => ({ corridorY })),
       burnTicksRemaining: this.burnTicksRemaining,
       acidDripTicks: this.acidDrip ? Math.max(0, this.acidDrip.endTick - ctx.tick) : 0,
     };

@@ -365,7 +365,7 @@ export class OlmSceneCompositor extends SceneCompositor {
     if (is2D) {
       const toCoord = (p: { readonly x: number; readonly y: number }): Coordinate => [p.x, p.y];
       const flameCorridorTiles: Coordinate[] = [];
-      for (const fw of state.flameWalls) {
+      for (const fw of state.flameWalls ?? []) {
         for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
           if (isOlmMainFloorTile(x, fw.corridorY)) {
             flameCorridorTiles.push([x, fw.corridorY]);

@@ -599,12 +599,22 @@ small recurring gains, separate from the pre-final head damage restoration in it
       bound (`y >= 51` fails) but does not prove it.
     - *Blank flame attacks*: 8 Flame-phase head attacks in live kills had no projectile and no chat
       line, and only one had a player on `y >= 51`. The failure condition may not be only the edge
-      rows.
+      rows. Three were followed by a special inside the cooldowns a failed Flame Wall would have
+      started: the one with a player on row 51 by a Deep Burn 16 ticks later and a Flame Wall 64 ticks
+      later, and two others by a Flame Wall 8 ticks later. The simulator's Flame Skip therefore starts
+      no cooldown; whether these blanks were failed Flame Walls is not known.
+    - *Wall tiles and other hazards*: Acid Spray, Life Siphon and portal tiles are picked whether or
+      not a Flame Wall stands on them (no recording has one of them cast while a wall stands). A portal
+      cast before a wall can warp the player onto a standing wall tile; the simulator leaves them
+      there, neither leaped nor scorched, free to walk off it, and the game's behavior is unknown.
+    - *A shove onto a wall*: a Crystal Burst erupting on the tick a wall starts to block never shoves
+      the player onto that wall in the simulator, so one tick does not move them twice (shoved, then
+      leaped); the game's order is unknown ([policy](./great-olm-policy.md)).
     - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
       the simulator leaps the player into the corridor; no recording shows the game's choice.
     - *Deep Burn's floor*: the simulator drains Attack, Strength, Defence, Ranged and Magic to no less
       than 1, where the engine's shared stat drain stops at 0; no recording settles it (`sub-843`'s
       drains start from far higher levels).
-    - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1351` and sounds `585`, `740`, `1876` and
-      `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
+    - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1349` and `1351`, and sounds `585`, `740`, `1876`
+      and `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.

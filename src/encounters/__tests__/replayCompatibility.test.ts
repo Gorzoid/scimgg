@@ -33,6 +33,7 @@ import {
 import { DEFAULT_SPELLBOOK, type SpellbookType } from '../../types/spellbook';
 import { VARDORVIS_AUDIO_EVENT, VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
+import { OLM_FIRE_DOUSED_EVENT } from '../greatOlm/constants';
 import {
   createSimulationEngineForNewRun,
   createSimulationEngineFromRunConfig,
@@ -1030,6 +1031,42 @@ const SCENARIOS: readonly Scenario[] = [
         'an Acid Spray landed',
       ).toBe(true);
       expect(taken(run).some((hit) => hit.source === 'OlmAcidPool')).toBe(true);
+    },
+  },
+  {
+    // Douses a Fire of the tick-31 Flame Wall to walk out through its tile before the scorch, then takes
+    // the tick-57 Deep Burn's first pulses.
+    id: 'great_olm/flame-wall-and-douse',
+    kind: 'great_olm',
+    mechanics: {
+      infiniteHealth: true,
+      olmSide: 'east',
+      olmStartPhase: '1',
+      olmElement: 'flame',
+      olmAttacks: true,
+      olmSpecials: true,
+    },
+    seeds: { encounterSeed: 0x0132 },
+    combatSeed: 0x0133,
+    startPosition: [33, 44],
+    equipment: { weapon: DRAGON_HUNTER_LANCE },
+    ticks: 70,
+    script: {
+      1: { actions: [protect(PrayerType.ProtectMagic)] },
+      36: { actions: [{ type: 'npcInteraction', targetId: 'olm-fire-11' }] },
+      38: { walk: [34, 42] },
+    },
+    verify(run) {
+      expect(
+        run.events.some((events) => events.some((event) => event.type === OLM_FIRE_DOUSED_EVENT)),
+        'a Fire doused',
+      ).toBe(true);
+      expect(
+        run.states.map((state) => state.playerPosition.join(',')),
+        'out through the doused tile',
+      ).toContain('34,42');
+      expect(taken(run).some((hit) => hit.source === 'OlmFlameWall')).toBe(false);
+      expect(taken(run).filter((hit) => hit.source === 'OlmDeepBurn').length).toBeGreaterThanOrEqual(2);
     },
   },
 ];

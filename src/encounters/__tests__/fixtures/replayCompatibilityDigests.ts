@@ -295,7 +295,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // The Acid phase: the hashed encounter state gains `element`, `acidPools` and `acidDripTicks`
     // (this scenario pins `olmElement: 'acid'`, so nothing is drawn); it ends before any acid attack.
     'engine=26,great_olm=4': '239034d7',
-    // Flame phase added (Flame Wall NPC 7558, Deep Burn, snapshot flameWalls & burnTicksRemaining fields).
+    // The Flame phase: the snapshot gains flameWalls and burnTicksRemaining; this opening has no Flame
+    // attack (Flame Wall, Douse and Deep Burn are `flame-wall-and-douse`'s).
     'engine=26,great_olm=5': '43db74b0',
   },
   'great_olm/acid-spray-and-drip': {
@@ -303,5 +304,9 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=26,great_olm=4': 'aac382b6',
     // The same fight; the snapshot gains the Flame phase's flameWalls and burnTicksRemaining.
     'engine=26,great_olm=5': '9014fcb9',
+  },
+  'great_olm/flame-wall-and-douse': {
+    // A Flame Wall (cast 31) with a Fire doused (36) to walk out through its tile, then a Deep Burn (57).
+    'engine=26,great_olm=5': 'e0163796',
   },
 };
