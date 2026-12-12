@@ -186,10 +186,10 @@ describe('Great Olm Acid phase', () => {
     ['facing south', [33, 37], [35, 45]],
     ['facing the middle', [33, 44], [39, 50]],
     ['facing north', [33, 51], [44, 52]],
-  ] as const)('sprays 7–12 distinct tiles in the rows the head faces (%s), in row order, with no chat line', (_, stand, rows) => {
+  ] as const)('sprays 7–10 distinct tiles in the rows the head faces (%s), in row order, with no chat line', (_, stand, rows) => {
     const { engine, spits } = firstSpray([...stand]);
     expect(spits.length).toBeGreaterThanOrEqual(7);
-    expect(spits.length).toBeLessThanOrEqual(12);
+    expect(spits.length).toBeLessThanOrEqual(10);
     const tiles = spits.map(tileOfSpit);
     expect(new Set(tiles.map((t) => t.join(','))).size).toBe(tiles.length);
     expect(tiles.map((t) => t[1])).toEqual([...tiles.map((t) => t[1])].sort((a, b) => a - b));
@@ -206,7 +206,7 @@ describe('Great Olm Acid phase', () => {
     expect(chatLinesOf(engine.getLastTickEvents()).filter((line) => /acid/i.test(line.text))).toEqual([]);
   });
 
-  it('draws the spit count from 7–12', () => {
+  it('draws the spit count from the scale-1 range, 7–10', () => {
     const counts = new Set<number>();
     for (const stand of [
       [33, 37],
@@ -226,8 +226,7 @@ describe('Great Olm Acid phase', () => {
         }
       }
     }
-    for (const n of counts) expect(n === 7 || n === 8 || n === 9 || n === 10 || n === 11 || n === 12).toBe(true);
-    expect(counts.size).toBeGreaterThan(2);
+    expect([...counts].sort((a, b) => a - b)).toEqual([7, 8, 9, 10]);
   });
 
   it('lands each spray pool a tick after its spit’s hit delay, with its splash, for 14 ticks', () => {

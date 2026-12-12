@@ -251,16 +251,15 @@ const OLM_ACID_POOL_POISON_SEVERITY = 10;
 const OLM_ACID_SPRAY_BASE_END_CYCLES = 46;
 const OLM_ACID_SPRAY_CYCLES_PER_TILE = 10;
 /**
- * Spits per Acid Spray, weighted as observed in live kills (136 casts: 7 ×34, 8 ×59, 9 ×25, 10 ×8,
- * 11 ×5, 12 ×5). The rule behind the count is unsettled (great-olm-open-questions.md).
+ * Spits per Acid Spray at raid scale 1, weighted as seen in solo kills (16 casts in live kills and
+ * RSProx `sub-843`, `sub-3282`, `sub-3285`: 7 ×3, 8 ×9, 9 ×3, 10 ×1). Larger raids probably throw more:
+ * group raids reach 12 and RSProx `sub-820`, at hidden scale 53, 15 (great-olm-open-questions.md).
  */
 const OLM_ACID_SPRAY_COUNT_WEIGHTS: readonly (readonly [count: number, weight: number])[] = [
-  [7, 34],
-  [8, 59],
-  [9, 25],
-  [10, 8],
-  [11, 5],
-  [12, 5],
+  [7, 3],
+  [8, 9],
+  [9, 3],
+  [10, 1],
 ];
 const OLM_ACID_DRIP_MESSAGE = 'The Great Olm has smothered you in acid. It starts to drip off slowly.';
 /** Sent as `<col=ff0000>` (RSProx). */
@@ -389,8 +388,10 @@ const FLAME_WALL_BLOCK_TICKS = 2;
 const FLAME_WALL_FIRE_SPAWN_TICKS = 4;
 const FLAME_WALL_EXPIRY_TICKS = 11;
 /**
- * Typeless damage of a leap off a wall tile and of the scorch at expiry, the ranges observed in live
- * kills and RSProx `sub-820` (the Wiki's 8-10 and 50-65 are narrower; open questions item 32).
+ * Typeless damage of a leap off a wall tile and of the scorch at expiry: the ranges observed in group
+ * raids only (live kills and RSProx `sub-820`, raid scale 54). No solo raid shows either and neither
+ * shows a trend with scale, so they stand for scale 1 (the Wiki's 8-10 and 50-65 are narrower; open
+ * questions item 32).
  */
 const FLAME_WALL_LEAP_DAMAGE = { min: 5, max: 10 } as const;
 const FLAME_WALL_SCORCH_DAMAGE = { min: 41, max: 65 } as const;
@@ -2125,7 +2126,7 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Acid Spray (short tier: 48t own cooldown, plus the shared elemental one), with no chat line: 7–12
+   * Acid Spray (short tier: 48t own cooldown, plus the shared elemental one), with no chat line: 7–10
    * `acidSpit` (`1354`) on distinct floor tiles in the rows the head faces, sent in row order. Each
    * pool appears a tick after its spit's hit delay, in the later delayed-action timing the simulator
    * keeps (RSProx: the earlier timing shows it on the hit delay itself).
@@ -2162,7 +2163,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Flame Wall: walls of fire on the rows either side of the target's start-of-tick row
-   * (https://oldschool.runescape.wiki/w/Great_Olm; RSProx `sub-3282`/`sub-3285`/`sub-3389`). With the
+   * (https://oldschool.runescape.wiki/w/Great_Olm; RSProx `sub-3282`, `sub-3285`, Challenge Mode `sub-3389`). With the
    * target on a row with no room for both walls ({@link canSpawnOlmFlameWallAt}) the attack fails (Wiki)
    * and Olm does nothing in its place, as in the blank Flame-phase attacks observed in live kills (open
    * questions item 32). Neither outcome sends a chat line.
@@ -3004,7 +3005,7 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * A Targeted Falling Crystals drop: on the target's start-of-tick tile (RSProx `sub-820`, `sub-3285`;
+   * A Targeted Falling Crystals drop: on the target's start-of-tick tile (RSProx `sub-3282`, `sub-3285`;
    * observed in live kills on 613 of 622 drops aimed at the observed player), so a player who keeps moving has two
    * steps before it lands. Like the crystal waves, the toggles skip drops without stopping the schedule.
    */
@@ -3314,7 +3315,8 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * Flame Walls, in the later delayed-action timing: at cast + 2 the wall tiles block and a player on one
    * leaps off it; at cast + 4 a Fire stands on each tile still blocking; at cast + 11 the walls and Fires
-   * go, scorching a player still on the corridor row (RSProx `sub-3282`/`sub-3285`/`sub-3389`). Douses
+   * go, scorching a player still on the corridor row (RSProx `sub-3282`, `sub-3285`, Challenge Mode
+   * `sub-3389`; the leap and scorch from `sub-820`). Douses
    * open their tiles here, as does a Fire killed outright (an area spell's splash): its tile stops blocking.
    */
   private stepFlameWalls(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {

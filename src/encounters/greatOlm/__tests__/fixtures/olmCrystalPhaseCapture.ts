@@ -1,9 +1,9 @@
 import type { Coordinate } from '../../../../types/simulation';
 
-// Facts extracted from the RSProx captures `sub-820` (raid scale 54; a party of 4, one player in the Olm
-// room), `sub-843`, `sub-3282` and `sub-3285` (solo raids at raid scale 1): every Crystal Bomb and Targeted
-// Falling Crystals cast in them. Tiles are local to region 12889 (`x - 3200`, `y - 5696` of the capture's
-// instance coordinates). Offsets are ticks after the cast.
+// Facts extracted from the RSProx captures `sub-820` (raid scale 54, four players in the Olm room), `sub-843`,
+// `sub-3282` and `sub-3285` (solo raids at raid scale 1): every Crystal Bomb and Targeted Falling Crystals
+// cast in them. Tiles are local to region 12889 (`x - 3200`, `y - 5696` of the capture's instance
+// coordinates). Offsets are ticks after the cast.
 //
 // `idle` is the tick, after the cast, of the head's return to its idle seq: 3 in Olm's later delayed-action
 // timing (the one the simulator keeps, great-olm-policy.md), 2 in the other; `null` when none followed
