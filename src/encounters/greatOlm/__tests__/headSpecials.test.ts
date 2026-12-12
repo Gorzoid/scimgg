@@ -29,6 +29,18 @@ const ELEMENTAL_ATTACKS: readonly {
     minGap: 80,
     castIn: (events) => projectilesOf(events, OLM_SPOTANIMS.acidSpit).some((spit) => spit.target.kind === 'actor'),
   },
+  {
+    name: 'Flame Wall',
+    element: 'flame',
+    minGap: 80,
+    castIn: (events) => projectilesOf(events, OLM_SPOTANIMS.fireWallTravel1).length > 0,
+  },
+  {
+    name: 'Deep Burn',
+    element: 'flame',
+    minGap: 80,
+    castIn: (events) => projectilesOf(events, OLM_SPOTANIMS.burnProjectile).length > 0,
+  },
 ];
 const SHARED_ELEMENTAL_GAP = 20;
 const OPENING_LOCKOUT_ATTACKS = 3;
@@ -42,6 +54,8 @@ const HEAD_ATTACK_SPOTANIMS = [
   OLM_SPOTANIMS.meleeSphere,
   OLM_SPOTANIMS.acidSpit,
   OLM_SPOTANIMS.healSpit,
+  OLM_SPOTANIMS.fireWallTravel1,
+  OLM_SPOTANIMS.burnProjectile,
 ];
 const STAND: [number, number] = [33, 44];
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -155,17 +169,30 @@ describe('Great Olm head specials', () => {
       phaseHeadAttackCount: number;
       phaseSpecialCooldown: number;
       acidDripCooldown: number;
+      flameWallCooldown: number;
       prayerSphereCooldown: number;
       performHeadAttack: (...args: unknown[]) => void;
     };
 
     /** One P1 head attack past the opening lockout, with every cooldown off, on scripted rolls. */
-    function headAttack(specials: boolean, rolls: readonly number[]) {
-      const engine = createOlmTestEngine(STAND, { olmSpecials: specials, olmElement: 'acid' }, 1);
+    function headAttack(
+      specials: boolean,
+      rolls: readonly number[],
+      element: OlmElement = 'acid',
+      playerPos: [number, number] = STAND,
+    ) {
+      const engine = createOlmTestEngine(STAND, { olmSpecials: specials, olmElement: element }, 1);
       const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
       const internals = encounter as unknown as HeadAttackInternals;
       const fired: string[] = [];
-      for (const method of ['fireAcidDrip', 'fireAcidSpray', 'firePrayerSphere', 'fireStandardAutoAttack']) {
+      for (const method of [
+        'fireAcidDrip',
+        'fireAcidSpray',
+        'fireFlameWall',
+        'fireDeepBurn',
+        'firePrayerSphere',
+        'fireStandardAutoAttack',
+      ]) {
         vi.spyOn(encounter as unknown as Record<string, () => void>, method).mockImplementation(() => {
           fired.push(method);
         });
@@ -177,7 +204,7 @@ describe('Great Olm head specials', () => {
       internals.performHeadAttack(
         world.getNpc(OLM_HEAD_ACTOR_ID),
         world.getPlayer(),
-        {},
+        { playerPos },
         { olmSpecials: specials },
         {},
       );
@@ -186,6 +213,7 @@ describe('Great Olm head specials', () => {
         draws,
         shared: internals.phaseSpecialCooldown,
         drip: internals.acidDripCooldown,
+        ...(element === 'flame' ? { flameWall: internals.flameWallCooldown } : {}),
       };
     }
 
@@ -194,6 +222,25 @@ describe('Great Olm head specials', () => {
       const rolls = [0.5, 0.05, 0, 0.01];
       expect(headAttack(true, rolls)).toEqual({ fired: ['fireAcidDrip'], draws: 3, shared: 20, drip: 80 });
       expect(headAttack(false, rolls)).toEqual({ fired: ['fireStandardAutoAttack'], draws: 3, shared: 20, drip: 80 });
+    });
+
+    it('starts no cooldown with a Flame Wall picked on a Flame Skip row, the head attacking with nothing', () => {
+      // Style roll, special roll, pick (the first flame candidate, Flame Wall). Row 35 leaves no room.
+      const rolls = [0.5, 0.05, 0, 0.01];
+      expect(headAttack(true, rolls, 'flame')).toMatchObject({ fired: ['fireFlameWall'], shared: 20, flameWall: 80 });
+      expect(headAttack(true, rolls, 'flame', [33, 35])).toMatchObject({
+        fired: [],
+        draws: 3,
+        shared: 0,
+        flameWall: 0,
+      });
+      // Off, the auto that stands in for a picked special fires, and still no cooldown starts.
+      expect(headAttack(false, rolls, 'flame', [33, 35])).toMatchObject({
+        fired: ['fireStandardAutoAttack'],
+        draws: 3,
+        shared: 0,
+        flameWall: 0,
+      });
     });
 
     it('rolls for a Prayer Sphere only when the special roll fails, as with it on', () => {

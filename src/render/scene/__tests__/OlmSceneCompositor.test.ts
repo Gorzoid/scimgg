@@ -941,4 +941,31 @@ describe('OlmSceneCompositor stale cues', () => {
     expect(poolPolygons({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
     compositor.dispose();
   });
+
+  it('paints the 2D hazard overlay of a recording made before the Flame phase, which lacks its fields', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { flameWalls, burnTicksRemaining, ...older } = state.encounter.state;
+    const compositor = new OlmSceneCompositor();
+    // The corridor tile the player stands on, [32, 44], painted as a 2D polygon from its south-west corner.
+    const corridorPolygons = (frame: typeof state) => {
+      const queue = createQueue();
+      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, frame, 0, true, {});
+      return queue.commands.filter(
+        (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === 320 && cmd.points[0]?.y === 440,
+      );
+    };
+    expect(flameWalls).toEqual([{ corridorY: 44 }]);
+    expect(burnTicksRemaining).toBe(0);
+    expect(corridorPolygons(state)).toHaveLength(1);
+    expect(corridorPolygons({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
+    compositor.dispose();
+  });
 });
