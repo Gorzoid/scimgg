@@ -86,7 +86,7 @@ export type OlmElementState = OlmElement | 'empowered';
 /**
  * The element's name in the rise's chat line is sent in this color (RSProx `<col=00ff00>acid</col>`;
  * `<col=ff0000>flame</col>` in `sub-843`, `sub-3282` and `sub-820`; `<col=ff00ff>crystal</col>` in
- * `sub-820`, `sub-843`, `sub-3282`, `sub-3285` and `sub-3389`).
+ * `sub-820`, `sub-843`, `sub-3282`, `sub-3285` and the Challenge Mode `sub-3389`).
  */
 export const OLM_ELEMENT_CHAT_COLORS: Record<OlmElement, string> = {
   acid: '#00ff00',

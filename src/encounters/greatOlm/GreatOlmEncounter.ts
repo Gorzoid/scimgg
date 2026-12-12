@@ -330,14 +330,16 @@ const OLM_SLOW_PROJECTILE_CYCLES_PER_TILE = 10;
  */
 const OLM_CRYSTAL_BOMB_DETONATE_TICKS = 11;
 /**
- * Bombs per cast in a solo raid: 1 in P1/P2 (RSProx `sub-3282`, `sub-3285`), 2 in P3 and the Head Phase
- * (RSProx `sub-843`; also observed in live solo kills). Larger teams throw more (open question 33).
+ * Bombs per cast at raid scale 1: 1 in P1/P2 (RSProx `sub-3282`, `sub-3285`), 2 in P3 and the Head Phase
+ * (RSProx `sub-843`), the same at every raid scale through 7 in live kills. Higher raid scales throw more
+ * (open question 33).
  */
 const OLM_CRYSTAL_BOMB_COUNT = 1;
 const OLM_CRYSTAL_BOMB_COUNT_EMPOWERED = 2;
 /**
  * A bomb deals `15 * (4 - d)` typeless to a player whose start-of-tick tile is `d <= 3` tiles (Chebyshev)
- * from it: observed in live kills as 15 at 3 tiles, 30 at 2 and at least 39 at 1, nothing from 4.
+ * from it: observed in live kills at raid scales 2–9 as 15 at 3 tiles, 30 at 2 and at least 39 at 1,
+ * nothing from 4.
  * The 60 on the bomb's own tile is extrapolated (Wiki Great_Olm: "The minimum amount of damage dealt
  * is 15, increasing by an additional 15 damage for every tile closer to it"; open question 33).
  */

@@ -607,16 +607,21 @@ small recurring gains, separate from the pre-final head damage restoration in it
     its flight time, as every bomb of a cast detonates at cast + 11 (+ 10 in the other delayed-action
     timing). Still open:
     - *Damage on a bomb's own tile*: `15 * (4 - d)` fits 15 at 3 tiles, 30 at 2 and the HP-capped 39
-      at 1 seen in live kills and the Wiki's "increasing by an additional 15 damage for every tile
-      closer"; no recorded player stood on a bomb, so the simulator's 60 there is extrapolated. The
-      RSProx captures read 13 and 26, which are 15 and 30 under the 15% damage reduction found for
-      Crystal Burst (item 14), and are not used for damage.
-    - *Targeted crystal damage range*: live kills show 9–20 over 61 hits (one 9), the Wiki "up to
-      15-20"; the simulator rolls 10–20.
-    - *Bomb count by team size*: solo raids throw 1 in P1/P2 and 2 in P3 and the Head Phase; the group
-      captures throw one more with the P3/Head Phase seqs too (`4` and `5` in `sub-820`), but how the
-      base count grows with the team is not settled (the Wiki's "up to three at most; two for
-      smaller groups" is outdated). The simulator is solo.
+      at 1 seen in live kills at raid scales 2–9 and the Wiki's "increasing by an additional 15
+      damage for every tile closer"; no recorded player stood on a bomb, so the simulator's 60 there
+      is extrapolated. The RSProx captures read 13 and 26 at raid scales 1 and 54 alike, which are 15
+      and 30 under the 15% damage reduction found for Crystal Burst (item 14), and are not used for
+      damage.
+    - *Targeted crystal damage range*: live kills show 9–20 over 61 hits (one 9), pooled over raid
+      scales 1–15 with the same spread at each (scale 1: 14 and 19); the Wiki gives "up to 15-20".
+      The simulator rolls 10–20.
+    - *Bomb count by raid scale*: the count follows the raid's hidden scale, not its party size. It is 1
+      in P1/P2 and 2 in P3 and the Head Phase at raid scale 1 (RSProx `sub-843`, `sub-3282`, `sub-3285`)
+      and at every scale through 7 in live kills (parties of 1–5); one live P1/P2 cast at scale 3 threw
+      2 (1 of 67 P1/P2 casts at scales 1–7), unexplained. Higher scales throw more: 3 in P3 and the Head
+      Phase at scale 9, 2 and 3 at scale 15, and 4 and 5 in `sub-820` (scale 54, a party of 4 with one
+      player in the Olm room). The rule above scale 7 is not settled (the Wiki's "up to three at most;
+      two for smaller groups" is outdated). The simulator implements scale 1.
     - *Targeted Falling Crystals through a head fall*: no capture has a cast running when the head
       fell; the simulator stops the remaining drops at a P1/P2 fall (those already dropped land).
     - *Trimmed cache*: spotanims `40`, `246`, `1352` and `1353`, LOC `29766` and sounds `324` and

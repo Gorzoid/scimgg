@@ -2802,7 +2802,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
   });
 
   it('opens a Crystal phase with "The Great Olm rises with the power of crystal.", crystal in magenta', () => {
-    // RSProx `sub-820`, `sub-843`, `sub-3282`, `sub-3285`, `sub-3389`: `<col=ff00ff>crystal</col>`.
+    // RSProx `sub-820`, `sub-843`, `sub-3282`, `sub-3285`, `sub-3389` (Challenge Mode): `<col=ff00ff>crystal</col>`.
     const engine = makeEngine({ olmElement: 'crystal' }, [33, 44], 5);
     engine.advanceTick([33, 44]);
     expect(chatLinesOf(engine.getLastTickEvents())).toEqual([
