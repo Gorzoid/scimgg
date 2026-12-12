@@ -1626,9 +1626,7 @@ export class SimulationEngine {
     if (this.walkTargetDiscarded) {
       movementResult = { position: [...player.position] as Coordinate, stepTiles: [] };
     } else if (interactionNpc) {
-      movementResult = this.isInNpcInteractionReach(player.position, interactionNpc)
-        ? { position: [...player.position] as Coordinate, stepTiles: [] }
-        : playerMoveToNpc(player.position, interactionNpc.position, interactionNpc.size, shouldRun);
+      movementResult = playerMoveToNpc(player.position, interactionNpc.position, interactionNpc.size, shouldRun);
     } else if (attackNpc !== undefined && canPlayerStartAttackOn(player, attackNpc) && attackNpc.kind === 'npc') {
       const npc = attackNpc as NpcActor;
       const { attackRange, meleeReach } = resolvePlayerAttackParams(player, {
@@ -1703,7 +1701,12 @@ export class SimulationEngine {
       npcMovements,
       setProtectionPrayer,
     );
-    if (interactionNpc && !this.walkTargetDiscarded && this.isInNpcInteractionReach(player.position, interactionNpc)) {
+    if (
+      interactionNpc &&
+      !this.walkTargetDiscarded &&
+      isInAttackRange(player.position, interactionNpc.position, interactionNpc.size, 1, true) &&
+      !isUnderNpc(player.position, interactionNpc.position, interactionNpc.size)
+    ) {
       player.pendingNpcInteraction = undefined;
       this.encounter.onNpcInteraction?.({ kind: 'npcInteraction', targetId: interactionNpc.id }, postPlayerMoveCtx);
     }
@@ -3058,14 +3061,6 @@ export class SimulationEngine {
    */
   public acceptsEncounterInput(input: EncounterInput): boolean {
     return this.encounter.acceptsInput?.(input, this.buildEngineContext()) ?? false;
-  }
-
-  /** Beside the interaction's NPC (not under it), by the encounter's reach for it (`npcInteractionReach`). */
-  private isInNpcInteractionReach(position: Coordinate, npc: NpcActor): boolean {
-    const reach = this.encounter.npcInteractionReach?.(npc.id) ?? 'cardinal';
-    return (
-      isInAttackRange(position, npc.position, npc.size, 1, true, reach) && !isUnderNpc(position, npc.position, npc.size)
-    );
   }
 
   private getNpcInteractionTarget(player: PlayerActor): NpcActor | null {

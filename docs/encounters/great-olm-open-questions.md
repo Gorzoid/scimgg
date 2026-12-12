@@ -399,7 +399,7 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     - *Implemented*: `GreatOlmEncounter.shovePlayerOffTile()` selects uniformly at random from the
       walkable adjacent 8-neighbors via `this.random()` (draw order unchanged), then calls the
       engine's forced-move primitive, `ctx.forceMovePlayer(to, { sequenceId: 1114 })`
-      (`OLM_CRYSTAL_BURST_SHOVE_SEQ`, a `_SEQ` constant so `scripts/trim-cache.ts` keeps it):
+      (`OLM_KNOCKBACK_SEQ`, a `_SEQ` constant so `scripts/trim-cache.ts` keeps it):
       - *Engine*: the true tile moves to `to` at once (collision flags reconciled), the walk path,
         `isMoving` and `isRunning` clear, and the player's own turn on `t` is held: no step and no
         attack, with the attack target and any NPC interaction kept, so an attack due on `t`
@@ -566,20 +566,24 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
       must be re-trimmed (`fetch-cache`) before they show and play in a build.
 
-31. **Douse requirement**: in the game the Fire's `Douse` option casts a water or ice spell the
-    player has the runes for (RSProx `sub-3285`) or uses a watering can, and otherwise fails with "The
-    magical fire doesn't seem likely to be affected by anything you're carrying." (the watering can
-    and the failure line observed in live kills). The simulator douses whatever the player carries
-    ([policy](./great-olm-policy.md)).
-    Which spells qualify and how the spell's cast, its animation and its runes fit in are unsettled;
-    checking the inventory needs player state the encounter does not read today. Douse itself works
-    from a diagonal tile too (`sub-3285`: `opnpc1` from `(35, 50)` on the Fire at `(34, 49)`).
+31. **Douse requirement and range**: in the game the Fire's `Douse` option casts a water or ice spell
+    the player has the runes for (RSProx `sub-3285`) or uses a watering can, and otherwise fails with
+    "The magical fire doesn't seem likely to be affected by anything you're carrying." (the watering
+    can and the failure line observed in live kills). It works at range, on the click's tick with no
+    approach: observed in live kills from 1 to 8 tiles with a spell (8 tiles in 3 of 20 recorded
+    douses) and 1 or 2 with a watering can; `sub-3285` shows one from a diagonal tile. Whether the
+    range, line of sight or another rule limits it is not known. The simulator walks the player to an
+    edge-adjacent tile and douses on arrival, whatever the player carries
+    ([policy](./great-olm-policy.md)). Which spells qualify and how the spell's cast, its animation and
+    its runes fit in are unsettled; checking the inventory needs player state the encounter does not
+    read today.
 
 32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
-    - *Scorch*: the Wiki gives 50–65. Scorches of 41, 42, 45, 50, 52, 53, 56 and 60–65 were observed
-      in live kills, with a protection prayer on and no shield that reduces them, and 49 in RSProx
-      `sub-820` (a Grid Master raid). 37 and 40, and several of 20–32, also fell on scorch ticks and
-      may be other hits. The simulator uses 41–65.
+    - *Scorch*: the Wiki gives 50–65. In live kills the recorder took 41, 42, 45, 61 and 65 with the
+      scorch line, with a protection prayer on and no shield that reduces them; other players on the
+      corridor row took 42, 52, 53, 56, 60, 62, 63 and 64 at expiry. RSProx `sub-820` (a Grid Master
+      raid) has 49. The simulator uses 41–65. It scorches a player on the corridor row whatever the
+      column, a Shadow alcove included; whether the game does is unverified.
     - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 9 in `sub-820`;
       12 and 16 were also seen, probably with another hit. The simulator uses 5–10.
     - *Flame Skip*: in live kills every cast was centred on rows `36..50` (both ends repeatedly), so a
@@ -590,6 +594,9 @@ small recurring gains, separate from the pre-final head damage restoration in it
       rows.
     - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
       the simulator leaps the player into the corridor; no recording shows the game's choice.
+    - *Deep Burn's floor*: the simulator drains Attack, Strength, Defence, Ranged and Magic to no less
+      than 1, where the engine's shared stat drain stops at 0; no recording settles it (`sub-843`'s
+      drains start from far higher levels).
     - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1351` and sounds `585`, `740`, `1876` and
       `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.

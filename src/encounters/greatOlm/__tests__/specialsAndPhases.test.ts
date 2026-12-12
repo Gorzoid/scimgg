@@ -9,14 +9,13 @@ import { createOlmLeftClawActor, OLM_CLENCHED_CLAW_ATTACK_MESSAGE } from '../../
 import {
   OLM_ANCIENT_CHEST_LOC_ID,
   OLM_CHEST_CRYSTAL_LOC_ID,
-  OLM_CRYSTAL_BURST_SHOVE_SEQ,
   OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_FIRE_WALL_ACTOR_PREFIX,
-  OLM_FLAME_WALL_LEAP_SEQ,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_ACTOR_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_HEAD_HIDDEN_LOC_ID,
+  OLM_KNOCKBACK_SEQ,
   OLM_LEFT_CLAW_ACTIVE_LOC_ID,
   OLM_LEFT_CLAW_ACTOR_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
@@ -1643,20 +1642,6 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(flameEngine.getState().playerPosition).toEqual([32, 46]);
   });
 
-  it('douses a Fire from a diagonal tile without stepping', () => {
-    const engine = makeEngine({}, [33, 44], 32);
-    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
-    for (let i = 0; i < 4; i++) engine.advanceTick([33, 44]);
-    const diagonalFire = engine
-      .getState()
-      .npcs.find((n) => n.id.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX) && n.position[0] === 32 && n.position[1] === 45);
-    if (!diagonalFire) throw new Error('No Fire on [32, 45]');
-    engine.applyAction({ type: 'npcInteraction', targetId: diagonalFire.id });
-    engine.advanceTick([33, 44]);
-    expect(engine.getState().playerPosition).toEqual([33, 44]);
-    expect(hasGameMessage(engine, 'You douse the flame.')).toBe(true);
-  });
-
   it('opens a Fire tile when the Fire dies, such as to an area spell splash', () => {
     const engine = makeEngine({}, [32, 44], 32);
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
@@ -3269,9 +3254,9 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(outerEngine.didLastTickDiscardWalkTarget()).toBe(true);
     // A forced move with the knockback seq 1114 (RSProx `sub-820`).
     expect(outerEngine.getLastTickEvents().filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
-      { from: [33, 45], to: [33, 46], sequenceId: OLM_FLAME_WALL_LEAP_SEQ },
+      { from: [33, 45], to: [33, 46], sequenceId: OLM_KNOCKBACK_SEQ },
     ]);
-    expect(OLM_FLAME_WALL_LEAP_SEQ).toBe(1114);
+    expect(OLM_KNOCKBACK_SEQ).toBe(1114);
     const leapHit = outerEngine.getState().damageHistory.find((h) => h.source === 'OlmFlameWall');
     expect(leapHit?.attackType).toBe('typeless');
     expect(leapHit?.baseDamage).toBeGreaterThanOrEqual(5);
@@ -3464,7 +3449,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(state.playerPosition).not.toEqual([34, 44]);
     expect(state.playerForcedMove).toEqual({ from: [34, 44], to: state.playerPosition });
     expect(events.filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
-      { from: [34, 44], to: state.playerPosition, sequenceId: OLM_CRYSTAL_BURST_SHOVE_SEQ },
+      { from: [34, 44], to: state.playerPosition, sequenceId: OLM_KNOCKBACK_SEQ },
     ]);
     expect(events.some((ev) => ev.type === 'attack_started' && ev.sourceId === 'player')).toBe(false);
     expect(engine.getAttackTarget()).toBe(OLM_LEFT_CLAW_ACTOR_ID);
