@@ -571,8 +571,10 @@ small recurring gains, separate from the pre-final head damage restoration in it
     the player has the runes for (RSProx `sub-3285`) or uses a watering can, and otherwise fails with
     "The magical fire doesn't seem likely to be affected by anything you're carrying." (the watering
     can and the failure line observed in live kills). It works at range, on the click's tick with no
-    approach: observed in live kills from 1 to 8 tiles with a spell (8 tiles in 3 of 20 recorded
-    douses) and 1 or 2 with a watering can; `sub-3285` shows one from a diagonal tile. Whether the
+    approach: observed in live group raids from 1 to 8 tiles with a spell (8 tiles in 3 of 20
+    recorded douses) and 1 or 2 with a watering can. The four solo douses in RSProx (`sub-3282`,
+    `sub-3285` twice, the Challenge Mode `sub-3389`) were all from 1 tile, two of them from a diagonal
+    tile. Whether the
     range, line of sight or another rule limits it is not known. The simulator walks the player to an
     edge-adjacent tile and douses on arrival, whatever the player carries
     ([policy](./great-olm-policy.md)). Which spells qualify and how the spell's cast, its animation and
@@ -580,12 +582,16 @@ small recurring gains, separate from the pre-final head damage restoration in it
     read today.
 
 32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
-    - *Scorch*: the Wiki gives 50–65. In live kills the recorder took 41, 42, 45, 61 and 65 with the
-      scorch line, with a protection prayer on and no shield that reduces them; other players on the
-      corridor row took 42, 52, 53, 56, 60, 62, 63 and 64 at expiry. RSProx `sub-820` (a Grid Master
-      raid) has 49. The simulator uses 41–65. It scorches a player on the corridor row whatever the
+    - *Leap and scorch samples*: every leap and scorch sample comes from a group raid: live kills at
+      raid scales 2 to 15, and RSProx `sub-820` (raid scale 54, four players in the Olm room). No solo
+      raid shows either, and neither range shows a trend with scale (one scale-2 raid alone scorched
+      45 to 65), so the simulator keeps the observed ranges for scale 1.
+    - *Scorch*: the Wiki gives 50–65. In live kills the recording player took 41, 42, 45, 61 and 65
+      with the scorch line, with a protection prayer on and no shield that reduces them; other players
+      on the corridor row took 52, 53, 56, 60, 62, 63 and 64 at expiry. `sub-820` has 49. The
+      simulator uses 41–65. It scorches a player on the corridor row whatever the
       column, a Shadow alcove included; whether the game does is unverified.
-    - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 9 in `sub-820`;
+    - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 7 and 9 in `sub-820`;
       12 and 16 were also seen, probably with another hit. The simulator uses 5–10.
     - *Flame Skip*: in live kills every cast was centered on rows `36..50` (both ends repeatedly), so a
       target on `y <= 35` fails. No cast was ever centered on row 51 or above, which fits the north

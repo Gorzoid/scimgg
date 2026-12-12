@@ -343,8 +343,10 @@ const FLAME_WALL_BLOCK_TICKS = 2;
 const FLAME_WALL_FIRE_SPAWN_TICKS = 4;
 const FLAME_WALL_EXPIRY_TICKS = 11;
 /**
- * Typeless damage of a leap off a wall tile and of the scorch at expiry, the ranges observed in live
- * kills and RSProx `sub-820` (the Wiki's 8-10 and 50-65 are narrower; open questions item 32).
+ * Typeless damage of a leap off a wall tile and of the scorch at expiry: the ranges observed in group
+ * raids only (live kills and RSProx `sub-820`, raid scale 54). No solo raid shows either and neither
+ * shows a trend with scale, so they stand for scale 1 (the Wiki's 8-10 and 50-65 are narrower; open
+ * questions item 32).
  */
 const FLAME_WALL_LEAP_DAMAGE = { min: 5, max: 10 } as const;
 const FLAME_WALL_SCORCH_DAMAGE = { min: 41, max: 65 } as const;
@@ -2063,7 +2065,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Flame Wall: walls of fire on the rows either side of the target's start-of-tick row
-   * (https://oldschool.runescape.wiki/w/Great_Olm; RSProx `sub-3282`/`sub-3285`/`sub-3389`). With the
+   * (https://oldschool.runescape.wiki/w/Great_Olm; RSProx `sub-3282`, `sub-3285`, Challenge Mode `sub-3389`). With the
    * target on a row with no room for both walls ({@link canSpawnOlmFlameWallAt}) the attack fails (Wiki)
    * and Olm does nothing in its place, as in the blank Flame-phase attacks observed in live kills (open
    * questions item 32). Neither outcome sends a chat line.
@@ -3054,7 +3056,8 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * Flame Walls, in the later delayed-action timing: at cast + 2 the wall tiles block and a player on one
    * leaps off it; at cast + 4 a Fire stands on each tile still blocking; at cast + 11 the walls and Fires
-   * go, scorching a player still on the corridor row (RSProx `sub-3282`/`sub-3285`/`sub-3389`). Douses
+   * go, scorching a player still on the corridor row (RSProx `sub-3282`, `sub-3285`, Challenge Mode
+   * `sub-3389`; the leap and scorch from `sub-820`). Douses
    * open their tiles here, as does a Fire killed outright (an area spell's splash): its tile stops blocking.
    */
   private stepFlameWalls(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {

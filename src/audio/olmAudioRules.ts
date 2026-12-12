@@ -104,7 +104,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
           });
         } else if (proj.spotAnimId === OLM_SPOTANIMS.fireWallTravel1) {
           // Once a cast for its two lead projectiles, from the mouth; nothing sounds at the walls' expiry
-          // (RSProx `sub-3282`/`sub-3285`/`sub-3389`).
+          // (RSProx `sub-3282`, `sub-3285`, Challenge Mode `sub-3389`).
           pushLaunchOnce({
             id: 3750,
             delayCycles: 12,
