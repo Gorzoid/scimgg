@@ -362,7 +362,7 @@ export class OlmSceneCompositor extends SceneCompositor {
     if (is2D) {
       const toCoord = (p: { readonly x: number; readonly y: number }): Coordinate => [p.x, p.y];
       const hazardLayers = [
-        [state.acidPools.map(toCoord), OVERLAY_COLORS.acid, 'olm-acid', 0.006],
+        [(state.acidPools ?? []).map(toCoord), OVERLAY_COLORS.acid, 'olm-acid', 0.006],
         [state.crystalBursts.map(toCoord), OVERLAY_COLORS.crystal, 'olm-cburst', 0.008],
         [state.lightningBolts.map(toCoord), OVERLAY_COLORS.lightning, 'olm-lightning', 0.01],
         [state.portals.map(toCoord), OVERLAY_COLORS.portal, 'olm-portal', 0.011],

@@ -934,7 +934,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(olmState(engine).portals).toHaveLength(1);
   });
 
-  it('keeps Prayer Spheres with Specials off, which only removes claw specials, Life Siphon and falling crystals', () => {
+  it('keeps Prayer Spheres with Specials & Elements off, which removes claw specials, elemental attacks, Life Siphon and falling crystals', () => {
     const p1 = makeEngine({ olmAttacks: true, olmSpecials: false }, [33, 44], 77);
     const p1Projectiles = new Set<number>();
     for (let t = 1; t <= 600; t++) {

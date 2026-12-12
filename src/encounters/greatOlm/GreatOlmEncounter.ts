@@ -241,7 +241,7 @@ const OLM_ACID_SPRAY_CYCLES_PER_TILE = 10;
 /**
  * Spits per Acid Spray at raid scale 1, weighted as seen in solo kills (16 casts in live kills and
  * RSProx `sub-843`, `sub-3282`, `sub-3285`: 7 ×3, 8 ×9, 9 ×3, 10 ×1). Larger raids probably throw more:
- * group raids reach 12 and RSProx `sub-820`, at hidden scale 53, 15 (great-olm-open-questions.md).
+ * group raids reach 12 and RSProx `sub-820`, at hidden scale 53, 15 (open question 30).
  */
 const OLM_ACID_SPRAY_COUNT_WEIGHTS: readonly (readonly [count: number, weight: number])[] = [
   [7, 3],
@@ -358,8 +358,7 @@ function olmLightningBindTicks(phase: OlmPhase): number {
 /**
  * The rows an Acid Spray lands in, set by the mouth's row on either wall (every spit in RSProx `sub-820`
  * and in live kills): rows 35–45 facing south (mouth row 42), 39–50 facing the middle (44) and 44–52
- * facing north (46). Within them the tiles look random; the exact rule is unsettled
- * (great-olm-open-questions.md).
+ * facing north (46). Within them the tiles look random; the exact rule is unsettled (open question 30).
  */
 function acidSprayRows(mouth: Coordinate): readonly [number, number] {
   if (mouth[1] < OLM_ARENA_RECT.centerY) return [35, 45];
@@ -377,6 +376,15 @@ const PROTECTION_PRAYERS: ReadonlySet<PrayerType> = new Set([
   PrayerType.ProtectRange,
   PrayerType.ProtectMelee,
 ]);
+
+/**
+ * A head special eligible this attack. Picking it starts its own cooldown (and the shared elemental
+ * one) whether it then fires or, with Specials & Elements off, a standard auto fires in its place.
+ */
+interface HeadSpecialCandidate {
+  readonly startCooldown: () => void;
+  readonly fire: () => void;
+}
 
 interface PendingPrayerSphere {
   readonly sphere: PrayerSphereType;
@@ -1596,9 +1604,14 @@ export class GreatOlmEncounter implements Encounter {
    * 2. Collect the eligible specials: the phase's elemental attacks off their own cooldowns (only
    *    once the shared 20t cooldown and the 3-attack phase-start lockout allow), plus Head Phase Life
    *    Siphon (independent 80t cooldown, not gated by the shared elemental cooldown). If any are
-   *    eligible, roll 1/3 (P1/P2) or 1/2 (P3/Head) and on success fire one of them, picked uniformly.
+   *    eligible, roll 1/3 (P1/P2) or 1/2 (P3/Head) and on success pick one of them uniformly. The pick
+   *    starts the shared cooldown (Life Siphon's too) and its own.
    * 3. On a failed special roll or when no special is eligible, roll 1/12 for a Prayer Sphere
    *    (subject to its own 20t cooldown), otherwise fire a standard Magic/Ranged auto.
+   *
+   * With Specials & Elements off, the elemental attacks are still collected and picked, with their
+   * cooldowns, but a standard auto fires in their place, so the roll and the Prayer Sphere rate stay
+   * as with the toggle on (great-olm-policy.md, Practice Controls). Life Siphon leaves the roll.
    */
   private performHeadAttack(
     head: NpcActor,
@@ -1616,24 +1629,45 @@ export class GreatOlmEncounter implements Encounter {
       (this.phase === 'head' || phaseAttackIndex >= OLM_PHASE_SPECIAL_START_LOCKOUT_ATTACKS) &&
       this.phaseSpecialCooldown === 0;
     const specialsEnabled = mechanics.olmSpecials !== false;
-    const candidates: Array<() => void> = [];
+    const candidates: HeadSpecialCandidate[] = [];
 
-    if (elementalReady && specialsEnabled) {
+    if (elementalReady) {
       const hasAcid = this.element === 'acid' || this.element === 'empowered';
       if (hasAcid && this.acidDripCooldown === 0) {
-        candidates.push(() => this.fireAcidDrip(player, ctx, visuals));
+        candidates.push({
+          startCooldown: () => {
+            this.acidDripCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
+          },
+          fire: () => this.fireAcidDrip(player, ctx, visuals),
+        });
       }
       if (hasAcid && this.acidSprayCooldown === 0) {
-        candidates.push(() => this.fireAcidSpray(ctx, visuals));
+        candidates.push({
+          startCooldown: () => {
+            this.acidSprayCooldown = OLM_SHORT_ELEMENTAL_COOLDOWN_TICKS;
+          },
+          fire: () => this.fireAcidSpray(ctx, visuals),
+        });
       }
     }
 
     if (this.phase === 'head' && this.lifeSiphonCooldown === 0 && specialsEnabled) {
-      candidates.push(() => this.fireLifeSiphon(ctx, visuals));
+      candidates.push({
+        startCooldown: () => {
+          this.lifeSiphonCooldown = OLM_LIFE_SIPHON_COOLDOWN_TICKS;
+        },
+        fire: () => this.fireLifeSiphon(ctx, visuals),
+      });
     }
 
     if (candidates.length > 0 && this.random() < specialChance) {
-      candidates[Math.floor(this.random() * candidates.length)]();
+      const special = candidates[Math.floor(this.random() * candidates.length)];
+      // Life Siphon ignores the shared elemental cooldown but starts it: no elemental attack comes
+      // within 20 ticks of one (recordings: the next comes 23–48 ticks later in every Head Phase).
+      this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
+      special.startCooldown();
+      if (specialsEnabled) special.fire();
+      else this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
       return;
     }
 
@@ -1852,13 +1886,12 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Acid Drip (long tier: 80t own cooldown, plus the shared elemental one): an `acidSpit` (`1354`) at
-   * the player with an auto's flight (`46 + 5 * d`, ending at height 160 with no arc), the red chat
-   * line, and pools under the player from the next tick ({@link stepAcidPools}).
+   * Acid Drip (long tier: 80t own cooldown, plus the shared elemental one, both started by its pick in
+   * {@link performHeadAttack}): an `acidSpit` (`1354`) at the player with an auto's flight
+   * (`46 + 5 * d`, ending at height 160 with no arc), the red chat line, and pools under the player
+   * from the next tick ({@link stepAcidPools}).
    */
   private fireAcidDrip(player: PlayerActor, ctx: EncounterContext, visuals: VisualBatch): void {
-    this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
-    this.acidDripCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
     this.startAcidDrip(ctx.tick);
     emitGameMessage(ctx.tickEvents, OLM_ACID_DRIP_MESSAGE, OLM_ACID_DRIP_MESSAGE_COLOR);
     const dist = chebyshevDistance(olmMouthTile(this.side, this.headDirection), ctx.playerPos);
@@ -1878,14 +1911,12 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Acid Spray (short tier: 48t own cooldown, plus the shared elemental one), with no chat line: 7–10
-   * `acidSpit` (`1354`) on distinct floor tiles in the rows the head faces, sent in row order. Each
-   * pool appears a tick after its spit's hit delay, in the later delayed-action timing the simulator
-   * keeps (RSProx: the earlier timing shows it on the hit delay itself).
+   * Acid Spray (short tier: 48t own cooldown, plus the shared elemental one, both started by its pick),
+   * with no chat line: 7–10 `acidSpit` (`1354`) on distinct floor tiles in the rows the head faces,
+   * sent in row order. Each pool appears a tick after its spit's hit delay, in the later delayed-action
+   * timing the simulator keeps (RSProx: the earlier timing shows it on the hit delay itself).
    */
   private fireAcidSpray(ctx: EncounterContext, visuals: VisualBatch): void {
-    this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
-    this.acidSprayCooldown = OLM_SHORT_ELEMENTAL_COOLDOWN_TICKS;
     const mouth = olmMouthTile(this.side, this.headDirection);
     const [minY, maxY] = acidSprayRows(mouth);
     const targets = this.pickDistinctWalkableTiles(this.rollAcidSprayCount(), ([, y]) => y >= minY && y <= maxY).sort(
@@ -1914,7 +1945,6 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   private fireLifeSiphon(ctx: EncounterContext, visuals: VisualBatch): void {
-    this.lifeSiphonCooldown = OLM_LIFE_SIPHON_COOLDOWN_TICKS;
     emitGameMessage(ctx.tickEvents, 'The Great Olm prepares to absorb energy from anyone unprotected...');
     this.startLifeSiphon(ctx.tick, visuals);
   }

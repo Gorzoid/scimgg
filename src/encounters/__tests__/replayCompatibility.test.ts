@@ -1026,7 +1026,7 @@ const SCENARIOS: readonly Scenario[] = [
         'an Acid Drip',
       ).toBe(true);
       expect(
-        run.states.some((state) => (olm(state)?.acidPools.length ?? 0) >= 7),
+        run.states.some((state) => (olm(state)?.acidPools?.length ?? 0) >= 7),
         'an Acid Spray landed',
       ).toBe(true);
       expect(taken(run).some((hit) => hit.source === 'OlmAcidPool')).toBe(true);

@@ -1341,7 +1341,7 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
       outcome: 'acid pool spawned',
       produced: (session) => {
         const snap = session.engine.getEncounterSnapshot();
-        return isGreatOlmSnapshot(snap) && snap.state.acidPools.length > 0;
+        return isGreatOlmSnapshot(snap) && (snap.state.acidPools?.length ?? 0) > 0;
       },
     },
     {
