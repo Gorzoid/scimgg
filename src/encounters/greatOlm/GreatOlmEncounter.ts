@@ -3,7 +3,6 @@ import { isNpcTargetable, type NpcActor } from '../../core/actors/NpcActor';
 import type { PlayerActor } from '../../core/actors/PlayerActor';
 import type { ActorId } from '../../core/actors/types';
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
-import type { MeleeReach } from '../../core/combat/attackTypes';
 import type { TargetHitParams, TargetHitResolution } from '../../core/combat/CombatSystem';
 import { lookupPrayerMultipliersFromState } from '../../core/combat/formulaInputs';
 import { npcFormulaActor, playerFormulaActor } from '../../core/combat/npcAttackRequest';
@@ -60,10 +59,9 @@ import {
   olmRightClawDefinition,
 } from '../../npcs/olm/actors';
 import {
-  OLM_CRYSTAL_BURST_SHOVE_SEQ,
   OLM_FIRE_WALL_ACTOR_PREFIX,
-  OLM_FLAME_WALL_LEAP_SEQ,
   OLM_HEAD_ACTOR_ID,
+  OLM_KNOCKBACK_SEQ,
   OLM_LEFT_CLAW_ACTOR_ID,
   OLM_LEFT_CLAW_REGEN_ACTOR_ID,
   OLM_RIGHT_CLAW_ACTOR_ID,
@@ -237,8 +235,9 @@ const OLM_SHORT_ELEMENTAL_COOLDOWN_TICKS = 48;
 /** Long-tier elemental phase attack cooldown (Acid Drip, Flame Wall, Deep Burn, Targeted Crystals): 76t lockout, min 80t spacing (RSProx). */
 const OLM_LONG_ELEMENTAL_COOLDOWN_TICKS = 80;
 /**
- * Acid Drip adds pools on each of the 24 ticks after its cast, cast + 1 through cast + 24 (RSProx
- * `sub-3282`, `sub-3285`; the same in live kills).
+ * Acid Drip adds pools on each of the 24 ticks after its cast, cast + 1 through cast + 24 (policy:
+ * RSProx `sub-3285@16906` and `sub-3282@7488` pool on cast + 24, but `sub-3285@16802` ends by
+ * cast + 23; open question 30).
  */
 const OLM_ACID_DRIP_TICKS = 24;
 /** An acid pool stands this many ticks from its LOC add to its delete: 15 for a drip pool, 14 for a spray pool (RSProx). */
@@ -405,7 +404,6 @@ const DEEP_BURN_PULSES = 6;
 const DEEP_BURN_PULSE_INTERVAL_TICKS = 8;
 const DEEP_BURN_DAMAGE = 5;
 const DEEP_BURN_STAT_DRAIN = 2;
-const DEEP_BURN_DRAINED_SKILLS = COMBAT_SKILLS;
 const DEEP_BURN_SPOT_HEIGHT = 110;
 
 const NEIGHBOUR_OFFSETS: readonly Coordinate[] = [
@@ -1168,16 +1166,13 @@ export class GreatOlmEncounter implements Encounter {
     );
   }
 
-  /** A Fire is doused from any adjacent tile, a diagonal one included (RSProx `sub-3285`). */
-  npcInteractionReach(): MeleeReach {
-    return 'diagonal';
-  }
-
   /**
    * Douse on a Fire: "You douse the flame." (a spam line) and the splash sound on its tile at once,
-   * the tile open a tick later and the Fire gone the tick after (RSProx `sub-3285`). In the game the
-   * Douse option casts a water or ice spell the player has the runes for, or uses a watering can (seen
-   * in live kills), and otherwise fails; the simulator does not check for either (open questions item 31).
+   * the tile open a tick later and the Fire gone the tick after (RSProx `sub-3285`). In the game Douse
+   * casts a water or ice spell the player has the runes for, or uses a watering can, from range on the
+   * click's tick (seen in live kills: up to 8 tiles with a spell, 2 with a can), and otherwise fails.
+   * The simulator resolves it as the engine's ordinary NPC interaction, walking the player to an
+   * edge-adjacent tile, and checks for neither (policy; open questions item 31).
    */
   onNpcInteraction({ targetId }: EncounterNpcInteraction, ctx: EncounterContext): void {
     const player = ctx.world.getPlayer();
@@ -2651,6 +2646,8 @@ export class GreatOlmEncounter implements Encounter {
     this.setPartOneShotAnim(this.headAnim, OLM_SEQS.headNormal.fall, ctx.tick, 3, OLM_SEQS.headNormal.hidden);
     this.emitPhaseAnimSound(ctx, 'fall');
     this.clearTemporaryEffects(ctx);
+    // Without a cleared Flame Wall's tiles, which would otherwise block until the rise.
+    this.reinstallArenaConfig();
     if (ctx.world.getNpc(OLM_HEAD_ACTOR_ID)) ctx.despawnNpc(OLM_HEAD_ACTOR_ID);
     // Waves from fall + 6 through the rise (fall + 34): 15 waves (recordings: 22/22 transitions).
     // The action clock ran until this tick (not on it): `fall + 6` is an action beat when the timer,
@@ -2737,7 +2734,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * "The Great Olm rises with the power of acid." (flame, crystal) as an elemental phase's parts appear, the
-   * element's name coloured (RSProx; no line for P3).
+   * element's name colored (RSProx; no line for P3).
    */
   private emitElementLine(ctx: EncounterContext): void {
     if (this.element === 'empowered') return;
@@ -2784,7 +2781,6 @@ export class GreatOlmEncounter implements Encounter {
    */
   private enterHeadPhase(ctx: EncounterContext): void {
     this.phase = 'head';
-    this.element = 'empowered';
     this.startHeadPhaseCrystalWaves(ctx.tick, this.headActionTimer % 4 === 1);
     emitGameMessage(ctx.tickEvents, 'The Great Olm is giving its all. This is its final stand.');
   }
@@ -2888,12 +2884,12 @@ export class GreatOlmEncounter implements Encounter {
     this.queuedDebugSpheres = [];
     this.pendingHeadHeals = [];
     this.lifeSiphons = [];
-    // The Flame Walls go with their Fires, and so does the collision they added.
+    // The Flame Walls go with their Fires, and so does the collision they added (the callers
+    // reinstall the arena).
     for (const fw of this.flameWalls) this.despawnFires(ctx, fw);
     this.flameWalls = [];
     this.pendingDouses = [];
     this.blockedFireTiles.clear();
-    this.reinstallArenaConfig();
   }
 
   /**
@@ -2941,9 +2937,9 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * A Deep Burn starts on the tick its projectile lands, with the infection line, and pulses every 8
-   * ticks from then, six in all: graphic `1351` on the player (and its `740`), 2 drained from each of
-   * {@link DEEP_BURN_DRAINED_SKILLS} (to no less than 1) and from Prayer at once, and 5 typeless the
-   * next tick (RSProx `sub-843`: the drains on the pulse, the hitpoints a tick later). The last pulse
+   * ticks from then, six in all: graphic `1351` on the player (and its `740`), 2 drained from each
+   * combat stat (to no less than 1, unverified: open questions item 32) and from Prayer at once, and 5
+   * typeless the next tick (RSProx `sub-843`: the drains on the pulse, the hitpoints a tick later). The last pulse
    * sends the dissipate line.
    */
   private stepDeepBurn(ctx: EncounterContext, player: PlayerActor, visuals: VisualBatch): void {
@@ -2963,7 +2959,7 @@ export class GreatOlmEncounter implements Encounter {
       height: DEEP_BURN_SPOT_HEIGHT,
     });
     let nextStats = player.stats;
-    for (const skill of DEEP_BURN_DRAINED_SKILLS) {
+    for (const skill of COMBAT_SKILLS) {
       nextStats = withStatCurrent(nextStats, skill, Math.max(1, nextStats[skill].current - DEEP_BURN_STAT_DRAIN));
     }
     player.stats = nextStats;
@@ -3390,7 +3386,7 @@ export class GreatOlmEncounter implements Encounter {
     emitGameMessage(ctx.tickEvents, 'You leap away from the flame, getting slightly scorched in the process.');
     const outY = py < fw.corridorY ? py - 1 : py + 1;
     const outsideOpen = isOlmMainFloorTile(px, outY) && !this.blockedFireTiles.has(tileKey(px, outY));
-    ctx.forceMovePlayer([px, outsideOpen ? outY : fw.corridorY], { sequenceId: OLM_FLAME_WALL_LEAP_SEQ });
+    ctx.forceMovePlayer([px, outsideOpen ? outY : fw.corridorY], { sequenceId: OLM_KNOCKBACK_SEQ });
   }
 
   /** Opens a doused Fire's tile a tick after the douse and despawns the Fire a tick later. */
@@ -3448,7 +3444,7 @@ export class GreatOlmEncounter implements Encounter {
     );
     if (targets.length === 0) return;
     const target = targets[Math.floor(this.random() * targets.length)];
-    ctx.forceMovePlayer(target, { sequenceId: OLM_CRYSTAL_BURST_SHOVE_SEQ });
+    ctx.forceMovePlayer(target, { sequenceId: OLM_KNOCKBACK_SEQ });
   }
 
   private randomInt(min: number, max: number): number {

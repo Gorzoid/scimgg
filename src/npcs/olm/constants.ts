@@ -132,16 +132,11 @@ export const OLM_SEQS = {
 } as const;
 
 /**
- * The player's knockback as a Crystal Burst shoves them off its tile (`agilityarena_player_spikedback`;
- * RSProx, every recorded shove). A `_SEQ` constant so `scripts/trim-cache.ts` keeps it.
+ * The player's knockback (`agilityarena_player_spikedback`) in Olm's forced moves: a Crystal Burst
+ * shoving them off its tile (RSProx, every recorded shove) and a Flame Wall leaping them off a wall
+ * tile (RSProx `sub-820`, both recorded leaps). A `_SEQ` constant so `scripts/trim-cache.ts` keeps it.
  */
-export const OLM_CRYSTAL_BURST_SHOVE_SEQ = 1114;
-
-/**
- * The same knockback as a Flame Wall leaps the player off a wall tile: the leap is a forced move that
- * plays seq 1114 (RSProx `sub-820`, both recorded leaps). A `_SEQ` constant so `scripts/trim-cache.ts` keeps it.
- */
-export const OLM_FLAME_WALL_LEAP_SEQ = 1114;
+export const OLM_KNOCKBACK_SEQ = 1114;
 
 export const OLM_SPOTANIMS = {
   /** `olm_crystal_bomb_explode` (seq 5422): a Crystal Bomb detonating on its tile. */

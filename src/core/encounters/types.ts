@@ -5,7 +5,6 @@ import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
 import type { ActorId, DamageType, EquipmentSlot } from '../actors/types';
 import type { ArenaConfig } from '../arena/ArenaConfig';
-import type { MeleeReach } from '../combat/attackTypes';
 import type {
   AttackResolution,
   DamageAppliedInfo,
@@ -885,11 +884,6 @@ export interface Encounter {
   acceptsInput?(input: EncounterInput, ctx: EncounterEngineContext): boolean;
   /** Resolve a claimed non-combat interaction once the player is adjacent to its NPC. */
   onNpcInteraction?(input: EncounterNpcInteraction, ctx: EncounterContext): void;
-  /**
-   * Which adjacent tiles reach a claimed interaction's NPC: `'cardinal'` (the default, an edge-adjacent
-   * tile) or `'diagonal'` (any adjacent tile, so a player already diagonal to it does not step).
-   */
-  npcInteractionReach?(targetId: ActorId): MeleeReach;
 
   getSnapshot(ctx: EncounterSnapshotContext): EncounterSnapshot;
   getOutcome(): EncounterOutcome;
