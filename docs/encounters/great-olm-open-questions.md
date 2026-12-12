@@ -545,7 +545,28 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **P1 rise**: practice starts already risen and skips the Mystical Barrier entry and rise
       (item 7).
 
-30. **Douse requirement**: in the game the Fire's `Douse` option casts a water or ice spell the
+30. **Acid phase (partly provisional)**: the timings, lifetimes, damage, sounds and tile rules in
+    [the facts](./great-olm-facts-spec.md) are settled by RSProx and live kills; these parts are not:
+    - **Acid Spray's tiles and count**: the spits land on distinct tiles in the rows the head faces,
+      sent in row order, but how they are picked is unknown. In live kills one lands on row 44 in 98
+      of 111 side-facing casts, and row 52 is almost never hit except at its ends, so a per-row draw
+      seems likely; the simulator picks uniformly from the rows. The count is 7–12 in live kills
+      (weighted as seen there) but reaches 15 on Grid Master worlds, so it may scale with something
+      the captures do not show.
+    - **The drip's last tick**: pools appear through cast + 24 in RSProx and most live kills, but
+      some live kills end at cast + 23 while the player keeps moving, which may be the earlier
+      delayed-action timing (item 14).
+    - **Pool lifetimes**: drip pools stand 15 ticks and spray pools 14 in every capture; whether that
+      is one server lifetime seen through different packet timing is not known.
+    - **Repeats within a phase**: Mod Ash
+      ([`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) says Olm
+      "tries to remember which it already did, so as not to do that one again in the phase". The
+      simulator picks uniformly among the eligible attacks; in live Head Phases the short-cooldown
+      Acid Spray is no more common than the long-cooldown attacks, which hints at that memory.
+    - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
+      must be re-trimmed (`fetch-cache`) before they show and play in a build.
+
+31. **Douse requirement**: in the game the Fire's `Douse` option casts a water or ice spell the
     player has the runes for (RSProx `sub-3285`) or uses a watering can, and otherwise fails with "The
     magical fire doesn't seem likely to be affected by anything you're carrying." (the watering can
     and the failure line observed in live kills). The simulator douses whatever the player carries
@@ -554,14 +575,14 @@ small recurring gains, separate from the pre-final head damage restoration in it
     checking the inventory needs player state the encounter does not read today. Douse itself works
     from a diagonal tile too (`sub-3285`: `opnpc1` from `(35, 50)` on the Fire at `(34, 49)`).
 
-31. **Flame Wall damage and Flame Skip bounds**:
+32. **Flame Wall damage and Flame Skip bounds**:
     - *Scorch*: the Wiki gives 50–65. Scorches of 41, 42, 45, 50, 52, 53, 56 and 60–65 were observed
       in live kills, with a protection prayer on and no shield that reduces them, and 49 in RSProx
       `sub-820` (a Grid Master raid). 37 and 40, and several of 20–32, also fell on scorch ticks and
       may be other hits. The simulator uses 41–65.
     - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 9 in `sub-820`;
       12 and 16 were also seen, probably with another hit. The simulator uses 5–10.
-    - *Flame Skip*: every recorded cast was centred on rows `36..50` (both ends repeatedly), so a
+    - *Flame Skip*: in live kills every cast was centred on rows `36..50` (both ends repeatedly), so a
       target on `y <= 35` fails. No cast was ever centred on row 51 or above, which fits the north
       bound (`y >= 51` fails) but does not prove it.
     - *Blank flame attacks*: 8 Flame-phase head attacks in live kills had no projectile and no chat

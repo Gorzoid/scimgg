@@ -996,6 +996,42 @@ const SCENARIOS: readonly Scenario[] = [
       expect(run.states.map((state) => state.playerPosition.join(','))).toContain('37,45');
     },
   },
+  {
+    // Stands mid-room through an Acid Spray (31) and an Acid Drip (55), then runs off the drip's pool.
+    id: 'great_olm/acid-spray-and-drip',
+    kind: 'great_olm',
+    mechanics: {
+      infiniteHealth: true,
+      olmSide: 'east',
+      olmStartPhase: '1',
+      olmElement: 'acid',
+      olmAttacks: true,
+      olmSpecials: true,
+    },
+    seeds: { encounterSeed: 0x0122 },
+    combatSeed: 0x0123,
+    startPosition: [33, 44],
+    equipment: { weapon: DRAGON_HUNTER_LANCE },
+    ticks: 80,
+    script: {
+      1: { actions: [protect(PrayerType.ProtectMagic)] },
+      // Back from the tick-23 Crystal Burst shove; off the drip's first pool two ticks after it lands.
+      24: { walk: [33, 44] },
+      57: { walk: [33, 46] },
+    },
+    verify(run) {
+      const olm = (state: SimulationState) => (state.encounter.kind === 'great_olm' ? state.encounter.state : null);
+      expect(
+        run.states.some((state) => (olm(state)?.acidDripTicks ?? 0) > 0),
+        'an Acid Drip',
+      ).toBe(true);
+      expect(
+        run.states.some((state) => (olm(state)?.acidPools.length ?? 0) >= 7),
+        'an Acid Spray landed',
+      ).toBe(true);
+      expect(taken(run).some((hit) => hit.source === 'OlmAcidPool')).toBe(true);
+    },
+  },
 ];
 
 let arena = getArenaConfig();

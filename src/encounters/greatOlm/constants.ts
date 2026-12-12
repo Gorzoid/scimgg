@@ -17,6 +17,8 @@ export const OLM_CRYSTAL_BURST_EVENT = 'olm_crystal_burst';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
 /** The Left Claw's Auto-Heal running its course (its end sound). */
 export const OLM_AUTO_HEAL_END_EVENT = 'olm_auto_heal_end';
+/** An Acid Spray spit leaving its pool on `position` (its splash sound). */
+export const OLM_ACID_SPLASH_EVENT = 'olm_acid_splash';
 /** A portal moving the player off `position` (its warp sound). */
 export const OLM_PORTAL_WARP_EVENT = 'olm_portal_warp';
 /** A Life Siphon hit landing on a player (its sound, from the head's NPC tile `position`). */
@@ -79,6 +81,11 @@ export type OlmSidePreference = 'east' | 'west' | 'random';
 export type OlmHeadDirection = 'LEFT' | 'MIDDLE' | 'RIGHT';
 export type OlmElement = 'acid' | 'flame';
 export type OlmElementState = OlmElement | 'empowered';
+/**
+ * The element's name in the rise's chat line is sent in this colour (RSProx `<col=00ff00>acid</col>`;
+ * `<col=ff0000>flame</col>` in `sub-843`, `sub-3282` and `sub-820`).
+ */
+export const OLM_ELEMENT_CHAT_COLORS: Record<OlmElement, string> = { acid: '#00ff00', flame: '#ff0000' };
 export type OlmPhase = 1 | 2 | 3 | 'head';
 export type PrayerSphereType = 'magic' | 'range' | 'melee';
 
@@ -133,7 +140,7 @@ export const OLM_EAST_ALCOVE: Coordinate = [38, 48];
  * player standing on `[28, 36]` and one on `[36, 36]` included), never on row 51 or above, with no
  * wall ever on row 52. A target on row 35 or the entrance row (`y <= 35`) leaves no room for the
  * south wall, and the attack fails ("Flame Skip"). The north bound (`y >= 51` fails) fits the
- * observations but none settles it (open questions item 31).
+ * observations but none settles it (open questions item 32).
  */
 export const OLM_FLAME_WALL_MIN_CORRIDOR_Y = OLM_ARENA_RECT.minY + 1;
 export const OLM_FLAME_WALL_MAX_CORRIDOR_Y = OLM_ARENA_RECT.maxY - 2;

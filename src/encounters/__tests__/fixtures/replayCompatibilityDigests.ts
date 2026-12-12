@@ -292,9 +292,16 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Claw specials, Life Siphon, falling crystals and the phase timing matched to recordings; the
     // tick-23 Crystal Burst shove is a forced move that keeps the Left Claw targeted.
     'engine=26,great_olm=3': '9be65ce2',
-    // Acid phase added (olmElement: 'acid', Acid Drip / Acid Spray, snapshot element & acidPools fields).
+    // The Acid phase: the element draw at the run start shifts the fight's random rolls; this opening
+    // ends before any acid attack.
     'engine=26,great_olm=4': '239034d7',
     // Flame phase added (Flame Wall NPC 7558, Deep Burn, snapshot flameWalls & burnTicksRemaining fields).
     'engine=26,great_olm=5': '43db74b0',
+  },
+  'great_olm/acid-spray-and-drip': {
+    // Acid Spray (31) and Acid Drip (55) with their pools, judged on the start-of-tick tile.
+    'engine=26,great_olm=4': 'aac382b6',
+    // The same fight; the snapshot gains the Flame phase's flameWalls and burnTicksRemaining.
+    'engine=26,great_olm=5': '9014fcb9',
   },
 };

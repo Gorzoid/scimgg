@@ -45,6 +45,7 @@ import {
   OLM_PORTAL_WARP_EVENT,
   OLM_TRANSITION_WAVE_EVENT,
   OLM_WALL_LOC_PLACEMENTS,
+  type OlmElementState,
   type OlmSide,
 } from '../constants';
 import { buildGreatOlmControls } from '../controls';
@@ -81,6 +82,15 @@ const HEAD_PHASE_STAND_MESSAGE = 'The Great Olm is giving its all. This is its f
 
 const hasGameMessage = (engine: ReturnType<typeof makeEngine>, needle: string): boolean =>
   chatLinesOf(engine.getLastTickEvents()).some((m) => m.text.includes(needle));
+/** "The Great Olm rises with the power of acid." (in green) or "...flame." (in red), as RSProx sends them. */
+const riseLine = (element: OlmElementState) =>
+  element === 'empowered'
+    ? []
+    : [
+        { text: 'The Great Olm rises with the power of ' },
+        { text: element, color: element === 'acid' ? '#00ff00' : '#ff0000' },
+        { text: '.' },
+      ];
 const LANCE_GEAR = { weapon: 22978, shield: 12954, amulet: 29804, body: 30779, legs: 30781, hands: 22981 };
 
 describe('Great Olm combat rules, specials, and phase progression', () => {
@@ -415,8 +425,12 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const h = lightningHits(e)[0];
       if (h) {
         sampled.push(h.baseDamage);
-        // No protection prayer to drop: no injury line (policy; no such hit recorded).
-        expect(chatLinesOf(e.getLastTickEvents())).toEqual([{ text: "You've been electrocuted to the spot!" }]);
+        // No protection prayer to drop: no injury line (policy; no such hit recorded). A P1 run opens
+        // with the element's rise line on this first tick.
+        expect(chatLinesOf(e.getLastTickEvents())).toEqual([
+          ...(phase === '1' ? riseLine(olmState(e).element) : []),
+          { text: "You've been electrocuted to the spot!" },
+        ]);
       }
     }
     expect(Math.min(...sampled)).toBe(minDmg);
@@ -769,17 +783,6 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(stepOut.getState().playerPosition).toEqual(pool);
     stepOut.advanceTick(beside);
     expect(siphonHits(stepOut)).toEqual([]);
-  });
-
-  it('spawns Acid Drip pools as the player moves and damages + poisons when stepped on', () => {
-    const acidEngine = makeEngine({}, [32, 44], 31);
-    acidEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
-    acidEngine.advanceTick([33, 44]);
-    acidEngine.advanceTick([34, 44]);
-    expect(olmState(acidEngine).acidPools.length).toBeGreaterThanOrEqual(2);
-    acidEngine.advanceTick([32, 44]);
-    acidEngine.advanceTick([32, 44]);
-    expect(acidEngine.getState().damageHistory.some((h) => h.source === 'OlmAcidPool')).toBe(true);
   });
 
   it('absorbs Left Claw hits as healing through real P3 Auto-Heal specials without overhealing past maxHp', () => {
@@ -1282,6 +1285,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         seenSpotAnims.has(OLM_SPOTANIMS.rangeSphere) ||
         seenSpotAnims.has(OLM_SPOTANIMS.meleeSphere),
     ).toBe(true);
+    expect(seenSpotAnims.has(OLM_SPOTANIMS.acidSpit)).toBe(true);
   });
 
   it('caps solo standard auto max hits by phase (27/28/29) and reduces protected hits by 75% (floor(raw / 4))', () => {
@@ -2784,6 +2788,19 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       [impactTick, 'The Great Olm infects you with a burning overwhelming power.'],
       [impactTick + 40, 'You feel the deep burning inside dissipate.'],
     ]);
+  });
+
+  it('opens a Flame phase with "The Great Olm rises with the power of flame.", flame in red', () => {
+    // RSProx `sub-820`, `sub-843`, `sub-3282`: `<col=ff0000>flame</col>`.
+    const engine = makeEngine({ olmElement: 'flame' }, [33, 44], 5);
+    engine.advanceTick([33, 44]);
+    expect(chatLinesOf(engine.getLastTickEvents())).toEqual([
+      { text: 'The Great Olm rises with the power of ' },
+      { text: 'flame', color: '#ff0000' },
+      { text: '.' },
+    ]);
+    engine.advanceTick([33, 44]);
+    expect(chatLinesOf(engine.getLastTickEvents())).toEqual([]);
   });
 
   it('switches prayers off when a Deep Burn pulse empties Prayer, and not under Infinite Prayer', () => {
