@@ -6,6 +6,7 @@ import { type Coordinate, PrayerType } from '../../types/simulation';
 import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
 import type { ActorId } from '../actors/types';
+import type { MeleeReach } from '../combat/attackTypes';
 import type { EncounterContext, EncounterEngineRules, EncounterNpcInteraction } from '../encounters/types';
 import { SimulationEngine } from '../SimulationEngine';
 
@@ -18,7 +19,8 @@ type BandHook = 'npcBand' | 'postTick';
 
 /**
  * The lobby with no intro, scripted to bind, release, lock and teleport the player from its NPC band
- * (before the movement step) or after movement, and to accept and record every NPC interaction.
+ * (before the movement step) or after movement, and to accept and record every NPC interaction (also
+ * the harness for the shared NPC interaction reach, at the end).
  * The bind's core contract (held step, dropped click, kept attack intent) is covered in
  * `SimulationEngine.test.ts`; this file covers the early release and how the bind meets the other
  * player-control primitives.
@@ -105,10 +107,19 @@ function makeNpc(id: string, position: Coordinate): NpcActor {
   };
 }
 
-function makeEngine(npcs: NpcActor[] = []): { engine: SimulationEngine; encounter: BindingEncounter } {
+/** The same, with an `npcInteractionReach` of its own (the Great Olm's Fires take `'diagonal'`). */
+class DiagonalReachEncounter extends BindingEncounter {
+  npcInteractionReach(): MeleeReach {
+    return 'diagonal';
+  }
+}
+
+function makeEngine(
+  npcs: NpcActor[] = [],
+  encounter: BindingEncounter = new BindingEncounter(npcs),
+): { engine: SimulationEngine; encounter: BindingEncounter } {
   const inventory = createEmptyInventory();
   inventory[0] = { id: KARAMBWAN };
-  const encounter = new BindingEncounter(npcs);
   const engine = new SimulationEngine({ encounter, startPos: START, initialInventory: inventory });
   engine.setMechanicsConfig({ infiniteHealth: true });
   return { engine, encounter };
@@ -393,5 +404,44 @@ describe('whether a walk clicked now is held on the next tick', () => {
     const before = engine.getState();
     expect(engine.isWalkHeldNextTick()).toBe(true);
     expect(diffResumableState(before, engine.getState())).toEqual([]);
+  });
+});
+
+describe('NPC interaction reach', () => {
+  /** Clicks the NPC once and advances a tick, standing still; returns the interaction ticks and the step. */
+  function interactOnce(npc: NpcActor, encounter?: BindingEncounter) {
+    const made = makeEngine([npc], encounter ?? new BindingEncounter([npc]));
+    made.engine.applyAction({ type: 'npcInteraction', targetId: npc.id });
+    made.engine.advanceTick(START);
+    return {
+      interactions: made.encounter.interactions.map((entry) => entry.tick),
+      position: position(made.engine),
+    };
+  }
+
+  // The default every encounter but the Great Olm uses (the Duke's Feed included): an edge-adjacent
+  // tile, not one under the NPC. Already there, the player does not step and the interaction resolves
+  // on the click's tick.
+  it('resolves at once from an edge-adjacent tile without a step, by default', () => {
+    expect(interactOnce(makeNpc('north', [31, 26]))).toEqual({ interactions: [1], position: START });
+  });
+
+  it('steps to an edge-adjacent tile first from a diagonal one, by default', () => {
+    const result = interactOnce(makeNpc('north-east', [32, 26]));
+    expect(result.interactions).toEqual([1]);
+    expect(result.position).not.toEqual(START);
+    const [dx, dy] = [Math.abs(result.position[0] - 32), Math.abs(result.position[1] - 26)];
+    expect(dx + dy).toBe(1);
+  });
+
+  it('steps out from under the NPC first, by default', () => {
+    const result = interactOnce(makeNpc('under', START));
+    expect(result.interactions).toEqual([1]);
+    expect(result.position).not.toEqual(START);
+  });
+
+  it("resolves at once from a diagonal tile when the encounter's reach is 'diagonal'", () => {
+    const npc = makeNpc('north-east', [32, 26]);
+    expect(interactOnce(npc, new DiagonalReachEncounter([npc]))).toEqual({ interactions: [1], position: START });
   });
 });

@@ -4,7 +4,7 @@
  * Citations:
  * - OSRS Wiki: /w/Great_Olm, /w/Chambers_of_Xeric/Strategies#Great_Olm
  * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7520/7553-7558,
- *   LOCs 29766, 29880-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 40/85/246/1337-1359/1363/1447.
+ *   LOCs 29766, 29880-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 40/246/1338-1359/1363/1447.
  */
 
 export const OLM_RIGHT_CLAW_NPC_ID = 7553;
@@ -137,6 +137,12 @@ export const OLM_SEQS = {
  */
 export const OLM_CRYSTAL_BURST_SHOVE_SEQ = 1114;
 
+/**
+ * The same knockback as a Flame Wall leaps the player off a wall tile: the leap is a forced move that
+ * plays seq 1114 (RSProx `sub-820`, both recorded leaps). A `_SEQ` constant so `scripts/trim-cache.ts` keeps it.
+ */
+export const OLM_FLAME_WALL_LEAP_SEQ = 1114;
+
 export const OLM_SPOTANIMS = {
   /** `olm_crystal_bomb_explode` (seq 5422): a Crystal Bomb detonating on its tile. */
   crystalBombExplode: 40,
@@ -145,8 +151,6 @@ export const OLM_SPOTANIMS = {
    * (cache 2772: model 27229, seq 7502).
    */
   crystalBurstShatter: 1338,
-  /** Water spell splash shown when dousing a Flame Wall tile (NPC 7558). */
-  douseSplash: 85,
   /** `sp_attackglow_red`: the red aura on the player Targeted Falling Crystals target. */
   targetedCrystalAura: 246,
   magicAuto: 1339,
@@ -161,6 +165,7 @@ export const OLM_SPOTANIMS = {
   fireWallTravel2: 1348,
   burnProjectile: 1349,
   burnSpread: 1350,
+  /** On the burning player at each Deep Burn pulse (RSProx `sub-843`: height 110). */
   burnSpot: 1351,
   /**
    * A Targeted Falling Crystal's 2-tick drop onto the target's tile. The cache names it

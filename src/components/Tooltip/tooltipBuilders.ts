@@ -2,6 +2,7 @@ import { resolveDefaultInventoryAction, resolveEquipmentItemName } from '../../d
 import type { LocType } from '../../rs/config/loctype/LocType';
 import type { NpcType } from '../../rs/config/npctype/NpcType';
 import type { ObjTypeLoader } from '../../rs/config/objtype/ObjTypeLoader';
+import { npcNameAndColor } from '../npcInteraction';
 import { TOOLTIP_COLORS, type TooltipContent } from './tooltipTypes';
 
 export function buildInventoryTooltip(
@@ -154,10 +155,7 @@ export function buildSpecialAttackTooltip(): TooltipContent {
  * color, so the left-click target reads as tagged before the menu is ever opened.
  */
 export function buildNpcTooltip(npcType: NpcType, targetColor?: string): TooltipContent | null {
-  const rawName = npcType.name || 'NPC';
-  const tagged = /^<col=([0-9a-f]{6})>([^<>]+)<\/col>$/i.exec(rawName);
-  const name = tagged?.[2] !== undefined ? tagged[2] : rawName;
-  const color = tagged?.[1] ? `#${tagged[1]}` : (targetColor ?? TOOLTIP_COLORS.npc);
+  const { name, color } = npcNameAndColor(npcType.name || 'NPC', targetColor ?? TOOLTIP_COLORS.npc);
   const action = npcType.actions.find((a): a is string => a !== undefined && a !== null);
   if (!action) return null;
   const levelSuffix = npcType.combatLevel > 0 ? `  (level-${npcType.combatLevel})` : '';

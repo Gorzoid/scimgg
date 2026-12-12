@@ -12,6 +12,7 @@ const WITHOUT_WIKI_ENTRY: Readonly<Record<number, string>> = {
   7520: 'Olmlet (pet used for Great Olm encounter picker portrait)',
   7556: 'unnamed Great Olm NPC: the regeneration bar over a downed Mage Hand, untargetable',
   7557: 'unnamed Great Olm NPC: the regeneration bar over a downed Melee Hand, untargetable',
+  7558: 'Fire, a Great Olm Flame Wall tile (Douse target; no Wiki infobox)',
   7707: 'Ancestral Glyph',
   7709: 'Rocky support',
   7710: 'Rocky support',

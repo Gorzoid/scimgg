@@ -60,7 +60,7 @@ describe('OlmSceneObjectController', () => {
     expect(byId.get('olm-wall-west-right')?.data?.locId).toBe(OLM_RIGHT_CLAW_EMPTY_LOC_ID);
   });
 
-  it('emits Acid Pool (30032), Crystal Burst (30033->30034), and Crystal Bomb (29766) floor LOCs', () => {
+  it('emits Crystal Burst (30033->30034) and Crystal Bomb (29766) floor LOCs', () => {
     const controller = new OlmSceneObjectController();
     const engine = new SimulationEngine({
       encounter: new GreatOlmEncounter(456),
@@ -69,7 +69,6 @@ describe('OlmSceneObjectController', () => {
       combatSeed: 456,
     });
 
-    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
 
@@ -79,7 +78,6 @@ describe('OlmSceneObjectController', () => {
       state: engine.getState(),
       terrainHeights: null,
     });
-    expect(beforeErupt.some((s) => s.data?.locId === OLM_ACID_POOL_LOC_ID)).toBe(true);
     expect(beforeErupt.some((s) => s.data?.locId === OLM_SMALL_CRYSTALS_LOC_ID)).toBe(true);
 
     // Crystal Burst erupts from 30033 -> 30034 on tick 4.
@@ -108,5 +106,39 @@ describe('OlmSceneObjectController', () => {
     expect(bombLocsAt(5)).toHaveLength(1);
     expect(bombLocsAt(10)).toHaveLength(1);
     expect(bombLocsAt(11)).toHaveLength(0);
+  });
+
+  it('places Acid Pool (30032) LOCs unrotated on the floor from the tick after a drip starts', () => {
+    const controller = new OlmSceneObjectController();
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+      combatSeed: 456,
+    });
+    const acidPools = () =>
+      controller
+        .update({
+          currentTick: engine.getState().currentTick,
+          interpolatedTick: engine.getState().currentTick,
+          state: engine.getState(),
+          terrainHeights: null,
+        })
+        .filter((s) => s.data?.locId === OLM_ACID_POOL_LOC_ID);
+
+    const placed = () => acidPools().map((s) => [s.data?.localX, s.data?.localY, s.data?.rotation, s.classification]);
+
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+    expect(placed()).toEqual([]);
+    engine.advanceTick([32, 44]);
+    expect(placed()).toEqual([[32, 44, 0, 'groundDecal']]);
+    // A step east is pooled on the next tick.
+    engine.advanceTick([33, 44]);
+    expect(placed()).toEqual([[32, 44, 0, 'groundDecal']]);
+    engine.advanceTick([33, 44]);
+    expect(placed()).toEqual([
+      [32, 44, 0, 'groundDecal'],
+      [33, 44, 0, 'groundDecal'],
+    ]);
   });
 });

@@ -528,7 +528,7 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **Elemental phase attacks**: Acid (`1354`, Acid Drip/Spray), Flame (Flame Wall `1347`/`1348`,
       Deep Burn `1349`/`1351`), and Crystal (Crystal Bomb `1357` -> LOC `29766` -> `40`, Targeted
       Falling Crystals `1352` -> `1353` with the aura `246` and launch sound `324`) are implemented;
-      the Crystal phase's remaining unknowns are open question 31.
+      the Crystal phase's remaining unknowns are open question 33.
     - **Armour-dependent block sounds (shared, pending a decision)**: 298 of 355 isolated
       zero-damage head autos played an equipment-specific block sound, not `511`
       (`LkQFdwRQ@3433`: `2843`; `NnQw7JNV@3937`: `2767`). With no shield, an Oathplate chest gave
@@ -545,12 +545,56 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **P1 rise**: practice starts already risen and skips the Mystical Barrier entry and rise
       (item 7).
 
-30. **Flame Wall Douse Water-Spell Requirement**: Clicking `Douse` on a Fire Wall NPC (`7558`) routes
-    cleanly through `npcInteraction` (walking cardinally adjacent and extinguishing the tile with
-    `douseSplash` `85`), but checking for water runes / Humidify / manual water-spell casts remains
-    unimplemented (currently simulator policy allows dousing without inventory water runes).
+30. **Acid phase (partly provisional)**: the timings, lifetimes, damage, sounds and tile rules in
+    [the facts](./great-olm-facts-spec.md) are settled by RSProx and live kills; these parts are not:
+    - **Acid Spray's tiles and count**: the spits land on distinct tiles in the rows the head faces,
+      sent in row order, but how they are picked is unknown. In live kills one lands on row 44 in 98
+      of 111 side-facing casts, and row 52 is almost never hit except at its ends, so a per-row draw
+      seems likely; the simulator picks uniformly from the rows. The count is 7–12 in live kills
+      (weighted as seen there) but reaches 15 on Grid Master worlds, so it may scale with something
+      the captures do not show.
+    - **The drip's last tick**: pools appear through cast + 24 in RSProx and most live kills, but
+      some live kills end at cast + 23 while the player keeps moving, which may be the earlier
+      delayed-action timing (item 14).
+    - **Pool lifetimes**: drip pools stand 15 ticks and spray pools 14 in every capture; whether that
+      is one server lifetime seen through different packet timing is not known.
+    - **Repeats within a phase**: Mod Ash
+      ([`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) says Olm
+      "tries to remember which it already did, so as not to do that one again in the phase". The
+      simulator picks uniformly among the eligible attacks; in live Head Phases the short-cooldown
+      Acid Spray is no more common than the long-cooldown attacks, which hints at that memory.
+    - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
+      must be re-trimmed (`fetch-cache`) before they show and play in a build.
 
-31. **Crystal phase unknowns**: the timing, geometry, counts and sounds are settled by the RSProx
+31. **Douse requirement**: in the game the Fire's `Douse` option casts a water or ice spell the
+    player has the runes for (RSProx `sub-3285`) or uses a watering can, and otherwise fails with "The
+    magical fire doesn't seem likely to be affected by anything you're carrying." (the watering can
+    and the failure line observed in live kills). The simulator douses whatever the player carries
+    ([policy](./great-olm-policy.md)).
+    Which spells qualify and how the spell's cast, its animation and its runes fit in are unsettled;
+    checking the inventory needs player state the encounter does not read today. Douse itself works
+    from a diagonal tile too (`sub-3285`: `opnpc1` from `(35, 50)` on the Fire at `(34, 49)`).
+
+32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
+    - *Scorch*: the Wiki gives 50–65. Scorches of 41, 42, 45, 50, 52, 53, 56 and 60–65 were observed
+      in live kills, with a protection prayer on and no shield that reduces them, and 49 in RSProx
+      `sub-820` (a Grid Master raid). 37 and 40, and several of 20–32, also fell on scorch ticks and
+      may be other hits. The simulator uses 41–65.
+    - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 9 in `sub-820`;
+      12 and 16 were also seen, probably with another hit. The simulator uses 5–10.
+    - *Flame Skip*: in live kills every cast was centred on rows `36..50` (both ends repeatedly), so a
+      target on `y <= 35` fails. No cast was ever centred on row 51 or above, which fits the north
+      bound (`y >= 51` fails) but does not prove it.
+    - *Blank flame attacks*: 8 Flame-phase head attacks in live kills had no projectile and no chat
+      line, and only one had a player on `y >= 51`. The failure condition may not be only the edge
+      rows.
+    - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
+      the simulator leaps the player into the corridor; no recording shows the game's choice.
+    - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1351` and sounds `585`, `740`, `1876` and
+      `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
+      play in a build.
+
+33. **Crystal phase unknowns**: the timing, geometry, counts and sounds are settled by the RSProx
     captures (great-olm-facts-spec.md); a Crystal Bomb's 6–8 ticks between landing and detonation are
     its flight time, as every bomb of a cast detonates at cast + 11 (+ 10 in the other delayed-action
     timing). Still open:
@@ -567,3 +611,6 @@ small recurring gains, separate from the pre-final head damage restoration in it
       smaller groups" is outdated). The simulator is solo.
     - *Targeted Falling Crystals through a head fall*: no capture has a cast running when the head
       fell; the simulator stops the remaining drops at a P1/P2 fall (those already dropped land).
+    - *Trimmed cache*: spotanims `40`, `246`, `1352` and `1353`, LOC `29766` and sounds `324` and
+      `3120` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
+      play in a build.

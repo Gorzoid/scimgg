@@ -17,6 +17,8 @@ export const OLM_CRYSTAL_BURST_EVENT = 'olm_crystal_burst';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
 /** The Left Claw's Auto-Heal running its course (its end sound). */
 export const OLM_AUTO_HEAL_END_EVENT = 'olm_auto_heal_end';
+/** An Acid Spray spit leaving its pool on `position` (its splash sound). */
+export const OLM_ACID_SPLASH_EVENT = 'olm_acid_splash';
 /** A portal moving the player off `position` (its warp sound). */
 export const OLM_PORTAL_WARP_EVENT = 'olm_portal_warp';
 /** A Life Siphon hit landing on a player (its sound, from the head's NPC tile `position`). */
@@ -27,7 +29,8 @@ export const OLM_EXIT_CRYSTAL_EVENT = 'olm_exit_crystal';
 export const OLM_MAGIC_SPLASH_EVENT = 'olm_magic_splash';
 /** A P1/P2 transition's crystal wave launching (its sound, from `position`). */
 export const OLM_TRANSITION_WAVE_EVENT = 'olm_transition_wave';
-export const OLM_FLAME_WALL_EXPIRED_EVENT = 'olm_flame_wall_expired';
+/** A Fire (7558) doused at `position` (its splash sound on that tile). */
+export const OLM_FIRE_DOUSED_EVENT = 'olm_fire_doused';
 /** Targeted Falling Crystals being cast (its launch sound, from the mouth tile `position`). */
 export const OLM_TARGETED_CRYSTALS_CAST_EVENT = 'olm_targeted_crystals_cast';
 /** Where a transition wave's launch sound plays from (recordings: every one of 600). */
@@ -80,6 +83,16 @@ export type OlmSidePreference = 'east' | 'west' | 'random';
 export type OlmHeadDirection = 'LEFT' | 'MIDDLE' | 'RIGHT';
 export type OlmElement = 'acid' | 'flame' | 'crystal';
 export type OlmElementState = OlmElement | 'empowered';
+/**
+ * The element's name in the rise's chat line is sent in this colour (RSProx `<col=00ff00>acid</col>`;
+ * `<col=ff0000>flame</col>` in `sub-843`, `sub-3282` and `sub-820`; `<col=ff00ff>crystal</col>` in
+ * `sub-820`, `sub-843`, `sub-3282`, `sub-3285` and `sub-3389`).
+ */
+export const OLM_ELEMENT_CHAT_COLORS: Record<OlmElement, string> = {
+  acid: '#00ff00',
+  flame: '#ff0000',
+  crystal: '#ff00ff',
+};
 export type OlmPhase = 1 | 2 | 3 | 'head';
 export type PrayerSphereType = 'magic' | 'range' | 'melee';
 
@@ -129,13 +142,14 @@ export const OLM_WEST_ALCOVE: Coordinate = [27, 40];
 export const OLM_EAST_ALCOVE: Coordinate = [38, 48];
 
 /**
- * Valid Flame Wall corridor Y-rows (`37..50`, i.e. `[minY + 2 .. maxY - 2]`).
- * Standing on the southernmost 2 main-floor rows (`y <= 36`, including entrance `y = 34` and
- * East 4:1 Flame Skip `[36, 36]`) or northernmost 2 rows (`y >= 51`, including West 4:1 Flame
- * Skip `[29, 51]`) leaves insufficient north/south clearance for both 10-tile fire walls and
- * outer leap rows, so Olm's Flame Wall fails ("Flame Skip").
+ * The rows a Flame Wall can be centred on (`36..50`): both walls must fit on floor rows `35..51`.
+ * In live kills every cast was centred on the target's row, on `36..50` (both ends repeatedly, a
+ * player standing on `[28, 36]` and one on `[36, 36]` included), never on row 51 or above, with no
+ * wall ever on row 52. A target on row 35 or the entrance row (`y <= 35`) leaves no room for the
+ * south wall, and the attack fails ("Flame Skip"). The north bound (`y >= 51` fails) fits the
+ * observations but none settles it (open questions item 32).
  */
-export const OLM_FLAME_WALL_MIN_CORRIDOR_Y = OLM_ARENA_RECT.minY + 2;
+export const OLM_FLAME_WALL_MIN_CORRIDOR_Y = OLM_ARENA_RECT.minY + 1;
 export const OLM_FLAME_WALL_MAX_CORRIDOR_Y = OLM_ARENA_RECT.maxY - 2;
 
 /** Returns true when Olm has enough north/south room clearance to spawn a Flame Wall around `playerPos`. */

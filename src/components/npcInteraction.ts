@@ -14,6 +14,16 @@ export function hasNpcClickAction(npcType: Pick<NpcType, 'actions'>): boolean {
   return npcType.actions.some(isNpcClickAction);
 }
 
+/**
+ * An NPC's display name and color: a cache name wrapped whole in `<col=rrggbb>...</col>` (the Great
+ * Olm's Fire, `NpcType 7558`) shows in that color, any other name in `defaultColor`.
+ */
+export function npcNameAndColor(name: string, defaultColor: string): { name: string; color: string } {
+  const tagged = /^<col=([0-9a-f]{6})>([^<>]+)<\/col>$/i.exec(name);
+  if (tagged?.[1] && tagged[2] !== undefined) return { name: tagged[2], color: `#${tagged[1]}` };
+  return { name, color: defaultColor };
+}
+
 // True when the NPC's cache type carries at least one op, i.e. it contributes a
 // real menu entry. In game an NPC with no ops adds nothing to the menu (Examine
 // alone never outranks "Walk here", let alone an Attack behind it), so an

@@ -5,6 +5,7 @@ import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
 import type { ActorId, DamageType, EquipmentSlot } from '../actors/types';
 import type { ArenaConfig } from '../arena/ArenaConfig';
+import type { MeleeReach } from '../combat/attackTypes';
 import type {
   AttackResolution,
   DamageAppliedInfo,
@@ -335,6 +336,11 @@ export interface EncounterContext {
    * or an NPC-band hook): after it, this tick's turn has already been taken.
    */
   forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number }) => void;
+  /**
+   * Drain `points` prayer points at once, to no less than 0 (ignored under Infinite Prayer). Emptying
+   * them switches every prayer off, as running out does.
+   */
+  drainPlayerPrayer: (points: number) => void;
   /**
    * The encounter's run state has changed its `getEngineRules()` (a modifier took effect): the engine
    * re-reads them, applying a changed `playerMaxHpReduction` from base max HP without healing.
@@ -879,6 +885,11 @@ export interface Encounter {
   acceptsInput?(input: EncounterInput, ctx: EncounterEngineContext): boolean;
   /** Resolve a claimed non-combat interaction once the player is adjacent to its NPC. */
   onNpcInteraction?(input: EncounterNpcInteraction, ctx: EncounterContext): void;
+  /**
+   * Which adjacent tiles reach a claimed interaction's NPC: `'cardinal'` (the default, an edge-adjacent
+   * tile) or `'diagonal'` (any adjacent tile, so a player already diagonal to it does not step).
+   */
+  npcInteractionReach?(targetId: ActorId): MeleeReach;
 
   getSnapshot(ctx: EncounterSnapshotContext): EncounterSnapshot;
   getOutcome(): EncounterOutcome;
