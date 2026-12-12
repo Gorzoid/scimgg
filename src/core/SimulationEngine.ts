@@ -660,11 +660,7 @@ export class SimulationEngine {
       teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
       forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number }): void =>
         this.forceMovePlayer(position, options?.sequenceId),
-      drainPlayerPrayer: (points: number): void => {
-        this.applyPrayerPointsDelta(-points);
-        const player = this.player();
-        player.stats = withStatCurrent(player.stats, 'prayer', player.prayerState.points);
-      },
+      drainPlayerPrayer: (points: number): void => this.applyPrayerPointsDelta(-points),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
       releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
@@ -4248,8 +4244,11 @@ export class SimulationEngine {
   }
 
   /**
-   * An encounter's change to the player's prayer points, clamped to `0..max`. Infinite Prayer ignores
-   * a drain but keeps a restore; a drain that empties the points switches the prayers off.
+   * An encounter's change to the player's prayer points (a hook's `prayerPointsDelta`, or
+   * `ctx.drainPlayerPrayer`), clamped to `0..max`. Infinite Prayer ignores a drain but keeps a restore;
+   * a drain that empties the points switches the prayers off. `stats.prayer` is mirrored at once, as
+   * every other direct change to the points does (a thrall's cost, a weapon's prayer restore), so a
+   * hook outside the damage and timer bands that sync the vitals leaves no desync behind.
    */
   private applyPrayerPointsDelta(delta: number): void {
     if (this.mechanicsConfig.infinitePrayer && delta < 0) return;
@@ -4260,6 +4259,7 @@ export class SimulationEngine {
       points: Math.max(0, Math.min(player.prayerState.maxPoints, previousPoints + delta)),
     };
     if (previousPoints > 0 && player.prayerState.points === 0) this.finalizePrayerDepletion(this.worldState.tick);
+    player.stats = withStatCurrent(player.stats, 'prayer', player.prayerState.points);
   }
 
   /**

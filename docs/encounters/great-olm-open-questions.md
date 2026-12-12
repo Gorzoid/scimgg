@@ -575,7 +575,7 @@ small recurring gains, separate from the pre-final head damage restoration in it
     checking the inventory needs player state the encounter does not read today. Douse itself works
     from a diagonal tile too (`sub-3285`: `opnpc1` from `(35, 50)` on the Fire at `(34, 49)`).
 
-32. **Flame Wall damage and Flame Skip bounds**:
+32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
     - *Scorch*: the Wiki gives 50–65. Scorches of 41, 42, 45, 50, 52, 53, 56 and 60–65 were observed
       in live kills, with a protection prayer on and no shield that reduces them, and 49 in RSProx
       `sub-820` (a Grid Master raid). 37 and 40, and several of 20–32, also fell on scorch ticks and
@@ -590,3 +590,6 @@ small recurring gains, separate from the pre-final head damage restoration in it
       rows.
     - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
       the simulator leaps the player into the corridor; no recording shows the game's choice.
+    - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1351` and sounds `585`, `740`, `1876` and
+      `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
+      play in a build.

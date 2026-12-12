@@ -669,6 +669,29 @@ describe('SimulationEngine', () => {
       expect(player.activePrayer).toBe(infinitePrayer ? PrayerType.ProtectMagic : null);
       expect(player.boostPrayers).toEqual(infinitePrayer ? [PrayerType.Piety] : []);
     });
+
+    it('mirrors an encounter prayer drain into stats.prayer at once, by hook result or ctx.drainPlayerPrayer', () => {
+      engine.setMechanicsConfig({ infiniteHealth: true });
+      engine.advanceTick(PLAYER_START_POS);
+      const player = engine['worldState'].getPlayer()!;
+      const max = player.prayerState.maxPoints;
+      engine['processHookResult']({ prayerPointsDelta: -5 });
+      expect([player.prayerState.points, player.stats.prayer.current]).toEqual([max - 5, max - 5]);
+
+      // From the NPC band, which no vitals sync follows when nothing hits the player.
+      const seen: number[][] = [];
+      const encounter = new InputProbeEncounter((ctx) => {
+        ctx.drainPlayerPrayer(3);
+        const drained = ctx.world.getPlayer()!;
+        seen.push([drained.prayerState.points, drained.stats.prayer.current]);
+      });
+      const probe = new SimulationEngine({ encounter, startPos: PLAYER_START_POS });
+      probe.setMechanicsConfig({ infiniteHealth: true });
+      const probeMax = probe['worldState'].getPlayer()!.prayerState.maxPoints;
+      probe.advanceTick(PLAYER_START_POS);
+      expect(seen).toEqual([[probeMax - 3, probeMax - 3]]);
+      expect(probe.getState().prayerState.points).toBe(probeMax - 3);
+    });
   });
 
   describe('NPC and player turn ordering', () => {
