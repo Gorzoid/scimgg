@@ -82,7 +82,7 @@ export type OlmHeadDirection = 'LEFT' | 'MIDDLE' | 'RIGHT';
 export type OlmElement = 'acid' | 'flame';
 export type OlmElementState = OlmElement | 'empowered';
 /**
- * The element's name in the rise's chat line is sent in this colour (RSProx `<col=00ff00>acid</col>`;
+ * The element's name in the rise's chat line is sent in this color (RSProx `<col=00ff00>acid</col>`;
  * `<col=ff0000>flame</col>` in `sub-843`, `sub-3282` and `sub-820`).
  */
 export const OLM_ELEMENT_CHAT_COLORS: Record<OlmElement, string> = { acid: '#00ff00', flame: '#ff0000' };

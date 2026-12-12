@@ -553,9 +553,10 @@ small recurring gains, separate from the pre-final head damage restoration in it
       seems likely; the simulator picks uniformly from the rows. The count is 7–12 in live kills
       (weighted as seen there) but reaches 15 on Grid Master worlds, so it may scale with something
       the captures do not show.
-    - **The drip's last tick**: pools appear through cast + 24 in RSProx and most live kills, but
-      some live kills end at cast + 23 while the player keeps moving, which may be the earlier
-      delayed-action timing (item 14).
+    - **The drip's last tick**: RSProx splits. `sub-3285@16906` and `sub-3282@7488` pool the
+      player's tiles on cast + 24, but in `sub-3285@16802` a run on cast + 23 is not pooled on
+      cast + 24, so that drip ends by cast + 23. Nothing captured shows what decides it; the
+      simulator keeps cast + 24 as policy.
     - **Pool lifetimes**: drip pools stand 15 ticks and spray pools 14 in every capture; whether that
       is one server lifetime seen through different packet timing is not known.
     - **Repeats within a phase**: Mod Ash
