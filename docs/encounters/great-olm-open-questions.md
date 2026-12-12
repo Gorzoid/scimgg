@@ -550,9 +550,10 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **Acid Spray's tiles and count**: the spits land on distinct tiles in the rows the head faces,
       sent in row order, but how they are picked is unknown. In live kills one lands on row 44 in 98
       of 111 side-facing casts, and row 52 is almost never hit except at its ends, so a per-row draw
-      seems likely; the simulator picks uniformly from the rows. The count is 7–12 in live kills
-      (weighted as seen there) but reaches 15 on Grid Master worlds, so it may scale with something
-      the captures do not show.
+      seems likely; the simulator picks uniformly from the rows. The count is 7–10 in the 16 scale-1
+      solo casts (the simulator's weights), up to 12 in group raids at hidden scales 2–15 and up to 15
+      (mostly 13) in `sub-820` at hidden scale 53. It probably grows with the hidden scale, but how is
+      not known, and the scale-1 sample is small.
     - **The drip's last tick**: RSProx splits. `sub-3285@16906` and `sub-3282@7488` pool the
       player's tiles on cast + 24, but in `sub-3285@16802` a run on cast + 23 is not pooled on
       cast + 24, so that drip ends by cast + 23. Nothing captured shows what decides it; the
