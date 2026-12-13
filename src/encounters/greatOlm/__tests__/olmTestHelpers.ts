@@ -301,3 +301,21 @@ export function isInFloorIndexStrata(tiles: readonly Readonly<Coordinate>[], lo:
     return index >= strata[k][0] && index <= strata[k][1];
   });
 }
+
+/** Advances one tick and returns it; throws instead of spinning once the run can no longer advance. */
+export function stepTick(engine: SimulationEngine, walkTarget: Coordinate): number {
+  const before = engine.currentTick;
+  engine.advanceTick([...walkTarget]);
+  if (engine.currentTick !== before + 1) throw new Error(`The run stopped advancing at tick ${before}`);
+  return engine.currentTick;
+}
+
+/** Advances until `tick` has completed (each step either advances or throws, so this always ends). */
+export function advanceToTick(engine: SimulationEngine, tick: number, walkTarget: Coordinate): void {
+  while (engine.currentTick < tick) stepTick(engine, walkTarget);
+}
+
+/** An encounter event's `position` (encounter events are untyped in the `GameEvent` union). */
+export function positionOf(event: GameEvent): unknown {
+  return (event as { readonly position?: unknown }).position;
+}
