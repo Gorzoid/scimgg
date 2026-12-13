@@ -20,6 +20,7 @@ one solo raid covering P1 and group raids of 2-5 players covering every phase). 
 - **Shadow alcoves**:
   - Olm on **East** wall: `[27, 40]` is walkable (used in 12:0 Shadow cycles); `[38, 48]` is blocked.
   - Olm on **West** wall: `[38, 48]` is walkable (used in 8:1 Shadow cycles); `[27, 40]` is blocked.
+- **No corner cutting**: a diagonal step needs both tiles beside it open (RuneLite `WorldArea.canTravelInDirection`, `runelite-api/src/main/java/net/runelite/api/coords/WorldArea.java:408-434` at `66929bf`). The room's wall beside each alcove (`[27, 39]`, `[27, 41]`, `[38, 47]`, `[38, 49]`) and the NE rock are solid in the cache, as is a Flame Wall tile while it blocks (LOC `26209`, RSProx `sub-3282`), so an alcove is entered and left only through the floor tile beside it, and no step cuts past the rock or a blocking wall tile.
 - **5×5 NPC clickboxes** (cache 2772 model `32709`, invisible cube; Head and Right Claw sit one tile deeper than the wall pocket LOCs):
   - East (`facingAngle = 512`, West): Right Claw (`7553`, Mage) `[39, 47]`, Head (`7554`) `[39, 42]`, Left Claw (`7555`, Melee) `[38, 37]`.
   - West (`facingAngle = 1536`, East): Left Claw (`7555`, Melee) `[23, 47]`, Head (`7554`) `[22, 42]`, Right Claw (`7553`, Mage) `[22, 37]`.

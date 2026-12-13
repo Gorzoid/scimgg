@@ -7,6 +7,8 @@ import {
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
   OLM_SEQS,
 } from '../../npcs/olm/constants';
+import { CollisionFlag } from '../../rs/collision/CollisionFlag';
+import { createCollisionMap } from '../../rs/collision/WalkabilityAnalyzer';
 import type { Coordinate } from '../../types/simulation';
 
 export const GREAT_OLM_KIND = 'great_olm';
@@ -286,6 +288,14 @@ export function olmHeadAttackSeq(direction: OlmHeadDirection, empowered: boolean
  * (`x in [28..37], y in [35..52]` minus `(37, 52)` rock, plus entrance `x in [31..34], y = 34`),
  * plus the active wall's opposite Shadow alcove (`[27, 40]` when Olm is East, `[38, 48]` when Olm
  * is West), minus any currently burning Flame Wall tiles.
+ *
+ * Every other tile of the map square is solid (`OBJECT`), so the pathfinder refuses a diagonal step
+ * past one, as the game does: a diagonal step also needs both tiles beside it open (RuneLite
+ * `runelite-api/src/main/java/net/runelite/api/coords/WorldArea.java` `canTravelInDirection`, lines
+ * 408-434, at 66929bf79576d404e4ed239487f9441fb80b3780). In the pinned cache the room's wall beside
+ * each alcove (`[27, 39]`, `[27, 41]`, `[38, 47]`, `[38, 49]`) and the NE rock carry `OBJECT`, and a
+ * Flame Wall tile carries LOC `26209` while it blocks (RSProx `sub-3282`): shape 10, clip type 1, so
+ * `OBJECT` and no projectile blocker. `OBJECT` alone leaves line of sight as it was.
  */
 export function buildOlmArenaConfig(side: OlmSide | null, blockedFireTiles?: ReadonlySet<string>): ArenaConfig {
   const walkableTiles = new Set<string>();
@@ -314,6 +324,19 @@ export function buildOlmArenaConfig(side: OlmSide | null, blockedFireTiles?: Rea
       height: OLM_ARENA_RECT.maxY - OLM_ENTRANCE_Y + 1,
     },
     walkableTiles,
-    collisionMap: null,
+    collisionMap: solidOutside(walkableTiles),
   };
+}
+
+/** Map square (50, 89), the Olm room's tiles. */
+const OLM_MAP_SQUARE_TILES = 64;
+
+function solidOutside(walkableTiles: ReadonlySet<string>) {
+  const collisionMap = createCollisionMap(OLM_MAP_SQUARE_TILES, OLM_MAP_SQUARE_TILES);
+  for (let x = 0; x < OLM_MAP_SQUARE_TILES; x++) {
+    for (let y = 0; y < OLM_MAP_SQUARE_TILES; y++) {
+      if (!walkableTiles.has(`${x},${y}`)) collisionMap.flag(x, y, CollisionFlag.OBJECT);
+    }
+  }
+  return collisionMap;
 }
