@@ -1316,7 +1316,8 @@ export class GreatOlmEncounter implements Encounter {
         ctx.tickEvents.emit({ type: OLM_LIFE_SIPHON_HIT_EVENT, position: [...OLM_NPC_SPAWNS[this.side].head] });
       }
     }
-    if (this.isComplete || !player) return [];
+    // A player killed earlier this tick is burned no more.
+    if (this.isComplete || !player?.alive) return [];
     const visuals = createVisualBatch();
     this.stepDeepBurn(ctx, player, visuals);
     emitEncounterVisual(ctx.tickEvents, visuals);

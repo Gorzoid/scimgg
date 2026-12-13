@@ -221,6 +221,29 @@ describe('Great Olm Flame phase', () => {
     }
   });
 
+  it('burns nothing on the tick the player dies, the pulse included', () => {
+    const engine = createOlmHazardEngine({ infiniteHealth: false, olmSpecials: false }, [35, 44], 84);
+    const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    engine.advanceTick([35, 44]);
+    const deathTick = engine.getState().currentTick + 1;
+    // A Deep Burn lands, its first pulse due, on the tick a lethal hit lands earlier in the band.
+    Reflect.set(encounter, 'deepBurnLandTick', deathTick);
+    const pending = Reflect.get(encounter, 'pendingHazardDamage') as { tick: number; damage: number; source: string }[];
+    pending.push({ tick: deathTick, damage: 99, source: 'OlmPortal' });
+    const drained = () => {
+      const stats = world.getPlayer()!.stats;
+      return [stats.attack, stats.strength, stats.defence, stats.ranged, stats.magic].map((stat) => stat.current);
+    };
+    const statsBefore = drained();
+    engine.advanceTick([35, 44]);
+    expect(engine.getState().failedCondition).toBe('Death');
+    expect(graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.burnSpot)).toEqual([]);
+    expect(chatLinesOf(engine.getLastTickEvents()).some((line) => line.text.includes('burning'))).toBe(false);
+    expect(drained()).toEqual(statsBefore);
+    expect(olmState(engine).burnTicksRemaining ?? 0).toBe(0);
+  });
+
   it('blocks N/S Flame Wall rows at T+2 while keeping E/W corridor open, spawns 7558 at T+4, and expires after 7t at T+11', () => {
     // Escaping on T+1 (before T+2 LOC 26209 spawns) crosses y=43 cleanly.
     const escapeEngine = createOlmHazardEngine({ olmAttacks: false, olmSpecials: false }, [33, 44], 91);
