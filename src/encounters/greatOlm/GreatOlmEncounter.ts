@@ -174,6 +174,12 @@ const OLM_AUTO_PROTECTED_SHARE = 0.25;
 /** Auto flight: `endDelayCycles = 46 + 5 * chebyshev(mouth tile, player tile)` (great-olm-facts-spec.md). */
 const OLM_AUTO_BASE_END_CYCLES = 46;
 const OLM_AUTO_CYCLES_PER_TILE = 5;
+/**
+ * The slower head projectiles to a tile (Acid Spray, Life Siphon): `46 + 10 * chebyshev(mouth tile,
+ * target tile)` end cycles (great-olm-facts-spec.md).
+ */
+const OLM_SLOW_HEAD_PROJECTILE_BASE_END_CYCLES = 46;
+const OLM_SLOW_HEAD_PROJECTILE_CYCLES_PER_TILE = 10;
 /** Each head attack (standard auto, Prayer Sphere, or phase attack) keeps the current style with a 4/5 chance. */
 const OLM_AUTO_STYLE_KEEP_CHANCE = 0.8;
 /** Left Claw clenches after taking >= 30 melee damage (floor(600 / 20)) within a fixed 8-tick NULL/SPECIAL bucket while Right Claw lives. */
@@ -235,9 +241,6 @@ const OLM_ACID_SPRAY_POOL_TICKS = 14;
 const OLM_ACID_POOL_MIN_DAMAGE = 3;
 const OLM_ACID_POOL_MAX_DAMAGE = 6;
 const OLM_ACID_POOL_POISON_SEVERITY = 10;
-/** Acid Spray flight: `endDelayCycles = 46 + 10 * chebyshev(mouth tile, target tile)` (every recorded spit). */
-const OLM_ACID_SPRAY_BASE_END_CYCLES = 46;
-const OLM_ACID_SPRAY_CYCLES_PER_TILE = 10;
 /**
  * Spits per Acid Spray at raid scale 1, weighted as seen in solo kills (16 casts in live kills and
  * RSProx `sub-843`, `sub-3282`, `sub-3285`: 7 ×3, 8 ×9, 9 ×3, 10 ×1). Larger raids probably throw more:
@@ -295,9 +298,6 @@ const OLM_TRIPLE_CRYSTAL_COUNT = 3;
 const OLM_TRANSITION_CRYSTALS_AFTER_FALL_TICKS = 6;
 /** Life Siphon resolves at cast + 8 whatever the flight time (15/15 recorded casts). */
 const OLM_LIFE_SIPHON_RESOLVE_TICKS = 8;
-/** Life Siphon flight: `endDelayCycles = 46 + 10 * chebyshev(mouth tile, pool tile)` (30/30 recorded projectiles). */
-const OLM_LIFE_SIPHON_BASE_END_CYCLES = 46;
-const OLM_LIFE_SIPHON_CYCLES_PER_TILE = 10;
 /** The head heals five times a Life Siphon's damage (Wiki Great_Olm; recordings). */
 const OLM_LIFE_SIPHON_HEAL_MULTIPLIER = 5;
 /**
@@ -340,6 +340,13 @@ function olmAutoMaxHit(phase: OlmPhase): number {
   if (phase === 'head') return OLM_AUTO_MAX_HIT_HEAD;
   if (phase === 3) return OLM_AUTO_MAX_HIT_P3;
   return OLM_AUTO_MAX_HIT_P1_P2;
+}
+
+function slowHeadProjectileEndCycles(mouth: Coordinate, target: Coordinate): number {
+  return (
+    OLM_SLOW_HEAD_PROJECTILE_BASE_END_CYCLES +
+    OLM_SLOW_HEAD_PROJECTILE_CYCLES_PER_TILE * chebyshevDistance(mouth, target)
+  );
 }
 
 function olmLightningMaxHit(phase: OlmPhase): number {
@@ -1889,8 +1896,7 @@ export class GreatOlmEncounter implements Encounter {
     const mouth = olmMouthTile(this.side, this.headDirection);
     const [lo, hi] = olmFacedFloorIndexRange(mouth);
     for (const tile of this.pickStratifiedFloorTiles(lo, hi, this.rollAcidSprayCount())) {
-      const endDelayCycles =
-        OLM_ACID_SPRAY_BASE_END_CYCLES + OLM_ACID_SPRAY_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
+      const endDelayCycles = slowHeadProjectileEndCycles(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.acidSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
       this.pendingAcidSplashes.push({
         x: tile[0],
@@ -1925,8 +1931,7 @@ export class GreatOlmEncounter implements Encounter {
     const mouth = olmMouthTile(this.side, this.headDirection);
     const [lo, hi] = olmFacedFloorIndexRange(mouth);
     const pools = this.pickStratifiedFloorTiles(lo, hi, 2).map((tile) => {
-      const endDelayCycles =
-        OLM_LIFE_SIPHON_BASE_END_CYCLES + OLM_LIFE_SIPHON_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
+      const endDelayCycles = slowHeadProjectileEndCycles(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.healSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
       visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.lifeSiphonPool, tile[0], tile[1], endDelayCycles));
       // Shown from its landing, or from the first undelayed re-send if that comes first.
