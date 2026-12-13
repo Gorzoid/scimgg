@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
 import { SimulationEngine } from '../../../core/SimulationEngine';
-import { createOlmTestObjTypeLoader } from '../../../encounters/greatOlm/__tests__/olmTestHelpers';
+import {
+  createOlmTestObjTypeLoader,
+  restoreArenaGlobalsAfterEach,
+} from '../../../encounters/greatOlm/__tests__/olmTestHelpers';
 import { OLM_NPC_SPAWNS, OLM_WALL_LOC_PLACEMENTS } from '../../../encounters/greatOlm/constants';
 import { OLM_SIDE_KEY, OLM_START_PHASE_KEY } from '../../../encounters/greatOlm/controls';
 import { GreatOlmEncounter } from '../../../encounters/greatOlm/GreatOlmEncounter';
@@ -43,6 +46,8 @@ import { getEncounterRenderConfig } from '../encounterRenderConfig';
 import { type NpcActorResolver, pickNpcsAtScreen } from '../npcPick';
 import { OlmSceneCompositor } from '../OlmSceneCompositor';
 import type { NpcHitTestData, RenderContext, SceneOptions } from '../types';
+
+restoreArenaGlobalsAfterEach();
 
 const DUMMY_PROJECTION: Projection2D = {
   tileToScreen: ({ x, y }) => ({ x: x * 10, y: y * 10 }),

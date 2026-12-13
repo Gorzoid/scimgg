@@ -230,6 +230,20 @@ export function restoreArenaGlobalsAfterEach(): void {
   });
 }
 
+/**
+ * Runs `fn`, then restores the arena globals it installed. For engines built in a `beforeAll`, which
+ * runs before {@link restoreArenaGlobalsAfterEach} takes its baseline.
+ */
+export function withArenaGlobalsRestored<T>(fn: () => T): T {
+  const arena = getArenaConfig();
+  const allowUnbounded = getArenaAllowUnboundedFallback();
+  try {
+    return fn();
+  } finally {
+    setArenaConfig(arena, allowUnbounded);
+  }
+}
+
 export function olmState(engine: SimulationEngine) {
   const snapshot = engine.getEncounterSnapshot();
   if (!isGreatOlmSnapshot(snapshot)) throw new Error('Expected great_olm snapshot');

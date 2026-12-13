@@ -18,6 +18,7 @@ import {
   headAttackedThisTick,
   projectilesOf,
   restoreArenaGlobalsAfterEach,
+  withArenaGlobalsRestored,
 } from './olmTestHelpers';
 
 restoreArenaGlobalsAfterEach();
@@ -109,11 +110,14 @@ function logHeadAttacks(engine: SimulationEngine, ticks: number): HeadAttackLog 
 const gaps = (values: readonly number[]) => values.slice(1).map((value, i) => value - values[i]);
 const minGap = (values: readonly number[]) => Math.min(...gaps(values));
 
+/** Run from a `beforeAll`, so it restores the arena globals itself. */
 function runs(element: OlmElement, phase: '1' | 'head'): HeadAttackLog[] {
-  return SEEDS.map((seed) =>
-    logHeadAttacks(
-      createOlmTestEngine(STAND, { olmSpecials: true, olmElement: element, olmStartPhase: phase }, seed),
-      1200,
+  return withArenaGlobalsRestored(() =>
+    SEEDS.map((seed) =>
+      logHeadAttacks(
+        createOlmTestEngine(STAND, { olmSpecials: true, olmElement: element, olmStartPhase: phase }, seed),
+        1200,
+      ),
     ),
   );
 }
