@@ -5,7 +5,7 @@ import type { WorldState } from '../../../core/WorldState';
 import { OLM_HEAD_ACTOR_ID, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { OlmElement, OlmPhase } from '../constants';
 import type { GreatOlmEncounter } from '../GreatOlmEncounter';
-import { createOlmTestEngine, projectilesOf } from './olmTestHelpers';
+import { createOlmTestEngine, headAttackedThisTick, projectilesOf } from './olmTestHelpers';
 
 /**
  * The elemental phase attacks, with their own cooldown in head attacks and how to see a cast. Each
@@ -37,16 +37,6 @@ const OPENING_LOCKOUT_ATTACKS = 3;
 /** A player standing in view is attacked every 8 ticks, so these gaps are 8 ticks an attack. */
 const TICKS_PER_ATTACK = 8;
 
-/** Every head attack launches one of these from the mouth. */
-const HEAD_ATTACK_SPOTANIMS = [
-  OLM_SPOTANIMS.magicAuto,
-  OLM_SPOTANIMS.rangeAuto,
-  OLM_SPOTANIMS.magicSphere,
-  OLM_SPOTANIMS.rangeSphere,
-  OLM_SPOTANIMS.meleeSphere,
-  OLM_SPOTANIMS.acidSpit,
-  OLM_SPOTANIMS.healSpit,
-];
 const STAND: [number, number] = [33, 44];
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -84,7 +74,7 @@ function logHeadAttacks(engine: SimulationEngine, ticks: number): HeadAttackLog 
       if (firstElementalAttack < 0) firstElementalAttack = attacks;
     }
     if (projectilesOf(events, OLM_SPOTANIMS.healSpit).length > 0) lifeSiphons.push(attacks);
-    if (HEAD_ATTACK_SPOTANIMS.some((id) => projectilesOf(events, id).length > 0)) attacks++;
+    if (headAttackedThisTick(engine)) attacks++;
   }
   return { casts, castTicks, elementals, lifeSiphons, attacks, firstElementalAttack };
 }

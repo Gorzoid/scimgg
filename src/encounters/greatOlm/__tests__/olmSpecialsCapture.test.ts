@@ -62,6 +62,7 @@ import {
   floorIndexOf,
   floorIndexStrata,
   graphicsOf,
+  headAttackedThisTick,
   isInFloorIndexStrata,
   olmState,
   projectilesOf,
@@ -141,10 +142,6 @@ const HEAD_ACTION_SEQS: ReadonlySet<number> = new Set(
   Object.entries(OLM_SEQS.headNormal)
     .filter(([name]) => name.startsWith('attack') || name.startsWith('turn'))
     .map(([, seqId]) => seqId),
-);
-/** Attack seqs of both heads, the empowered one (`P3`, Head Phase) included. */
-const HEAD_ATTACK_SEQS: ReadonlySet<number> = new Set(
-  [OLM_SEQS.headNormal, OLM_SEQS.headEmpowered].flatMap((set) => [set.attackMiddle, set.attackLeft, set.attackRight]),
 );
 
 describe('Great Olm specials against the recordings', () => {
@@ -826,8 +823,7 @@ describe('Great Olm specials against the recordings', () => {
       claw.vitals.hp = 40;
       const attacks: number[] = [];
       const record = () => {
-        const head = olmState(engine).head;
-        if (head.seqStartTick === tick(engine) && HEAD_ATTACK_SEQS.has(head.seqId)) attacks.push(tick(engine));
+        if (headAttackedThisTick(engine)) attacks.push(tick(engine));
       };
       let fallTick = -1;
       let dead = false;

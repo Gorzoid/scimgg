@@ -53,6 +53,7 @@ import {
   createOlmTestEngine,
   createOlmTestObjTypeLoader,
   graphicsOf,
+  headAttackedThisTick,
   olmState,
   projectilesOf,
   tileOf,
@@ -1332,13 +1333,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       for (let t = 1; t <= 1600; t++) {
         engine.advanceTick([33, 44]);
         const curStyle = olmState(engine).head.lastAutoStyle;
+        if (headAttackedThisTick(engine)) headAttacks++;
         for (const ev of engine.getLastTickEvents()) {
           if (!isEncounterVisualEvent(ev)) continue;
           for (const p of ev.projectiles) {
-            if (p.spotAnimId === OLM_SPOTANIMS.magicAuto || p.spotAnimId === OLM_SPOTANIMS.rangeAuto) {
-              headAttacks++;
-            } else if (sphereSpotAnims.has(p.spotAnimId)) {
-              headAttacks++;
+            if (sphereSpotAnims.has(p.spotAnimId)) {
               sphereCount++;
               if (lastSphereTick > 0) minSphereGap = Math.min(minSphereGap, t - lastSphereTick);
               lastSphereTick = t;
