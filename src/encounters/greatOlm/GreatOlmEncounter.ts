@@ -3639,12 +3639,11 @@ export class GreatOlmEncounter implements Encounter {
           ? [{ id, x, y, ticksRemaining: castTick + OLM_PORTAL_TELEPORT_TICKS - ctx.tick }]
           : [],
       ),
-      fallingCrystals: this.fallingCrystals.map(({ id, x, y, landTick, targeted }) => ({
+      fallingCrystals: this.fallingCrystals.map(({ id, x, y, landTick }) => ({
         id,
         x,
         y,
         ticksRemaining: landTick - ctx.tick,
-        ...(targeted ? { targeted: true } : {}),
       })),
       lifeSiphons: this.lifeSiphons.flatMap((siphon) =>
         siphon.pools.flatMap((pool, idx) =>

@@ -69,8 +69,6 @@ export interface OlmFallingCrystalSnapshot {
   readonly x: number;
   readonly y: number;
   readonly ticksRemaining: number;
-  /** A Targeted Falling Crystal (`1352`), which hits its own tile only. */
-  readonly targeted?: boolean;
 }
 
 export interface OlmLifeSiphonSnapshot {

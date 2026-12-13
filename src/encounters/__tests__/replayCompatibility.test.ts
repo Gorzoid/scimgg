@@ -8,6 +8,7 @@ import {
   setResolvedArenaConfig,
 } from '../../core/constants';
 import { ENGINE_RUN_BOOTSTRAP_VERSION } from '../../core/engineRunConfig';
+import { isEncounterVisualEvent } from '../../core/events/encounterVisual';
 import { type GameEvent, isCoreEvent } from '../../core/events/types';
 import { VENOM_THRESHOLD } from '../../core/poison';
 import type { ReplayFrame } from '../../core/ReplayRecorder';
@@ -16,7 +17,7 @@ import { BOOK_OF_THE_DEAD_ITEM_ID } from '../../core/thralls/thrallData';
 import { ARDER_MUSCA_POISON_ITEM_ID } from '../../data/itemIds';
 import { RUNE } from '../../data/spellRunes';
 import { DUKE_NPC_ID, WARDEN_ID } from '../../npcs/duke/duke';
-import { OLM_LEFT_CLAW_ACTOR_ID } from '../../npcs/olm/constants';
+import { OLM_LEFT_CLAW_ACTOR_ID, OLM_SPOTANIMS } from '../../npcs/olm/constants';
 import { VARDORVIS_ID } from '../../npcs/vardorvis/vardorvis';
 import type { PlayerEquipment } from '../../rs/model/PlayerModelLoader';
 import { DUKE_START_PHASE_KEY } from '../../types/duke';
@@ -1033,7 +1034,13 @@ const SCENARIOS: readonly Scenario[] = [
         'a Crystal Bomb landed',
       ).toBe(true);
       expect(
-        olm.some((state) => state.fallingCrystals.some((c) => c.targeted)),
+        run.events.some((events) =>
+          events.some(
+            (event) =>
+              isEncounterVisualEvent(event) &&
+              event.projectiles.some((p) => p.spotAnimId === OLM_SPOTANIMS.targetedCrystal),
+          ),
+        ),
         'a targeted crystal fell',
       ).toBe(true);
     },
