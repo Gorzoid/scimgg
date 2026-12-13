@@ -2,10 +2,13 @@ import type { EncounterControls } from '../../core/encounters/types';
 import { getMonsterHp } from '../../data/monsterData';
 import { OLM_HEAD_NPC_ID } from '../../npcs/olm/constants';
 import { GREAT_OLM_DEBUG_ACTIONS } from './commands';
+import { OLM_ELEMENTS, type OlmElement } from './constants';
 
 export const OLM_START_PHASE_KEY = 'olmStartPhase';
 export const OLM_SIDE_KEY = 'olmSide';
 export const OLM_ELEMENT_KEY = 'olmElement';
+
+const OLM_ELEMENT_LABELS: Readonly<Record<OlmElement, string>> = { acid: 'Acid', flame: 'Flame' };
 
 /** Olm's phases, as the `Start Phase` setup choice and the phase chips name them. */
 const OLM_PHASE_CHOICES = [
@@ -62,8 +65,7 @@ export function buildGreatOlmControls(): EncounterControls {
         setup: true,
         choices: [
           { value: 'random', label: 'Random' },
-          { value: 'acid', label: 'Acid' },
-          { value: 'flame', label: 'Flame' },
+          ...OLM_ELEMENTS.map((element) => ({ value: element, label: OLM_ELEMENT_LABELS[element] })),
         ],
       },
       { key: 'olmAttacks', label: 'Olm Attacks' },
