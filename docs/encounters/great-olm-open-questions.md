@@ -72,10 +72,11 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
 
 4. **Head attack roll, Prayer Sphere frequency & cooldown (implemented: `1/3` / `1/2` special roll + `1/12` Sphere fallback on `20t` CD)**:
    - *Implemented*: Every head attack first rolls `1/3` (P1/P2) or `1/2` (P3/Head) for the special
-     pool (elemental phase-specific attacks gated by a shared `20t` cooldown and a 3-attack phase-start
-     lockout, plus Head Phase `Life Siphon` on its independent `80t` cooldown / `76t` lockout). On a
-     failed roll or while no special is eligible, the standard-attack branch rolls **`1/12`** for a
-     Prayer Sphere when its own `20t` cooldown is off.
+     pool (elemental phase-specific attacks gated by a shared 3-attack cooldown and a 3-attack
+     phase-start lockout, cooldowns counted in head attacks). On a failed roll or while no elemental
+     attack is eligible, Head Phase `Life Siphon` fires with `1/10` when off its own 10-attack cooldown,
+     starting the shared cooldown (item 30); otherwise the standard-attack branch rolls
+     **`1/12`** for a Prayer Sphere when its own `20t` cooldown is off.
    - *Evidence*:
      - **Base special roll**: Mod Ash ([`1434921194860519431`](https://twitter.com/JagexAsh/status/1434921194860519431),
        [`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) confirmed `1/3`
