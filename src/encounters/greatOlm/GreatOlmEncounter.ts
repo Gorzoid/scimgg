@@ -229,24 +229,16 @@ const OLM_P1_FIRST_ACTION_TICKS = 7;
 const OLM_PRAYER_SPHERE_DELAY_TICKS = 6;
 /** Minimum spacing between Prayer Spheres: blocks +4/+8/+12/+16 ticks (16t CD), earliest next at +20t via catch-up (RuneLogs 1,385 saps). */
 const OLM_PRAYER_SPHERE_COOLDOWN_TICKS = 20;
-/**
- * Acid Drip adds pools on each of the 24 ticks after its cast, cast + 1 through cast + 24 (policy:
- * RSProx `sub-3285@16906` and `sub-3282@7488` pool on cast + 24, but `sub-3285@16802` ends by
- * cast + 23; open question 30).
- */
+/** Acid Drip pools on cast + 1 through cast + 24 (policy: one capture ends by + 23; open question 30). */
 const OLM_ACID_DRIP_TICKS = 24;
 /** An acid pool stands this many ticks from its LOC add to its delete: 15 for a drip pool, 14 for a spray pool (RSProx). */
 const OLM_ACID_DRIP_POOL_TICKS = 15;
 const OLM_ACID_SPRAY_POOL_TICKS = 14;
-/** An acid pool hits for 3–6 on the poison splat and poisons at severity 10, 2 damage a hit (RSProx; Wiki). */
+/** An acid pool hits for 3–6 on the poison splat and poisons at severity 10 (RSProx; Wiki). */
 const OLM_ACID_POOL_MIN_DAMAGE = 3;
 const OLM_ACID_POOL_MAX_DAMAGE = 6;
 const OLM_ACID_POOL_POISON_SEVERITY = 10;
-/**
- * Spits per Acid Spray at raid scale 1, weighted as seen in solo kills (16 casts in live kills and
- * RSProx `sub-843`, `sub-3282`, `sub-3285`: 7 ×3, 8 ×9, 9 ×3, 10 ×1). Larger raids probably throw more:
- * group raids reach 12 and RSProx `sub-820`, at hidden scale 53, 15 (open question 30).
- */
+/** Spits per Acid Spray at raid scale 1, weighted as seen in solo kills; larger raids throw more (open question 30). */
 const OLM_ACID_SPRAY_COUNT_WEIGHTS: readonly (readonly [count: number, weight: number])[] = [
   [7, 3],
   [8, 9],
@@ -288,7 +280,7 @@ const OLM_FALLING_CRYSTAL_LAND_TICKS = 4;
 const OLM_FALLING_CRYSTAL_SHATTER_HEIGHT = 20;
 /** Falling crystal waves come every 2 ticks, alternating 1 crystal on the player and 3 on random tiles. */
 const OLM_CRYSTAL_WAVE_INTERVAL_TICKS = 2;
-/** A falling crystal triple: 3 stratified picks over the whole floor index (1,356/1,356 recorded triples). */
+/** A falling crystal triple: 3 stratified picks over the whole floor (`pickStratifiedFloorTiles`). */
 const OLM_TRIPLE_CRYSTAL_COUNT = 3;
 /** Transition waves run from the head's fall + 6 through the rise (fall + 34). */
 const OLM_TRANSITION_CRYSTALS_AFTER_FALL_TICKS = 6;
@@ -379,11 +371,10 @@ interface PendingHazardDamage {
   readonly source: 'OlmPrayerSphere' | 'OlmPortal';
 }
 
-/** An acid pool (LOC `30032`), shown from `addedTick` until `expireTick`. */
+/** An acid pool (LOC `30032`), gone on `expireTick`. */
 interface AcidPoolState {
   readonly x: number;
   readonly y: number;
-  readonly addedTick: number;
   readonly expireTick: number;
 }
 
@@ -1099,7 +1090,7 @@ export class GreatOlmEncounter implements Encounter {
     this.stepPendingSpheres(ctx, player, visuals);
     this.stepPendingHazardDamage(ctx, damages);
 
-    // The elemental and Life Siphon cooldowns count head attacks instead (`performHeadAttack`).
+    // Only the sphere's cooldown counts ticks; the elemental ones count head attacks (`headAttacks.ts`).
     if (this.prayerSphereCooldown > 0) this.prayerSphereCooldown--;
 
     // Before this tick's head action, which is already a Head Phase one (recordings: a Life Siphon
@@ -1831,12 +1822,7 @@ export class GreatOlmEncounter implements Encounter {
     player.stats = withStatCurrent(player.stats, 'prayer', nextPoints);
   }
 
-  /**
-   * Acid Drip (long tier: 10-attack own cooldown, plus the shared elemental one, both started by its
-   * pick in {@link performHeadAttack}): an `acidSpit` (`1354`) at the player with an auto's flight
-   * (`46 + 5 * d`, ending at height 160 with no arc), the red chat line, and pools under the player
-   * from the next tick ({@link stepAcidPools}).
-   */
+  /** Acid Drip: a spit at the player on an auto's flight, the red chat line, then pools ({@link stepAcidPools}). */
   private fireAcidDrip(player: PlayerActor, ctx: EncounterContext, visuals: VisualBatch): void {
     this.startAcidDrip(ctx.tick);
     emitGameMessage(ctx.tickEvents, OLM_ACID_DRIP_MESSAGE, OLM_ACID_DRIP_MESSAGE_COLOR);
@@ -1857,11 +1843,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Acid Spray (short tier: 6-attack own cooldown, plus the shared elemental one, both started by its
-   * pick), with no chat line: 7–10 `acidSpit` (`1354`) on stratified picks over the floor indices the
-   * head faces (`pickStratifiedFloorTiles`), sent in index order. Each pool appears a tick after
-   * its spit's hit delay, in the later delayed-action timing the simulator keeps (RSProx: the earlier
-   * timing shows it on the hit delay itself).
+   * Acid Spray, with no chat line: its spits on the faced floor, each pool a tick after its spit's hit
+   * delay, in the later delayed-action timing the simulator keeps (great-olm-policy.md).
    */
   private fireAcidSpray(ctx: EncounterContext, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
@@ -1893,10 +1876,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Two pools on stratified picks over the floor indices the head faces, one in each half
-   * (`pickStratifiedFloorTiles`; 41/41 live casts, 2/2 RSProx), each shown once its projectile
-   * lands (its graphic sent at the cast, delayed to the landing); both resolve at cast + 8
-   * (`stepLifeSiphons`).
+   * Two pools on the faced floor, one in each half, each shown once its projectile lands (its graphic
+   * sent at the cast, delayed to the landing); both resolve at cast + 8 (`stepLifeSiphons`).
    */
   private startLifeSiphon(tick: number, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
@@ -2203,9 +2184,9 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * P1/P2 last claw death: Olm stops acting, the head falls on the next 2-tick heartbeat at least 3
-   * ticks after the claw's fall seq ({@link transitionFallDelay}) and rises on the other wall
-   * {@link OLM_FALL_TO_RISE_TICKS} later (`completeNpcBand` counts down).
+   * P1/P2 last claw death: the head keeps acting on its action beats (`stepActionCycle`), falls on the
+   * next 2-tick heartbeat at least 3 ticks after the claw's fall seq ({@link transitionFallDelay}) and
+   * rises on the other wall {@link OLM_FALL_TO_RISE_TICKS} later (`completeNpcBand` counts down).
    */
   private beginPhaseTransition(fallOffset: number, ctx: EncounterContext): void {
     this.transitionTicks = this.transitionFallDelay(fallOffset) + OLM_FALL_TO_RISE_TICKS;
@@ -2239,8 +2220,9 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * The rise: the next phase's parts appear on the other wall, unattackable for
-   * {@link OLM_PART_UNATTACKABLE_TICKS}; their rise animations start a tick later
-   * (`startRiseAnimations`), and the first head action comes one action gap after the window.
+   * {@link OLM_PART_UNATTACKABLE_TICKS}; their rise animations start {@link OLM_RISE_SEQ_DELAY_TICKS}
+   * ticks later (`startRiseAnimations`), and the first head action comes one action gap after the
+   * window.
    */
   private completePhaseTransition(ctx: EncounterContext): void {
     const prevPhase = this.phase;
@@ -2531,11 +2513,9 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Acid pools, after this band's other hazards. A pool hits a player who started the tick on it, from
-   * the tick after it appears through the tick it goes (RSProx: 48 of 49 ticks that started on a pool
-   * and stepped off hit, none of 7 that stepped on; a pool added under the player first hits the next
-   * tick). Then expired pools go, spray pools land, and a drip pools the tile the player is on and any
-   * tile last tick's steps passed (a run's middle tile), even a player standing still. A tile that
-   * already has a pool keeps it, and its end (RSProx: a re-added pool goes with the first one).
+   * the tick after it appears through the tick it goes: the hit is judged before this tick's pools are
+   * added. Then expired pools go, spray pools land, and a drip pools the tile the player is on and the
+   * tiles last tick's steps passed. A tile that already has a pool keeps it, and its end (RSProx).
    */
   private stepAcidPools(
     ctx: EncounterContext,
@@ -2544,7 +2524,7 @@ export class GreatOlmEncounter implements Encounter {
     damages: EnvironmentalDamage[],
   ): void {
     const tick = ctx.tick;
-    if (this.acidPools.some((pool) => pool.x === startPos[0] && pool.y === startPos[1] && pool.addedTick < tick)) {
+    if (this.acidPools.some((pool) => pool.x === startPos[0] && pool.y === startPos[1])) {
       damages.push({
         baseDamage: this.randomInt(OLM_ACID_POOL_MIN_DAMAGE, OLM_ACID_POOL_MAX_DAMAGE),
         attackType: 'typeless',
@@ -2577,7 +2557,7 @@ export class GreatOlmEncounter implements Encounter {
 
   private addAcidPool(x: number, y: number, tick: number, lifeTicks: number): void {
     if (this.acidPools.some((pool) => pool.x === x && pool.y === y)) return;
-    this.acidPools.push({ x, y, addedTick: tick, expireTick: tick + lifeTicks });
+    this.acidPools.push({ x, y, expireTick: tick + lifeTicks });
   }
 
   private stepCrystalBursts(
