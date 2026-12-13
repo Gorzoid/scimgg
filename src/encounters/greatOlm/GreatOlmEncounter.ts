@@ -1326,7 +1326,7 @@ export class GreatOlmEncounter implements Encounter {
     this.stepLightningBolts(ctx, player, startPos, damages, visuals);
     this.stepLifeSiphons(ctx, startPos, damages, visuals);
     this.stepCrystalBursts(ctx, startPos, damages, visuals);
-    this.stepPortals(ctx, startPos, visuals);
+    this.stepPortals(ctx, startPos, damages, visuals);
     this.stepFlameWalls(ctx, damages);
     // After this band's shoves and teleports: a drip pools the tile they put the player on.
     this.stepAcidPools(ctx, player, startPos, damages);
@@ -3033,9 +3033,16 @@ export class GreatOlmEncounter implements Encounter {
    * casts, e.g. `cEhyuva1@2905`; the other ended early); the tile has no lasting effect. At cast + 8 a
    * player not already on the portal is moved onto it, and deterministic damage (`5 * d` in P1/P2,
    * `floor(5.4 * d)` in empowered P3; 207/207 RuneLogs warps, uncapped at 50) lands a tick later.
-   * Olm does not heal from it (recordings: 19 casts).
+   * Olm does not heal from it (recordings: 19 casts). The portal can stand on a Flame Wall's tiles or
+   * its corridor; a warp onto a wall tile that already blocks leaps the player off it at once
+   * ({@link leapOffBlockingWallTile}).
    */
-  private stepPortals(ctx: EncounterContext, startPos: Coordinate, visuals: VisualBatch): void {
+  private stepPortals(
+    ctx: EncounterContext,
+    startPos: Coordinate,
+    damages: EnvironmentalDamage[],
+    visuals: VisualBatch,
+  ): void {
     const player = ctx.world.getPlayer();
     const remaining: PortalState[] = [];
     for (const portal of this.portals) {
@@ -3071,6 +3078,7 @@ export class GreatOlmEncounter implements Encounter {
         damage: olmPortalDamage(this.phase, d),
         source: 'OlmPortal',
       });
+      this.leapOffBlockingWallTile(ctx, damages);
     }
     this.portals = remaining;
   }
@@ -3198,8 +3206,10 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * A player on one of the wall's tiles as it starts to block takes 5-10 typeless and leaps one tile
    * away from the corridor, or into it where that tile is not open floor (the NE rock `(37, 52)`, the
-   * entrance row's walls): a forced move with seq 1114. The game sends the hit and the chat line on this
-   * tick and the forced move the next (RSProx `sub-820`); the simulator moves the player at once.
+   * entrance row's walls) or is a wall tile that blocks or starts to: a forced move with seq 1114. The
+   * game sends the hit and the chat line on this tick and the forced move the next (RSProx `sub-820`);
+   * the simulator moves the player at once. A portal warp onto a blocking wall tile leaps the same way
+   * ({@link leapOffBlockingWallTile}).
    */
   private leapOffFlameWall(ctx: EncounterContext, fw: FlameWallState, damages: EnvironmentalDamage[]): void {
     const [px, py] = this.livePlayerPos(ctx);
@@ -3211,8 +3221,24 @@ export class GreatOlmEncounter implements Encounter {
     });
     emitGameMessage(ctx.tickEvents, 'You leap away from the flame, getting slightly scorched in the process.');
     const outY = py < fw.corridorY ? py - 1 : py + 1;
-    const outsideOpen = isOlmMainFloorTile(px, outY) && !this.blockedFireTiles.has(tileKey(px, outY));
+    const outKey = tileKey(px, outY);
+    const outsideOpen =
+      isOlmMainFloorTile(px, outY) && !this.blockedFireTiles.has(outKey) && !this.closingWallTiles(ctx).has(outKey);
     ctx.forceMovePlayer([px, outsideOpen ? outY : fw.corridorY], { sequenceId: OLM_KNOCKBACK_SEQ });
+  }
+
+  /**
+   * A player warped onto a wall tile that already blocks is pushed out of the wall: by a maintainer's
+   * recollection of the live game, not yet confirmed by a capture (open question 32). How is simulator
+   * policy mirroring the leap at cast + 2: on the warp's tick, the same destination, damage and chat
+   * line. A wall that only starts to block this tick is left to its own leap ({@link stepFlameWalls},
+   * later in the band), so the player is moved once, and never ends the tick inside a wall.
+   */
+  private leapOffBlockingWallTile(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
+    const [px, py] = this.livePlayerPos(ctx);
+    if (!this.blockedFireTiles.has(tileKey(px, py))) return;
+    const wall = this.flameWalls.find((fw) => fw.blocked && fw.tiles.some(([x, y]) => x === px && y === py));
+    if (wall) this.leapOffFlameWall(ctx, wall, damages);
   }
 
   /** Opens a doused Fire's tile a tick after the douse and despawns the Fire a tick later. */
@@ -3245,6 +3271,15 @@ export class GreatOlmEncounter implements Encounter {
     this.pendingDouses = this.pendingDouses.filter((douse) => !fw.fires.some((fire) => fire.actorId === douse.actorId));
   }
 
+  /** The tiles of the walls that start to block this tick and have not yet ({@link stepFlameWalls}). */
+  private closingWallTiles(ctx: EncounterContext): Set<string> {
+    return new Set(
+      this.flameWalls
+        .filter((fw) => !fw.blocked && ctx.tick - fw.castTick >= FLAME_WALL_BLOCK_TICKS)
+        .flatMap((fw) => fw.tiles.map(([x, y]) => tileKey(x, y))),
+    );
+  }
+
   /** Every blocking wall's tiles less its open ones; callers reinstall the arena after. */
   private rebuildBlockedFireTiles(): void {
     this.blockedFireTiles.clear();
@@ -3267,11 +3302,7 @@ export class GreatOlmEncounter implements Encounter {
     const walkable = this.getArenaConfig().walkableTiles;
     // A Flame Wall that starts to block later this band ({@link stepFlameWalls}) is closed to the shove
     // too, so one tick never moves the player twice, shoved onto a wall tile and leaped off it (policy).
-    const closing = new Set(
-      this.flameWalls
-        .filter((fw) => !fw.blocked && ctx.tick - fw.castTick >= FLAME_WALL_BLOCK_TICKS)
-        .flatMap((fw) => fw.tiles.map(([x, y]) => tileKey(x, y))),
-    );
+    const closing = this.closingWallTiles(ctx);
     const targets = NEIGHBOUR_OFFSETS.map(([dx, dy]): Coordinate => [px + dx, py + dy]).filter(
       ([x, y]) => walkable?.has(tileKey(x, y)) && !closing.has(tileKey(x, y)),
     );

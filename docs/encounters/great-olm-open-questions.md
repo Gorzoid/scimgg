@@ -634,15 +634,22 @@ small recurring gains, separate from the pre-final head damage restoration in it
       blanks were failed Flame Walls is not known. A scale-1 solo raid has one too: in `sub-843@1594`
       (P3, West) the head plays its attack seq `7373` with no projectile, sound or chat while the player
       moves from `(30, 44)` to `(29, 44)`, a row where a Flame Wall fits, so it is not a Flame Skip.
-    - *Wall tiles and other hazards*: Acid Spray, Life Siphon and portal tiles are picked whether or
-      not a Flame Wall stands on them (no recording has one of them cast while a wall stands). A portal
-      cast while a wall stands, or before one (even a tick after the wall's cast, before it blocks at
-      cast + 2), can warp the player onto a standing wall tile. In the simulator this is common, in P1
-      and P2 Flame phases as well as P3: 60 simulated fights with a Flame phase and no debug triggers
-      landed the player on a wall tile 14 times (P1 3, P2 3, P3 8), about one fight in four. The
-      simulator leaves them there, inside a Fire, neither leaped nor scorched and free to walk off it;
-      the game's behavior is unknown, and whether to re-pick the tile or treat the landing as a leap
-      is for the maintainers.
+    - *Portals and other hazards on a wall*: a portal can stand on a wall's tiles or in its corridor,
+      and a player warped onto a wall tile is pushed out of it. This is a maintainer's recollection of
+      the live game, not yet confirmed by a capture. No capture shows it: in live kills no player's warp
+      lands on a standing wall's row (146 Flame Wall casts), and the three portals that came near a wall
+      all stood off its rows (one cast while a wall stood, two warping before or on the tick of a wall's
+      cast); the eight solo RSProx warps (`sub-3282`, `sub-3285`) all come before or after every wall.
+      How the push works is simulator policy mirroring the leap, with nothing recorded to settle it: on
+      the warp's tick, one tile away from the corridor (into it where that tile is not open floor or is
+      a wall tile), a forced move with seq `1114`, 5–10 typeless and the leap's chat line, and the walk
+      target dropped. A warp onto a wall tile before it blocks (even a tick after the wall's cast) is
+      left to the ordinary leap at cast + 2, and a warp into the corridor leaves the player there,
+      scorched at expiry if still on the row. Until this rule the simulator left the player inside the
+      wall, which happened 14 times in 60 simulated fights with a Flame phase (P1 3, P2 3, P3 8); with
+      it, a rerun of those fights pushed the player off the wall at all 30 such landings and never left
+      them on a blocked tile. Acid Spray and Life Siphon tiles are also picked whether or not a wall
+      stands on them; no recording has either cast while a wall stands.
     - *A shove onto a wall*: a Crystal Burst erupting on the tick a wall starts to block never shoves
       the player onto that wall in the simulator, so one tick does not move them twice (shoved, then
       leaped); the game's order is unknown ([policy](./great-olm-policy.md)).

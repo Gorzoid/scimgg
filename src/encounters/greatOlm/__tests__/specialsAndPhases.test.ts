@@ -3572,6 +3572,101 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
   });
 
+  describe('a portal on a Flame Wall', () => {
+    // A maintainer's recollection of the live game: a portal can stand in or on a wall, and a player warped
+    // onto a wall is pushed out of it. How (tick, tile, damage, line) mirrors the leap, by policy.
+    /** A Flame Wall around row 44 and a portal on `portalTile`, warping at cast + 8. */
+    function portalOnWall(portalTile: Coordinate, portalDelay: number, seed = 97) {
+      const engine = makeEngine({ olmAttacks: false, olmSpecials: false }, [33, 44], seed);
+      const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      const wallCast = engine.getState().currentTick;
+      for (let t = 0; t < portalDelay; t++) engine.advanceTick([33, 44]);
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+      const portals = Reflect.get(encounter, 'portals') as { x: number; y: number; castTick: number }[];
+      portals[0] = { ...portals[0], x: portalTile[0], y: portalTile[1] };
+      const warpTick = portals[0].castTick + 8;
+      while (engine.getState().currentTick < warpTick) engine.advanceTick([33, 44]);
+      return { engine, wallCast, warpTick };
+    }
+
+    it('pushes a player warped onto a blocking wall tile out of it on the warp tick, as a leap', () => {
+      // Wall cast on tick 0 blocks from tick 2; the portal cast then warps on tick 8, onto wall row 45.
+      const { engine, wallCast, warpTick } = portalOnWall([33, 45], 0);
+      expect(warpTick - wallCast).toBe(8);
+      const state = engine.getState();
+      const events = engine.getLastTickEvents();
+      expect(state.playerPosition).toEqual([33, 46]);
+      expect(engine.didLastTickDiscardWalkTarget()).toBe(true);
+      expect(events.filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
+        { from: [33, 45], to: [33, 46], sequenceId: OLM_KNOCKBACK_SEQ },
+      ]);
+      const leapHits = state.damageHistory.filter((h) => h.source === 'OlmFlameWall');
+      expect(leapHits).toHaveLength(1);
+      expect(leapHits[0].baseDamage).toBeGreaterThanOrEqual(5);
+      expect(leapHits[0].baseDamage).toBeLessThanOrEqual(10);
+      expect(chatLinesOf(events)).toEqual([
+        { text: 'As you had no pairing... you are taken to a random spot.' },
+        { text: 'You leap away from the flame, getting slightly scorched in the process.' },
+      ]);
+      // The portal's own damage still lands a tick later, and off the corridor row there is no scorch.
+      engine.advanceTick([33, 46]);
+      expect(engine.getState().damageHistory.filter((h) => h.source === 'OlmPortal')).toHaveLength(1);
+      while (engine.getState().currentTick < wallCast + 11) engine.advanceTick([33, 46]);
+      expect(engine.getState().damageHistory.filter((h) => h.source === 'OlmFlameWall')).toHaveLength(1);
+    });
+
+    it('pushes into the corridor where the tile outward is not open floor', () => {
+      // Corridor row 50: wall rows 49 and 51, and the NE rock [37, 52] beyond [37, 51].
+      const engine = makeEngine({ olmAttacks: false, olmSpecials: false }, [37, 50], 94);
+      const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+      const portals = Reflect.get(encounter, 'portals') as { x: number; y: number; castTick: number }[];
+      portals[0] = { ...portals[0], x: 37, y: 51 };
+      for (let t = 0; t < 8; t++) engine.advanceTick([36, 50]);
+      expect(engine.getLastTickEvents().filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
+        { from: [37, 51], to: [37, 50] },
+      ]);
+      expect(engine.getState().playerPosition).toEqual([37, 50]);
+    });
+
+    it('leaves a warp onto a wall tile before it blocks to the ordinary leap at cast + 2', () => {
+      // The portal is cast 7 ticks before the wall, so it warps a tick after the wall's cast.
+      const engine = makeEngine({ olmAttacks: false, olmSpecials: false }, [33, 44], 97);
+      const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+      const portals = Reflect.get(encounter, 'portals') as { x: number; y: number; castTick: number }[];
+      portals[0] = { ...portals[0], x: 33, y: 45 };
+      for (let t = 0; t < 7; t++) engine.advanceTick([33, 44]);
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      const wallCast = engine.getState().currentTick;
+      engine.advanceTick([33, 44]);
+      // The warp, onto a wall tile not yet blocking: no push.
+      expect(engine.getState().playerPosition).toEqual([33, 45]);
+      expect(engine.getLastTickEvents().some((ev) => ev.type === 'player_forced_move')).toBe(false);
+      expect(engine.getState().damageHistory.some((h) => h.source === 'OlmFlameWall')).toBe(false);
+      // Cast + 2: the wall blocks and the ordinary leap moves the player once.
+      engine.advanceTick([33, 45]);
+      expect(engine.getState().currentTick).toBe(wallCast + 2);
+      expect(engine.getLastTickEvents().filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
+        { from: [33, 45], to: [33, 46], sequenceId: OLM_KNOCKBACK_SEQ },
+      ]);
+      expect(engine.getState().damageHistory.filter((h) => h.source === 'OlmFlameWall')).toHaveLength(1);
+    });
+
+    it('leaves a player warped into the corridor there, to be scorched at expiry', () => {
+      const { engine, wallCast } = portalOnWall([30, 44], 0);
+      expect(engine.getState().playerPosition).toEqual([30, 44]);
+      expect(engine.getLastTickEvents().some((ev) => ev.type === 'player_forced_move')).toBe(false);
+      while (engine.getState().currentTick < wallCast + 11) engine.advanceTick([30, 44]);
+      expect(engine.getState().damageHistory.filter((h) => h.source === 'OlmFlameWall')).toHaveLength(1);
+      expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({
+        text: 'You are scorched by the imbued flames.',
+      });
+    });
+  });
+
   it('discards walk target when Teleport Portal warps the player so they do not run back to the origin tile', () => {
     const engine = makeEngine({ olmAttacks: false, olmSpecials: false }, [34, 44], 97);
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
