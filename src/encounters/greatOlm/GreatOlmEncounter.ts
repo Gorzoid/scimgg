@@ -68,6 +68,7 @@ import {
   buildOlmArenaConfig,
   GREAT_OLM_KIND,
   isInOlmFov,
+  isOlmElement,
   isOlmMainFloorTile,
   lateralOffset,
   OLM_ACID_SPLASH_EVENT,
@@ -79,6 +80,7 @@ import {
   OLM_CRYSTAL_BURST_EVENT,
   OLM_CYCLE_STEP,
   OLM_ELEMENT_CHAT_COLORS,
+  OLM_ELEMENTS,
   OLM_ENTRANCE_Y,
   OLM_EXIT_CRYSTAL_EVENT,
   OLM_EXIT_CRYSTAL_SHATTER_TICKS,
@@ -163,8 +165,6 @@ const P3_SPECIALS: readonly OlmClawSpecial[] = [
   OLM_CLAW_SPECIAL.TELEPORT_PORTALS,
   OLM_CLAW_SPECIAL.LEFT_HAND_HEAL,
 ];
-
-const ALL_ELEMENTS: readonly OlmElement[] = ['acid'];
 
 /** Solo Normal standard auto max hits by phase (OSRS Wiki infobox & 101 unscaled solo Normal RuneLogs kills). */
 const OLM_AUTO_MAX_HIT_P1_P2 = 27;
@@ -507,8 +507,7 @@ function parseSidePreference(value: unknown): OlmSidePreference {
 const OLM_CLAW_REGEN_ACTOR_IDS = { left: OLM_LEFT_CLAW_REGEN_ACTOR_ID, right: OLM_RIGHT_CLAW_REGEN_ACTOR_ID } as const;
 
 function parseElementPreference(value: unknown): OlmElement | 'random' {
-  if (value === 'acid') return value;
-  return 'random';
+  return isOlmElement(value) ? value : 'random';
 }
 
 function tileKey(x: number, y: number): string {
@@ -871,8 +870,8 @@ export class GreatOlmEncounter implements Encounter {
   private chooseElement(phase: OlmPhase, previous?: OlmElementState): OlmElementState {
     if (phase === 3 || phase === 'head') return 'empowered';
     if (this.elementPreference !== 'random') return this.elementPreference;
-    const pool = ALL_ELEMENTS.filter((candidate) => candidate !== previous);
-    const candidates = pool.length > 0 ? pool : ALL_ELEMENTS;
+    const pool = OLM_ELEMENTS.filter((candidate) => candidate !== previous);
+    const candidates = pool.length > 0 ? pool : OLM_ELEMENTS;
     return candidates[Math.floor(this.random() * candidates.length)];
   }
 

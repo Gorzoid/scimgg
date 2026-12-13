@@ -77,7 +77,12 @@ export const OLM_EXCLUDED_STATIC_LOC_IDS: ReadonlySet<number> = new Set([
 export type OlmSide = 'east' | 'west';
 export type OlmSidePreference = 'east' | 'west' | 'random';
 export type OlmHeadDirection = 'LEFT' | 'MIDDLE' | 'RIGHT';
-export type OlmElement = 'acid';
+/** Olm's elements, in setup and draw order (the Random draw is replayed); each later one is appended. */
+export const OLM_ELEMENTS = ['acid'] as const;
+export type OlmElement = (typeof OLM_ELEMENTS)[number];
+export function isOlmElement(value: unknown): value is OlmElement {
+  return OLM_ELEMENTS.some((element) => element === value);
+}
 export type OlmElementState = OlmElement | 'empowered';
 /** The element's name in the rise's chat line is sent in this color (RSProx `<col=00ff00>acid</col>`). */
 export const OLM_ELEMENT_CHAT_COLORS: Record<OlmElement, string> = { acid: '#00ff00' };
