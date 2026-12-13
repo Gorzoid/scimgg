@@ -12,7 +12,14 @@ import {
   initialHeadAttackReadyAt,
   startHeadAttackCooldowns,
 } from '../headAttacks';
-import { createOlmTestEngine, headAttackedThisTick, projectilesOf } from './olmTestHelpers';
+import {
+  createOlmTestEngine,
+  headAttackedThisTick,
+  projectilesOf,
+  restoreArenaGlobalsAfterEach,
+} from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 /**
  * The elemental phase attacks, with their own cooldown in head attacks and how to see a cast. Each

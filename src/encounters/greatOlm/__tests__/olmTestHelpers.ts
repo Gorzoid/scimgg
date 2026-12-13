@@ -1,3 +1,5 @@
+import { afterEach, beforeEach } from 'vitest';
+import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
 import {
   type EncounterGraphicCue,
@@ -185,6 +187,19 @@ export function createOlmTestEngine(
       ...mechanics,
     },
     combatSeed: seed,
+  });
+}
+
+/** Restores, after each test, the arena globals the encounter installs (`setArenaConfig`). */
+export function restoreArenaGlobalsAfterEach(): void {
+  let arena = getArenaConfig();
+  let allowUnbounded = getArenaAllowUnboundedFallback();
+  beforeEach(() => {
+    arena = getArenaConfig();
+    allowUnbounded = getArenaAllowUnboundedFallback();
+  });
+  afterEach(() => {
+    setArenaConfig(arena, allowUnbounded);
   });
 }
 

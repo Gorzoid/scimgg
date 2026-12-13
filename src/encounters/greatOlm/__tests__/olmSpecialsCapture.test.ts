@@ -67,8 +67,11 @@ import {
   isInFloorIndexStrata,
   olmState,
   projectilesOf,
+  restoreArenaGlobalsAfterEach,
   tileOf,
 } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 /** Inside the head's MIDDLE line of sight on the East wall, so every SPECIAL step fires. */
 const STAND: Coordinate = [37, 41];

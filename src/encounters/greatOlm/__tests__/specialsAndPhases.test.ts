@@ -56,8 +56,11 @@ import {
   headAttackedThisTick,
   olmState,
   projectilesOf,
+  restoreArenaGlobalsAfterEach,
   tileOf,
 } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 function makeEngine(mechanics: Partial<MechanicsConfig> = {}, startPos: Coordinate = [37, 41], seed = 4242) {
   return createOlmTestEngine(
