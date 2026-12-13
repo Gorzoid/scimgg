@@ -107,6 +107,13 @@ import {
   type PrayerSphereType,
 } from './constants';
 import { buildGreatOlmControls, OLM_ELEMENT_KEY, OLM_SIDE_KEY, OLM_START_PHASE_KEY } from './controls';
+import {
+  chooseHeadAttack,
+  type ElementalAttackId,
+  type HeadAttackReadyAt,
+  initialHeadAttackReadyAt,
+  startHeadAttackCooldowns,
+} from './headAttacks';
 import type { GreatOlmPublicState, OlmCueCut, OlmPartLoc } from './snapshot';
 
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
@@ -157,7 +164,6 @@ const P3_SPECIALS: readonly OlmClawSpecial[] = [
 ];
 
 const ALL_ELEMENTS: readonly OlmElement[] = ['acid'];
-const ALL_SPHERES: readonly PrayerSphereType[] = ['magic', 'range', 'melee'];
 
 /** Solo Normal standard auto max hits by phase (OSRS Wiki infobox & 101 unscaled solo Normal RuneLogs kills). */
 const OLM_AUTO_MAX_HIT_P1_P2 = 27;
@@ -217,16 +223,6 @@ const OLM_PRAYER_SPHERE_DELAY_TICKS = 6;
 /** Minimum spacing between Prayer Spheres: blocks +4/+8/+12/+16 ticks (16t CD), earliest next at +20t via catch-up (RuneLogs 1,385 saps). */
 const OLM_PRAYER_SPHERE_COOLDOWN_TICKS = 20;
 /**
- * Elemental attack cooldowns count the head's attacks (autos, Prayer Spheres, specials and blank
- * attacks; not turns), not ticks: a cooldown of `n` set on an attack lets the attack `n` later be the
- * next one (great-olm-facts-spec.md). Shared between all elemental attacks: no two within 3 attacks.
- */
-const OLM_SHARED_ELEMENTAL_COOLDOWN_ATTACKS = 3;
-/** Short-tier elemental attack cooldown (Acid Spray, Crystal Bomb): 6 attacks. */
-const OLM_SHORT_ELEMENTAL_COOLDOWN_ATTACKS = 6;
-/** Long-tier elemental attack cooldown (Acid Drip, Flame Wall, Deep Burn, Targeted Crystals): 10 attacks. */
-const OLM_LONG_ELEMENTAL_COOLDOWN_ATTACKS = 10;
-/**
  * Acid Drip adds pools on each of the 24 ticks after its cast, cast + 1 through cast + 24 (policy:
  * RSProx `sub-3285@16906` and `sub-3282@7488` pool on cast + 24, but `sub-3285@16802` ends by
  * cast + 23; open question 30).
@@ -256,17 +252,6 @@ const OLM_ACID_SPRAY_COUNT_WEIGHTS: readonly (readonly [count: number, weight: n
 const OLM_ACID_DRIP_MESSAGE = 'The Great Olm has smothered you in acid. It starts to drip off slowly.';
 /** Sent as `<col=ff0000>` (RSProx). */
 const OLM_ACID_DRIP_MESSAGE_COLOR = '#ff0000';
-/** Head Phase Life Siphon's own cooldown, in head attacks: 10 (11 is not ruled out; open question 30). */
-const OLM_LIFE_SIPHON_COOLDOWN_ATTACKS = 10;
-/**
- * Life Siphon is not in the even special pick: when the special roll fails or no elemental attack is
- * eligible, it fires with this chance if off its own cooldown, before the Prayer Sphere roll.
- */
-const OLM_LIFE_SIPHON_FALLBACK_CHANCE = 1 / 10;
-/** First 3 head attacks of a phase cannot roll elemental phase-specific attacks (0/63 across RSProx). */
-const OLM_PHASE_SPECIAL_START_LOCKOUT_ATTACKS = 3;
-/** Chance on a standard-attack / special-fallback roll to fire a Prayer Sphere when off cooldown. */
-const OLM_PRAYER_SPHERE_FALLBACK_CHANCE = 1 / 12;
 /** Lightning bolt damage, typeless: 5–15 in P1/P2, 5–16 (floor(15 * 1.08)) in P3 (90 solo/group Normal RuneLogs single hits). */
 const OLM_LIGHTNING_MIN_DAMAGE = 5;
 const OLM_LIGHTNING_MAX_DAMAGE_P1_P2 = 15;
@@ -397,16 +382,6 @@ const PROTECTION_PRAYERS: ReadonlySet<PrayerType> = new Set([
   PrayerType.ProtectRange,
   PrayerType.ProtectMelee,
 ]);
-
-/**
- * An elemental attack eligible this head attack. Picking it starts its own cooldown (in head attacks)
- * and the shared elemental one, whether it then fires or, with Specials & Elements off, a standard
- * auto fires in its place.
- */
-interface HeadSpecialCandidate {
-  readonly startCooldown: () => void;
-  readonly fire: () => void;
-}
 
 interface PendingPrayerSphere {
   readonly sphere: PrayerSphereType;
@@ -643,12 +618,9 @@ export class GreatOlmEncounter implements Encounter {
 
   // Cooldowns
   private phaseHeadAttackCount = 0;
-  // Elemental and Life Siphon cooldowns count head attacks (`performHeadAttack`); the sphere's ticks.
-  private sharedElementalCooldownAttacks = 0;
+  /** Elemental and Life Siphon readiness, on the `phaseHeadAttackCount` clock (`headAttacks.ts`). */
+  private headAttackReadyAt: HeadAttackReadyAt = initialHeadAttackReadyAt();
   private prayerSphereCooldown = 0;
-  private acidSprayCooldownAttacks = 0;
-  private acidDripCooldownAttacks = 0;
-  private lifeSiphonCooldownAttacks = 0;
 
   // Active hazards
   /** Restarts with every run: ids, and the falling crystals' drop tiles hashed from them, must replay. */
@@ -884,11 +856,8 @@ export class GreatOlmEncounter implements Encounter {
 
   private resetCooldowns(): void {
     this.phaseHeadAttackCount = 0;
-    this.sharedElementalCooldownAttacks = 0;
+    this.headAttackReadyAt = initialHeadAttackReadyAt();
     this.prayerSphereCooldown = 0;
-    this.acidSprayCooldownAttacks = 0;
-    this.acidDripCooldownAttacks = 0;
-    this.lifeSiphonCooldownAttacks = 0;
   }
 
   private clearAllHazardState(): void {
@@ -1620,21 +1589,10 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Head attack selection (the special and sphere chances fit RSProx and live kills; the cooldowns
-   * count head attacks, great-olm-facts-spec.md):
-   * 1. Roll 1/5 style switch on every head attack, and count the attack down on every elemental and
-   *    Life Siphon cooldown.
-   * 2. Collect the phase's elemental attacks off their own cooldowns, once the shared cooldown and the
-   *    3-attack phase-start lockout allow. If any are eligible, roll 1/3 (P1/P2) or 1/2 (P3/Head) and
-   *    on success pick one of them uniformly; the pick starts its own cooldown and the shared one.
-   * 3. On a failed special roll or when none is eligible, a Head Phase Life Siphon off its own cooldown
-   *    fires with 1/10 (it ignores the shared cooldown but starts it).
-   * 4. Otherwise roll 1/12 for a Prayer Sphere (subject to its own 20t cooldown), otherwise fire a
-   *    standard Magic/Ranged auto.
-   *
-   * With Specials & Elements off, every roll and cooldown stays as with it on, but a standard auto fires
-   * in place of a picked elemental attack or Life Siphon, so the Prayer Sphere rate does not change
-   * (great-olm-policy.md, Practice Controls).
+   * One head attack: the 1/5 style roll, then `chooseHeadAttack` (great-olm-facts-spec.md). A chosen
+   * elemental attack or Life Siphon starts its cooldowns; with Specials & Elements off a standard auto
+   * fires in its place, so every roll and the Prayer Sphere rate stay as with it on (great-olm-policy.md,
+   * Practice Controls).
    */
   private performHeadAttack(
     head: NpcActor,
@@ -1644,69 +1602,50 @@ export class GreatOlmEncounter implements Encounter {
     visuals: VisualBatch,
   ): void {
     const autoStyle = this.rollHeadAttackStyle();
-    const phaseAttackIndex = this.phaseHeadAttackCount;
-    this.phaseHeadAttackCount++;
-    if (this.sharedElementalCooldownAttacks > 0) this.sharedElementalCooldownAttacks--;
-    if (this.acidSprayCooldownAttacks > 0) this.acidSprayCooldownAttacks--;
-    if (this.acidDripCooldownAttacks > 0) this.acidDripCooldownAttacks--;
-    if (this.lifeSiphonCooldownAttacks > 0) this.lifeSiphonCooldownAttacks--;
-
-    const specialChance = this.isEmpowered() ? 0.5 : 1 / 3;
-    const elementalReady =
-      (this.phase === 'head' || phaseAttackIndex >= OLM_PHASE_SPECIAL_START_LOCKOUT_ATTACKS) &&
-      this.sharedElementalCooldownAttacks === 0;
-    const specialsEnabled = mechanics.olmSpecials !== false;
-    const candidates: HeadSpecialCandidate[] = [];
-
-    if (elementalReady) {
-      const hasAcid = this.element === 'acid' || this.element === 'empowered';
-      if (hasAcid && this.acidDripCooldownAttacks === 0) {
-        candidates.push({
-          startCooldown: () => {
-            this.acidDripCooldownAttacks = OLM_LONG_ELEMENTAL_COOLDOWN_ATTACKS;
-          },
-          fire: () => this.fireAcidDrip(player, ctx, visuals),
-        });
-      }
-      if (hasAcid && this.acidSprayCooldownAttacks === 0) {
-        candidates.push({
-          startCooldown: () => {
-            this.acidSprayCooldownAttacks = OLM_SHORT_ELEMENTAL_COOLDOWN_ATTACKS;
-          },
-          fire: () => this.fireAcidSpray(ctx, visuals),
-        });
-      }
+    const attackIndex = this.phaseHeadAttackCount++;
+    const choice = chooseHeadAttack(
+      {
+        phase: this.phase,
+        element: this.element,
+        attackIndex,
+        readyAt: this.headAttackReadyAt,
+        prayerSphereReady: this.prayerSphereCooldown === 0,
+      },
+      this.random,
+    );
+    switch (choice.kind) {
+      case 'elemental':
+      case 'lifeSiphon':
+        // An attack that can fail (#102's Flame Wall with no room) returns here, before its cooldowns,
+        // still firing the auto with specials off; it never falls back to Life Siphon.
+        startHeadAttackCooldowns(this.headAttackReadyAt, choice, attackIndex);
+        if (mechanics.olmSpecials === false) this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
+        else if (choice.kind === 'lifeSiphon') this.fireLifeSiphon(ctx, visuals);
+        else this.fireElementalAttack(choice.id, player, ctx, visuals);
+        return;
+      case 'prayerSphere':
+        this.firePrayerSphere(player, choice.sphere, ctx, mechanics, visuals);
+        return;
+      case 'auto':
+        this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
+        return;
     }
+  }
 
-    if (candidates.length > 0 && this.random() < specialChance) {
-      const special = candidates[Math.floor(this.random() * candidates.length)];
-      this.sharedElementalCooldownAttacks = OLM_SHARED_ELEMENTAL_COOLDOWN_ATTACKS;
-      special.startCooldown();
-      if (specialsEnabled) special.fire();
-      else this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
-      return;
+  private fireElementalAttack(
+    id: ElementalAttackId,
+    player: PlayerActor,
+    ctx: EncounterContext,
+    visuals: VisualBatch,
+  ): void {
+    switch (id) {
+      case 'acidDrip':
+        this.fireAcidDrip(player, ctx, visuals);
+        return;
+      case 'acidSpray':
+        this.fireAcidSpray(ctx, visuals);
+        return;
     }
-
-    if (
-      this.phase === 'head' &&
-      this.lifeSiphonCooldownAttacks === 0 &&
-      this.random() < OLM_LIFE_SIPHON_FALLBACK_CHANCE
-    ) {
-      // No elemental attack comes within 3 attacks after a Life Siphon (recordings: 27/27).
-      this.sharedElementalCooldownAttacks = OLM_SHARED_ELEMENTAL_COOLDOWN_ATTACKS;
-      this.lifeSiphonCooldownAttacks = OLM_LIFE_SIPHON_COOLDOWN_ATTACKS;
-      if (specialsEnabled) this.fireLifeSiphon(ctx, visuals);
-      else this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
-      return;
-    }
-
-    if (this.prayerSphereCooldown === 0 && this.random() < OLM_PRAYER_SPHERE_FALLBACK_CHANCE) {
-      const sphere = ALL_SPHERES[Math.floor(this.random() * ALL_SPHERES.length)];
-      this.firePrayerSphere(player, sphere, ctx, mechanics, visuals);
-      return;
-    }
-
-    this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
   }
 
   private fireStandardAutoAttack(
