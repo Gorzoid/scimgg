@@ -78,7 +78,7 @@ describe('Great Olm Flame phase', () => {
     expect(flameEngine.getState().playerPosition).toEqual([32, 46]);
   });
 
-  it('opens a Fire tile when the Fire dies, such as to an area spell splash', () => {
+  it('opens a Fire tile when its Fire is dead without a douse', () => {
     const engine = createOlmHazardEngine({}, [32, 44], 32);
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
     for (let i = 0; i < 4; i++) engine.advanceTick([32, 44]);

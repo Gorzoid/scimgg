@@ -471,7 +471,7 @@ interface FlameWallFire {
 /**
  * A Flame Wall cast on `castTick`: its 20 tiles (`x = 28..37` on `corridorY ± 1`) block from cast + 2
  * (`blocked`), carry a Fire each from cast + 4 (`spawned`) and expire at cast + 11. A tile whose Fire
- * was doused or killed (`openTiles`) stops blocking.
+ * was doused or is otherwise gone (`openTiles`) stops blocking.
  */
 interface FlameWallState {
   readonly corridorY: number;
@@ -2986,7 +2986,7 @@ export class GreatOlmEncounter implements Encounter {
    * Flame Walls, in the later delayed-action timing: at cast + 2 the wall tiles block and a player on one
    * leaps off it; at cast + 4 a Fire stands on each tile still blocking; at cast + 11 the walls and Fires
    * go, scorching a player still on the corridor row (great-olm-facts-spec.md). Douses open their tiles
-   * here, as does a Fire killed outright (an area spell's splash).
+   * here, as does a Fire gone or dead for any other reason (defensive: Fires cannot be attacked).
    */
   private stepFlameWalls(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
     let collisionChanged = this.stepPendingDouses(ctx);
