@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getArenaConfig } from '../../../core/constants';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import type { GameEvent } from '../../../core/events/types';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import {
@@ -8,7 +9,6 @@ import {
   OLM_HEAD_ACTOR_ID,
   OLM_KNOCKBACK_SEQ,
   OLM_LEFT_CLAW_ACTOR_ID,
-  OLM_SEQS,
   OLM_SPOTANIMS,
 } from '../../../npcs/olm/constants';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
@@ -18,6 +18,7 @@ import {
   chatLinesOf,
   createOlmHazardEngine,
   graphicsOf,
+  headAttackedThisTick,
   LANCE_GEAR,
   olmState,
   projectilesOf,
@@ -31,6 +32,14 @@ const hasGameMessage = (engine: SimulationEngine, needle: string): boolean =>
 const flameWallsOf = (engine: SimulationEngine) => olmState(engine).flameWalls ?? [];
 const fireCount = (engine: SimulationEngine): number =>
   engine.getState().npcs.filter((n) => n.id.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX)).length;
+/** The projectiles the head launched this tick: every one but the Head Phase's falling crystals. */
+const headProjectilesOf = (events: readonly GameEvent[]): number[] =>
+  events
+    .flatMap((ev) => (isEncounterVisualEvent(ev) ? ev.projectiles.map((p) => p.spotAnimId) : []))
+    .filter((id) => id !== OLM_SPOTANIMS.fallingCrystal);
+/** A head attack that launched nothing and sent no line: a failed Flame Wall. */
+const isBlankHeadAttack = (engine: SimulationEngine, events: readonly GameEvent[]): boolean =>
+  headAttackedThisTick(engine) && headProjectilesOf(events).length === 0 && chatLinesOf(events).length === 0;
 /** Whether the installed arena lets the player onto the tile (a standing wall's tiles block). */
 const isWalkable = (x: number, y: number): boolean => getArenaConfig().walkableTiles?.has(`${x},${y}`) === true;
 
@@ -511,48 +520,30 @@ describe('Great Olm Flame phase', () => {
         seed,
       );
       let blankFailedSlots = 0;
-      let prevNonShiftedAutoBlankTick = -1;
+      let nextSlotChecks = 0;
+      let nextSlotTick = -1;
 
       for (let t = 1; t <= 240; t++) {
         liveSkipEngine.advanceTick([...pos]);
         const snap = olmState(liveSkipEngine);
         expect(snap.flameWalls ?? []).toHaveLength(0);
-
         const events = liveSkipEngine.getLastTickEvents();
-        const headAttacked =
-          snap.head.seqStartTick === t &&
-          (snap.head.seqId === OLM_SEQS.headEmpowered.attackLeft ||
-            snap.head.seqId === OLM_SEQS.headEmpowered.attackMiddle ||
-            snap.head.seqId === OLM_SEQS.headEmpowered.attackRight);
-        const hasAutoOrFlameProj = events.some(
-          (ev) =>
-            isEncounterVisualEvent(ev) &&
-            (ev.projectiles ?? []).some(
-              (p) =>
-                p.spotAnimId === OLM_SPOTANIMS.magicAuto ||
-                p.spotAnimId === OLM_SPOTANIMS.rangeAuto ||
-                p.spotAnimId === OLM_SPOTANIMS.fireWallTravel1 ||
-                p.spotAnimId === OLM_SPOTANIMS.fireWallTravel2,
-            ),
-        );
-        const anyGameMsg = events.some((ev) => ev.type === 'game_message');
 
-        // A blank failed Flame Wall plays the head attack seq without auto/flame projectiles or special messages.
-        if (headAttacked && !hasAutoOrFlameProj && !anyGameMsg) {
-          blankFailedSlots++;
-          // AUTO_1 (t%16===4) is followed by NULL; AUTO_2 (t%16===12) is followed by SPECIAL (no claws in Head Phase).
-          if (t >= 12 && (t % 16 === 4 || t % 16 === 12)) {
-            prevNonShiftedAutoBlankTick = t;
-          }
-        } else if (prevNonShiftedAutoBlankTick >= 0 && t === prevNonShiftedAutoBlankTick + 4) {
-          // Verify no catch-up attack fires on the following NULL/SPECIAL slot.
+        if (t === nextSlotTick) {
+          // No catch-up on the NULL or SPECIAL slot after a blank attack: no head seq, no projectile.
           expect(snap.head.seqStartTick).not.toBe(t);
-          expect(hasAutoOrFlameProj).toBe(false);
-          prevNonShiftedAutoBlankTick = -1;
+          expect(headProjectilesOf(events)).toEqual([]);
+          nextSlotChecks++;
+        }
+        if (isBlankHeadAttack(liveSkipEngine, events)) {
+          blankFailedSlots++;
+          // AUTO_1 (t % 16 === 4) is followed by NULL; AUTO_2 (t % 16 === 12) by SPECIAL (no claws in the Head Phase).
+          if (t >= 12 && (t % 16 === 4 || t % 16 === 12)) nextSlotTick = t + 4;
         }
       }
 
       expect(blankFailedSlots).toBeGreaterThanOrEqual(1);
+      expect(nextSlotChecks).toBeGreaterThan(0);
     }
   });
 
@@ -564,21 +555,14 @@ describe('Great Olm Flame phase', () => {
       OLM_SPOTANIMS.acidSpit,
       OLM_SPOTANIMS.fireWallTravel1,
     ]);
-    const { attackLeft, attackMiddle, attackRight } = OLM_SEQS.headEmpowered;
-    const attackSeqs: readonly number[] = [attackLeft, attackMiddle, attackRight];
     const engine = createOlmHazardEngine({ olmAttacks: true, olmSpecials: true, olmStartPhase: 'head' }, [35, 35], 101);
     const attacks: { tick: number; blank: boolean; elemental: boolean }[] = [];
     for (let t = 1; t <= 600; t++) {
       engine.advanceTick([35, 35]);
-      const head = olmState(engine).head;
-      if (head.seqStartTick !== t || !attackSeqs.includes(head.seqId)) continue;
+      if (!headAttackedThisTick(engine)) continue;
       const events = engine.getLastTickEvents();
-      // The Head Phase's falling crystals come down whatever the head does.
-      const spots = events
-        .flatMap((ev) => (isEncounterVisualEvent(ev) ? (ev.projectiles ?? []).map((p) => p.spotAnimId) : []))
-        .filter((id) => id !== OLM_SPOTANIMS.fallingCrystal);
-      const blank = spots.length === 0 && chatLinesOf(events).length === 0;
-      attacks.push({ tick: t, blank, elemental: spots.some((id) => elementalSpots.has(id)) });
+      const blank = isBlankHeadAttack(engine, events);
+      attacks.push({ tick: t, blank, elemental: headProjectilesOf(events).some((id) => elementalSpots.has(id)) });
     }
     const followUps = attacks.flatMap((attack, i) => {
       if (!attack.blank) return [];
