@@ -224,3 +224,23 @@ export function tileOf(target: EncounterGraphicTarget): Coordinate {
   if (target.kind !== 'tile') throw new Error(`Expected a tile target, got ${target.kind}`);
   return [...target.position];
 }
+
+/** A tile's floor index, `10 * (y - 35) + (x - 28)` (the numbering of `FACED_FLOOR_INDEX_RANGES`). */
+export function floorIndexOf([x, y]: Readonly<Coordinate>): number {
+  return 10 * (y - 35) + (x - 28);
+}
+
+/** Each of `count` stratified picks over `[lo, hi]`, as `[first, last]` floor indices. */
+export function floorIndexStrata(lo: number, hi: number, count: number): [first: number, last: number][] {
+  const stride = Math.ceil((hi - lo) / count);
+  return Array.from({ length: count }, (_, k) => [lo + k * stride, Math.min(lo + (k + 1) * stride - 1, hi)]);
+}
+
+/** Whether `tiles`, in the order sent, are stratified picks over `[lo, hi]`, one in each stratum. */
+export function isInFloorIndexStrata(tiles: readonly Readonly<Coordinate>[], lo: number, hi: number): boolean {
+  const strata = floorIndexStrata(lo, hi, tiles.length);
+  return tiles.every((tile, k) => {
+    const index = floorIndexOf(tile);
+    return index >= strata[k][0] && index <= strata[k][1];
+  });
+}

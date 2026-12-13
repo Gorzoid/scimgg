@@ -58,12 +58,14 @@ import {
 import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
+import { FACED_FLOOR_INDEX_RANGES } from './fixtures/olmSpecialsCapture';
 import {
   type ChatLine,
   chatLinesOf,
   createOlmTestEngine,
   createOlmTestObjTypeLoader,
   graphicsOf,
+  isInFloorIndexStrata,
   olmState,
   projectilesOf,
   tileOf,
@@ -3004,8 +3006,6 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         const tile = tileOf(p.target);
         expect(p).toMatchObject({ sourcePosition: [mouth[0] + 0.5, mouth[1] + 0.5], startDelayCycles: 32, slope: 5 });
         expect(p.endDelayCycles).toBe(46 + 10 * chebyshevDistance(mouth, tile));
-        // The falling crystals' 171 tiles: rows 35–51 and [28, 52].
-        expect(tile[1] <= 51 || (tile[0] === 28 && tile[1] === 52)).toBe(true);
       }
 
       const shownFrom = new Map<string, number>();
@@ -3029,6 +3029,41 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       );
       expect(olmState(engine).crystalBombs).toEqual([]);
     }
+  });
+
+  it('lobs every Crystal Bomb at stratified tiles over the floor the head faces, in index order, facing south, the middle and north', () => {
+    const mouthRows = new Map<number, Set<number>>();
+    for (const phase of ['1', '3'] as const) {
+      for (const stand of [
+        [33, 37],
+        [33, 44],
+        [33, 51],
+      ] as Coordinate[]) {
+        for (let seed = 1; seed <= 4; seed++) {
+          const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal', olmStartPhase: phase }, stand, seed);
+          for (let t = 0; t < 400; t++) {
+            stepTick(engine, stand);
+            const bombs = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombProjectile).filter(
+              (p) => p.startDelayCycles > 0,
+            );
+            if (bombs.length === 0) continue;
+            const mouthRow = Math.floor(bombs[0].sourcePosition[1]) as keyof typeof FACED_FLOOR_INDEX_RANGES;
+            const [lo, hi] = FACED_FLOOR_INDEX_RANGES[mouthRow];
+            expect(bombs).toHaveLength(phase === '1' ? 1 : 2);
+            expect(
+              isInFloorIndexStrata(
+                bombs.map((p) => tileOf(p.target)),
+                lo,
+                hi,
+              ),
+            ).toBe(true);
+            mouthRows.set(bombs.length, (mouthRows.get(bombs.length) ?? new Set()).add(mouthRow));
+          }
+        }
+      }
+    }
+    expect([...(mouthRows.get(1) ?? [])].sort()).toEqual([42, 44, 46]);
+    expect([...(mouthRows.get(2) ?? [])].sort()).toEqual([42, 44, 46]);
   });
 
   it('deals 15 per tile inside 3 tiles of a Crystal Bomb, judged on the start-of-tick tile', () => {
@@ -3073,30 +3108,36 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
   });
 
   it('hits once per Crystal Bomb in range', () => {
-    const engine = makeEngine({ olmStartPhase: '3' }, [32, 44], 2);
-    const castTick = engine.currentTick;
-    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
-    advanceToTick(engine, castTick + 5, [32, 44]);
-    const bombs = olmState(engine).crystalBombs ?? [];
-    expect(bombs).toHaveLength(2);
-    // The floor tile nearest both, so that each bomb's own ring applies.
-    let stand: Coordinate = [32, 44];
-    let best = Number.POSITIVE_INFINITY;
-    for (let x = 28; x <= 37; x++) {
-      for (let y = 35; y <= 51; y++) {
-        const worst = Math.max(...bombs.map((b) => chebyshevDistance([x, y], [b.x, b.y])));
-        if (worst < best) [best, stand] = [worst, [x, y]];
+    // A pair lands one bomb in each half of the faced floor; take the first cast whose two are close
+    // enough for one tile to be in range of both.
+    for (let seed = 1; seed <= 40; seed++) {
+      const engine = makeEngine({ olmStartPhase: '3' }, [32, 44], seed);
+      const castTick = engine.currentTick;
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+      advanceToTick(engine, castTick + 5, [32, 44]);
+      const bombs = olmState(engine).crystalBombs ?? [];
+      expect(bombs).toHaveLength(2);
+      // The floor tile nearest both, so that each bomb's own ring applies.
+      let stand: Coordinate = [32, 44];
+      let best = Number.POSITIVE_INFINITY;
+      for (let x = 28; x <= 37; x++) {
+        for (let y = 35; y <= 51; y++) {
+          const worst = Math.max(...bombs.map((b) => chebyshevDistance([x, y], [b.x, b.y])));
+          if (worst < best) [best, stand] = [worst, [x, y]];
+        }
       }
+      if (best > 3) continue;
+      advanceToTick(engine, castTick + 11, stand);
+      const damage = engine
+        .getState()
+        .damageHistory.filter((h) => h.source === 'OlmCrystalBomb')
+        .map((h) => h.baseDamage)
+        .sort((a, b) => a - b);
+      const expected = bombs.map((b) => 15 * (4 - chebyshevDistance(stand, [b.x, b.y]))).sort((a, b) => a - b);
+      expect(damage).toEqual(expected);
+      return;
     }
-    expect(best).toBeLessThanOrEqual(3);
-    advanceToTick(engine, castTick + 11, stand);
-    const damage = engine
-      .getState()
-      .damageHistory.filter((h) => h.source === 'OlmCrystalBomb')
-      .map((h) => h.baseDamage)
-      .sort((a, b) => a - b);
-    const expected = bombs.map((b) => 15 * (4 - chebyshevDistance(stand, [b.x, b.y]))).sort((a, b) => a - b);
-    expect(damage).toEqual(expected);
+    throw new Error('No Crystal Bomb pair within 3 tiles of one floor tile');
   });
 
   it('keeps a Crystal Bomb lobbed just before a head fall: it lands and detonates during the transition', () => {
@@ -3836,7 +3877,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
   });
 
-  it('starts no cooldown with a failed Flame Wall, so another special can follow within 20 ticks', () => {
+  it('starts no cooldown with a failed Flame Wall, so another special can follow inside the shared 3 head attacks', () => {
     // Live kills: the blank attack with a player on row 51 was followed by a Deep Burn 16 ticks later.
     // On [35, 35] every Flame Wall fails. Life Siphon is left out: the shared cooldown does not hold it.
     const elementalSpots = new Set<number>([
@@ -3866,6 +3907,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       return next ? [next.tick - attack.tick] : [];
     });
     expect(followUps.length).toBeGreaterThan(0);
+    // Under 20 ticks is 2 head attacks later at the usual 8-tick spacing.
     expect(Math.min(...followUps)).toBeLessThan(20);
   });
 

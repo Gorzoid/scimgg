@@ -304,15 +304,15 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   },
   'great_olm/crystal-phase': {
     // Crystal phase added: a Crystal Bomb and a Targeted Falling Crystals cast against the Left Claw.
-    'engine=26,great_olm=6': '977de9cd',
+    'engine=26,great_olm=6': 'a5d734b7',
   },
   'great_olm/acid-spray-and-drip': {
     // Acid Spray (31) and Acid Drip (55) with their pools, judged on the start-of-tick tile.
-    'engine=26,great_olm=4': 'aac382b6',
+    'engine=26,great_olm=4': '8c8dceed',
     // The same fight; the snapshot gains the Flame phase's flameWalls and burnTicksRemaining.
-    'engine=26,great_olm=5': '9014fcb9',
+    'engine=26,great_olm=5': '224eca1c',
     // The same fight; the snapshot gains the Crystal phase's crystalBombs.
-    'engine=26,great_olm=6': '5e775fe6',
+    'engine=26,great_olm=6': '879308e1',
   },
   'great_olm/flame-wall-and-douse': {
     // A Flame Wall (cast 31) with a Fire doused (36) to walk out through its tile, then a Deep Burn (57).

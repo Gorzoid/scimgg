@@ -995,4 +995,57 @@ describe('OlmSceneCompositor stale cues', () => {
     expect(bombPolygons({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
     compositor.dispose();
   });
+
+  it('paints the 2D Flame corridor under a crystal burst on the same tile', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+    engine.advanceTick([32, 44]);
+    const compositor = new OlmSceneCompositor();
+    const queue = createQueue();
+    compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, engine.getState(), 0, true, {});
+    const onTile = queue.commands.filter(
+      (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === 320 && cmd.points[0]?.y === 440,
+    );
+    // Same z, so queue order decides: the corridor tint (alpha 0.24) first, the burst (0.28) over it.
+    expect(onTile.map((cmd) => (cmd.kind === 'poly2d' && cmd.fill && 'a' in cmd.fill ? cmd.fill.a : null))).toEqual([
+      0.24, 0.28,
+    ]);
+    compositor.dispose();
+  });
+
+  it('paints a Crystal Bomb over the 2D Flame corridor on the same tile', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    // A landed bomb on the corridor tile [32, 44] (where a cast's tile falls is the encounter's business).
+    const withBomb = {
+      ...state,
+      encounter: {
+        ...state.encounter,
+        state: { ...state.encounter.state, crystalBombs: [{ x: 32, y: 44, ticksRemaining: 5 }] },
+      },
+    };
+    const compositor = new OlmSceneCompositor();
+    const queue = createQueue();
+    compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, withBomb, 0, true, {});
+    const onTile = queue.commands.filter(
+      (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === 320 && cmd.points[0]?.y === 440,
+    );
+    // Same z, so queue order decides: the corridor tint (alpha 0.24) first, the bomb (0.34) over it.
+    expect(onTile.map((cmd) => (cmd.kind === 'poly2d' && cmd.fill && 'a' in cmd.fill ? cmd.fill.a : null))).toEqual([
+      0.24, 0.34,
+    ]);
+    compositor.dispose();
+  });
 });
