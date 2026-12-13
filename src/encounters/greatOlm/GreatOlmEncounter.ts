@@ -107,6 +107,7 @@ import {
   type PrayerSphereType,
 } from './constants';
 import { buildGreatOlmControls, OLM_ELEMENT_KEY, OLM_SIDE_KEY, OLM_START_PHASE_KEY } from './controls';
+import { OLM_FLOOR_INDEX_MAX, olmFacedFloorIndexRange, pickStratifiedFloorTiles } from './floorTargeting';
 import {
   chooseHeadAttack,
   type ElementalAttackId,
@@ -287,11 +288,6 @@ const OLM_FALLING_CRYSTAL_LAND_TICKS = 4;
 const OLM_FALLING_CRYSTAL_SHATTER_HEIGHT = 20;
 /** Falling crystal waves come every 2 ticks, alternating 1 crystal on the player and 3 on random tiles. */
 const OLM_CRYSTAL_WAVE_INTERVAL_TICKS = 2;
-/**
- * The floor index the game picks attack tiles by: `i = 10 * (y - 35) + (x - 28)` over rows 35–51 and
- * `[28, 52]`, so 0–170 (never the rest of row 52 or the entrance row).
- */
-const OLM_FLOOR_INDEX_MAX = 170;
 /** A falling crystal triple: 3 stratified picks over the whole floor index (1,356/1,356 recorded triples). */
 const OLM_TRIPLE_CRYSTAL_COUNT = 3;
 /** Transition waves run from the head's fall + 6 through the rise (fall + 34). */
@@ -355,28 +351,6 @@ function olmLightningMaxHit(phase: OlmPhase): number {
 
 function olmLightningBindTicks(phase: OlmPhase): number {
   return phase === 3 || phase === 'head' ? OLM_LIGHTNING_BIND_TICKS_P3 : OLM_LIGHTNING_BIND_TICKS_P1_P2;
-}
-
-const OLM_FLOOR_INDEX_ROW_LENGTH = OLM_ARENA_RECT.maxX - OLM_ARENA_RECT.minX + 1;
-
-function olmFloorIndexTile(index: number): Coordinate {
-  return [
-    OLM_ARENA_RECT.minX + (index % OLM_FLOOR_INDEX_ROW_LENGTH),
-    OLM_ARENA_RECT.minY + Math.floor(index / OLM_FLOOR_INDEX_ROW_LENGTH),
-  ];
-}
-
-/**
- * The floor indices the head aims Acid Spray and Life Siphon at, set by the mouth's row on either wall:
- * the rows it faces plus the first tile of the next row, so `[0, 100]` facing south (mouth row 42, rows
- * 35–44 and `[28, 45]`), `[40, 150]` facing the middle (44) and `[90, 170]` facing north (46). Every
- * scale-1 Acid Spray, Crystal Bomb and Life Siphon in live kills and RSProx fits it
- * (great-olm-facts-spec.md).
- */
-function olmFacedFloorIndexRange(mouth: Coordinate): readonly [lo: number, hi: number] {
-  if (mouth[1] < OLM_ARENA_RECT.centerY) return [0, 100];
-  if (mouth[1] > OLM_ARENA_RECT.centerY) return [90, OLM_FLOOR_INDEX_MAX];
-  return [40, 150];
 }
 
 /** Deterministic solo/group portal warp damage: `5 * d` in P1/P2, `floor(5.4 * d)` in empowered P3 (207/207 RuneLogs warps). */
@@ -1813,9 +1787,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /** Solo: one portal on any floor tile but the player's. */
   private spawnTeleportPortal(playerPos: Coordinate, tick: number): void {
-    const tile = this.pickRandomWalkableTile(
-      (candidate) => candidate[0] !== playerPos[0] || candidate[1] !== playerPos[1],
-    );
+    const tile = this.pickPortalTile(playerPos);
     if (tile) {
       this.portals.push({ id: `portal-${this.nextHazardId++}`, x: tile[0], y: tile[1], castTick: tick });
     }
@@ -1888,14 +1860,14 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * Acid Spray (short tier: 6-attack own cooldown, plus the shared elemental one, both started by its
    * pick), with no chat line: 7–10 `acidSpit` (`1354`) on stratified picks over the floor indices the
-   * head faces ({@link pickStratifiedFloorTiles}), sent in index order. Each pool appears a tick after
+   * head faces (`pickStratifiedFloorTiles`), sent in index order. Each pool appears a tick after
    * its spit's hit delay, in the later delayed-action timing the simulator keeps (RSProx: the earlier
    * timing shows it on the hit delay itself).
    */
   private fireAcidSpray(ctx: EncounterContext, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
     const [lo, hi] = olmFacedFloorIndexRange(mouth);
-    for (const tile of this.pickStratifiedFloorTiles(lo, hi, this.rollAcidSprayCount())) {
+    for (const tile of pickStratifiedFloorTiles(lo, hi, this.rollAcidSprayCount(), this.random)) {
       const endDelayCycles = slowHeadProjectileEndCycles(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.acidSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
       this.pendingAcidSplashes.push({
@@ -1923,14 +1895,14 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Two pools on stratified picks over the floor indices the head faces, one in each half
-   * ({@link pickStratifiedFloorTiles}; 41/41 live casts, 2/2 RSProx), each shown once its projectile
+   * (`pickStratifiedFloorTiles`; 41/41 live casts, 2/2 RSProx), each shown once its projectile
    * lands (its graphic sent at the cast, delayed to the landing); both resolve at cast + 8
    * (`stepLifeSiphons`).
    */
   private startLifeSiphon(tick: number, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
     const [lo, hi] = olmFacedFloorIndexRange(mouth);
-    const pools = this.pickStratifiedFloorTiles(lo, hi, 2).map((tile) => {
+    const pools = pickStratifiedFloorTiles(lo, hi, 2, this.random).map((tile) => {
       const endDelayCycles = slowHeadProjectileEndCycles(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.healSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
       visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.lifeSiphonPool, tile[0], tile[1], endDelayCycles));
@@ -2549,7 +2521,7 @@ export class GreatOlmEncounter implements Encounter {
     if (mechanics.olmAttacks === false || mechanics.olmSpecials === false) return;
     const tiles = single
       ? [[...startPos] as Coordinate]
-      : this.pickStratifiedFloorTiles(0, OLM_FLOOR_INDEX_MAX, OLM_TRIPLE_CRYSTAL_COUNT);
+      : pickStratifiedFloorTiles(0, OLM_FLOOR_INDEX_MAX, OLM_TRIPLE_CRYSTAL_COUNT, this.random);
     for (const tile of tiles) this.spawnFallingCrystal(tile, ctx.tick, visuals);
     // A transition wave's launch sound, once a wave (recordings: 600/600 P1/P2 transition waves, none
     // in the Head Phase, `OeNrkmq8@3447`).
@@ -2810,6 +2782,17 @@ export class GreatOlmEncounter implements Encounter {
     return min + Math.floor(this.random() * (max - min + 1));
   }
 
+  /** The whole floor but the player's tile, shuffled in full (the replayed draws), and its first tile. */
+  private pickPortalTile(playerPos: Coordinate): Coordinate | null {
+    const candidates: Coordinate[] = [];
+    for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
+      for (let y = OLM_ARENA_RECT.minY; y <= OLM_ARENA_RECT.maxY; y++) {
+        if (isOlmMainFloorTile(x, y) && (x !== playerPos[0] || y !== playerPos[1])) candidates.push([x, y]);
+      }
+    }
+    return this.shuffleInPlace(candidates)[0] ?? null;
+  }
+
   private shuffleInPlace<T>(items: T[]): T[] {
     for (let i = items.length - 1; i > 0; i--) {
       const j = Math.floor(this.random() * (i + 1));
@@ -2818,38 +2801,6 @@ export class GreatOlmEncounter implements Encounter {
       items[j] = tmp;
     }
     return items;
-  }
-
-  /**
-   * `count` distinct tiles over the floor indices `[lo, hi]` ({@link OLM_FLOOR_INDEX_MAX}), in ascending
-   * index order, the game's pick for falling crystal triples, Acid Spray and Life Siphon: with stride
-   * `s = ceil((hi - lo) / count)`, pick `k` is uniform over `[lo + k * s, min(lo + (k + 1) * s - 1, hi)]`
-   * (great-olm-facts-spec.md). Counts up to 12 leave no stratum empty in any faced range.
-   */
-  private pickStratifiedFloorTiles(lo: number, hi: number, count: number): Coordinate[] {
-    const stride = Math.ceil((hi - lo) / count);
-    return Array.from({ length: count }, (_, k): Coordinate => {
-      const first = lo + k * stride;
-      const last = Math.min(first + stride - 1, hi);
-      return olmFloorIndexTile(first + Math.floor(this.random() * (last - first + 1)));
-    });
-  }
-
-  private pickRandomWalkableTile(predicate?: (tile: Coordinate) => boolean): Coordinate | null {
-    return this.pickDistinctWalkableTiles(1, predicate)[0] ?? null;
-  }
-
-  private pickDistinctWalkableTiles(count: number, predicate?: (tile: Coordinate) => boolean): Coordinate[] {
-    const candidates: Coordinate[] = [];
-    for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
-      for (let y = OLM_ARENA_RECT.minY; y <= OLM_ARENA_RECT.maxY; y++) {
-        if (!isOlmMainFloorTile(x, y)) continue;
-        const coord: Coordinate = [x, y];
-        if (predicate && !predicate(coord)) continue;
-        candidates.push(coord);
-      }
-    }
-    return this.shuffleInPlace(candidates).slice(0, count);
   }
 
   getSnapshot(ctx: EncounterSnapshotContext): GreatOlmSnapshot {

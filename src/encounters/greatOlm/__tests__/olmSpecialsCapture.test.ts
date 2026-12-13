@@ -26,6 +26,7 @@ import {
   OLM_CRYSTAL_BURST_EVENT,
   type OlmClawSpecial,
 } from '../constants';
+import { olmFacedFloorIndexRange, pickStratifiedFloorTiles } from '../floorTargeting';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import {
   type CapturedBolt,
@@ -625,16 +626,13 @@ describe('Great Olm specials against the recordings', () => {
   });
 
   describe('Floor tile picker', () => {
-    type Picker = {
-      random: () => number;
-      pickStratifiedFloorTiles: (lo: number, hi: number, count: number) => Coordinate[];
-    };
-
-    function picker(rolls: () => number): Picker {
-      const encounter = Reflect.get(makeEngine(1), 'encounter') as unknown as Picker;
-      encounter.random = rolls;
-      return encounter;
-    }
+    it('aims at the floor the mouth row faces, on either wall', () => {
+      for (const x of [38, 27]) {
+        for (const row of [42, 44, 46] as const) {
+          expect(olmFacedFloorIndexRange([x, row])).toEqual(FACED_FLOOR_INDEX_RANGES[row]);
+        }
+      }
+    });
 
     it.each([
       ...Object.values(FACED_FLOOR_INDEX_RANGES).flatMap(([lo, hi]) =>
@@ -649,7 +647,7 @@ describe('Great Olm specials against the recordings', () => {
         [0, 0],
         [0.999999, 1],
       ] as const) {
-        const tiles = picker(() => roll).pickStratifiedFloorTiles(lo, hi, count);
+        const tiles = pickStratifiedFloorTiles(lo, hi, count, () => roll);
         expect(tiles.map(floorIndexOf)).toEqual(strata.map((stratum) => stratum[end]));
         expect(tiles.every(([x, y]) => isOlmMainFloorTile(x, y))).toBe(true);
       }
@@ -662,12 +660,12 @@ describe('Great Olm specials against the recordings', () => {
         return state / 2 ** 32;
       });
       let next = 0;
-      const pick = picker(() => rolls[next++]);
+      const random = () => rolls[next++];
       for (let triple = 0; triple < 100; triple++) {
         const legacy = TRIPLE_CRYSTAL_BANDS.bands.map(
           ([first], band) => first + Math.floor(rolls[3 * triple + band] * 57),
         );
-        expect(pick.pickStratifiedFloorTiles(0, 170, 3).map(floorIndexOf)).toEqual(legacy);
+        expect(pickStratifiedFloorTiles(0, 170, 3, random).map(floorIndexOf)).toEqual(legacy);
       }
     });
   });
