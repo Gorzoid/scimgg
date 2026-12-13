@@ -4,7 +4,6 @@ import type { EncounterGraphicCue } from '../../core/events/encounterVisual';
 import {
   buildOlmArenaConfig,
   isInOlmFov,
-  isOlmMainFloorTile,
   OLM_ARENA_RECT,
   OLM_EAST_ALCOVE,
   OLM_ENTRANCE_Y,
@@ -364,12 +363,13 @@ export class OlmSceneCompositor extends SceneCompositor {
 
     if (is2D) {
       const toCoord = (p: { readonly x: number; readonly y: number }): Coordinate => [p.x, p.y];
+      // Every arena tile on the corridor row scorches at expiry, the active Shadow alcove included.
       const flameCorridorTiles: Coordinate[] = [];
-      for (const fw of state.flameWalls ?? []) {
-        for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
-          if (isOlmMainFloorTile(x, fw.corridorY)) {
-            flameCorridorTiles.push([x, fw.corridorY]);
-          }
+      const flameWalls = state.flameWalls ?? [];
+      const arenaTiles = flameWalls.length > 0 ? buildOlmArenaConfig(state.side).walkableTiles : null;
+      for (const fw of flameWalls) {
+        for (let x = OLM_WEST_ALCOVE[0]; x <= OLM_EAST_ALCOVE[0]; x++) {
+          if (arenaTiles?.has(`${x},${fw.corridorY}`)) flameCorridorTiles.push([x, fw.corridorY]);
         }
       }
       // Painted in this order (2D draws same-z commands in queue order): the Flame corridor's wide tint

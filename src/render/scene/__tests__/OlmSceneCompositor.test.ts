@@ -974,6 +974,34 @@ describe('OlmSceneCompositor stale cues', () => {
     compositor.dispose();
   });
 
+  it.each([
+    ['east', [28, 40], [27, 40], 1],
+    ['west', [37, 48], [38, 48], 1],
+    ['east', [37, 48], [38, 48], 0],
+    ['west', [28, 40], [27, 40], 0],
+  ] as const)('on the %s side, from %j, paints the alcove %j on the 2D Flame corridor %i times: only the active Shadow alcove', (side, stand, alcove, painted) => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [...stand],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: side, olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([...stand]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    expect(state.encounter.state.flameWalls).toEqual([{ corridorY: stand[1] }]);
+    const compositor = new OlmSceneCompositor();
+    const queue = createQueue();
+    compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, state, 0, true, {});
+    const at = ([x, y]: readonly [number, number]) =>
+      queue.commands.filter(
+        (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === x * 10 && cmd.points[0]?.y === y * 10,
+      );
+    expect(at(stand)).toHaveLength(1);
+    expect(at(alcove)).toHaveLength(painted);
+    compositor.dispose();
+  });
+
   it('paints the 2D Flame corridor under a crystal burst on the same tile', () => {
     const engine = new SimulationEngine({
       encounter: new GreatOlmEncounter(456),
