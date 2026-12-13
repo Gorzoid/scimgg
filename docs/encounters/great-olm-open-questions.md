@@ -465,7 +465,9 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     after the head's fall seq in all 22 recorded kills (on the death tick or one later, so `K + 2` in
     13 and `K + 3` in 8). The simulator now does the same (the fall seq with the head's queued death
     processing, the exit 2 ticks later). The game lets the hazards in flight play out (fresh shatters
-    after the death in 22/22 full views); the simulator clears them at the death, the fight being over.
+    after the death in 22/22 full views; in RSProx `sub-3285` a Flame Wall's walls and Fires stood 6
+    ticks past the head's death, to their expiry); the simulator clears them at the death, the fight
+    being over.
 
 20. **Lightning lockout and Redemption (provisional)**: the lightning hit's protection-prayer
     lockout goes through the engine's shared lockout, which also clears and refuses Redemption. No
