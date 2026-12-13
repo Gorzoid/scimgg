@@ -48,6 +48,7 @@ import {
 import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
+import { OLM_BURST_SHOVE_ATTACKS } from './fixtures/olmBurstShoveCapture';
 import {
   type ChatLine,
   chatLinesOf,
@@ -94,13 +95,13 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Head in P1: the hit lands (ranged in full, other styles 1/3) and is healed back on the next tick.
     expect(
       rules.resolveTargetHitDamage(
-        { target: headNpc, style: 'range', attackKind: 'range_arrow', damage: 60, accurate: true },
+        { target: headNpc, style: 'range', attackKind: 'range_arrow', damage: 60, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 60 });
     expect(
       rules.resolveTargetHitDamage(
-        { target: headNpc, style: 'magic', attackKind: 'magic_shadow', damage: 60, accurate: true },
+        { target: headNpc, style: 'magic', attackKind: 'magic_shadow', damage: 60, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 20 });
@@ -108,13 +109,13 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Left Claw: full melee, 1/3 magic/ranged.
     expect(
       rules.resolveTargetHitDamage(
-        { target: leftNpc, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true },
+        { target: leftNpc, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 45 });
     expect(
       rules.resolveTargetHitDamage(
-        { target: leftNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true },
+        { target: leftNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 15 });
@@ -122,14 +123,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Right Claw: full magic, 1/3 melee/ranged. Stat drains apply to the part hit (Wiki Great_Olm), so
     // a damaging hit on the active Right Claw does not block them.
     const rightMagic = rules.resolveTargetHitDamage(
-      { target: rightNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true },
+      { target: rightNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true, launchTick: 0 },
       fakeCtx,
     );
     expect(rightMagic).toEqual({ kind: 'damage', damage: 45 });
     expect(rightMagic.kind === 'damage' && rightMagic.blockStatDrains).toBeFalsy();
     expect(
       rules.resolveTargetHitDamage(
-        { target: rightNpc, style: 'melee', attackKind: 'melee_slash', damage: 45, accurate: true },
+        { target: rightNpc, style: 'melee', attackKind: 'melee_slash', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 15 });
@@ -862,9 +863,12 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const resolve = encounter.getEngineRules().resolveTargetHitDamage;
     if (!claw || !resolve) throw new Error('Missing Left Claw or damage hook');
     const hitAt = (tick: number) =>
-      resolve({ target: claw, style: 'melee', attackKind: 'melee_stab', damage: 40, accurate: true }, {
-        tick,
-      } as never).kind;
+      resolve(
+        { target: claw, style: 'melee', attackKind: 'melee_stab', damage: 40, accurate: true, launchTick: tick },
+        {
+          tick,
+        } as never,
+      ).kind;
     expect(hitAt(castTick)).toBe('damage');
     expect(hitAt(castTick + 1)).toBe('heal');
     expect(hitAt(castTick + 16)).toBe('heal');
@@ -1461,7 +1465,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const rules = (Reflect.get(engine, 'encounter') as GreatOlmEncounter).getEngineRules();
       expect(
         rules.resolveTargetHitDamage?.(
-          { target: head, style: 'melee', attackKind: 'melee_crush', damage: 60, accurate: true },
+          {
+            target: head,
+            style: 'melee',
+            attackKind: 'melee_crush',
+            damage: 60,
+            accurate: true,
+            launchTick: world.tick,
+          },
           { tick: world.tick } as never,
         ),
       ).toEqual({ kind: 'damage', damage: 0, blockStatDrains: true });
@@ -1477,7 +1488,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const encounter = new GreatOlmEncounter(1);
     const head = encounter.createNpcs().find((n) => n.id === OLM_HEAD_ACTOR_ID)!;
     head.targetableFromTick = 46;
-    const hit = { target: head, style: 'melee', attackKind: 'melee_crush', damage: 60, accurate: true } as const;
+    const hit = {
+      target: head,
+      style: 'melee',
+      attackKind: 'melee_crush',
+      damage: 60,
+      accurate: true,
+      launchTick: 45,
+    } as const;
     expect(encounter.getEngineRules().resolveTargetHitDamage?.(hit, { tick: 45 } as never)).toEqual({
       kind: 'damage',
       damage: 0,
@@ -2140,7 +2158,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       addedTick: 40,
       targetableFromTick: 46,
     });
-    const hit = { target: rising, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true } as const;
+    const hit = {
+      target: rising,
+      style: 'melee',
+      attackKind: 'melee_stab',
+      damage: 45,
+      accurate: true,
+      launchTick: 45,
+    } as const;
     expect(rules.resolveTargetHitDamage?.(hit, { tick: 45 } as never)).toEqual({
       kind: 'damage',
       damage: 0,
@@ -3016,6 +3041,50 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     ]);
     expect(events.some((ev) => ev.type === 'attack_started' && ev.sourceId === 'player')).toBe(false);
     expect(engine.getAttackTarget()).toBe(OLM_LEFT_CLAW_ACTOR_ID);
+  });
+
+  it.each(OLM_BURST_SHOVE_ATTACKS)('keeps the claw targeted after Crystal Burst: $name', (capture) => {
+    // The lance swings at tick 1 and is due again at tick 5. Use east-wall tiles and deterministic
+    // shove rolls to reproduce the capture's range and relative timing with that cadence.
+    const start: Coordinate = [37, 40];
+    const landing: Coordinate = capture.stepBack ? [36, 40] : [37, 41];
+    // A fixed element keeps the Random element draw out of the seeded shove rolls.
+    const engine = makeEngine({ olmSpecials: false, olmElement: 'acid' }, start, capture.stepBack ? 1 : 96);
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    engine.applyAction({ type: 'attackTarget', targetId: OLM_LEFT_CLAW_ACTOR_ID });
+    const playerAttacks = () =>
+      engine.getLastTickEvents().filter((event) => event.type === 'attack_started' && event.sourceId === 'player');
+
+    const shoveTick = 5 - (capture.dueTick - capture.shoveTick);
+    const castTick = shoveTick - 4;
+    for (let tick = 1; tick <= shoveTick; tick++) {
+      if (engine.currentTick === castTick) {
+        engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+      }
+      engine.advanceTick(start);
+      expect(playerAttacks()).toEqual(
+        tick === 1 ? [expect.objectContaining({ tick: 1, targetId: OLM_LEFT_CLAW_ACTOR_ID })] : [],
+      );
+    }
+
+    expect(engine.getAttackTarget()).toBe(OLM_LEFT_CLAW_ACTOR_ID);
+    expect(engine.getState()).toMatchObject({
+      playerPosition: landing,
+      playerForcedMove: { from: start, to: landing },
+      playerMovementPath: [],
+    });
+    expect(engine.getLastTickEvents()).toContainEqual(
+      expect.objectContaining({ type: 'player_forced_move', tick: shoveTick, sequenceId: capture.sequenceId }),
+    );
+
+    // No fresh attack click. The target supplies any step back into range.
+    engine.advanceTick(landing);
+    const expectedSwingTick = shoveTick + (capture.swingTick - capture.shoveTick);
+    expect(playerAttacks()).toEqual([
+      expect.objectContaining({ tick: expectedSwingTick, targetId: OLM_LEFT_CLAW_ACTOR_ID }),
+    ]);
+    expect(engine.getState().playerMovementPath).toEqual(capture.stepBack ? [start] : []);
   });
 
   it('discards walk target when Teleport Portal warps the player so they do not run back to the origin tile', () => {

@@ -39,7 +39,7 @@ import { EQUIPMENT_PRESETS } from '../src/data/playerPresets';
 import { getAutocastableSpells } from '../src/data/spellCatalog';
 import { DEATH_CHARGE_SPELL, getSpellRuneRequirement } from '../src/data/spellRunes';
 import { getMeleeSweep, getWeaponCombatVisuals } from '../src/data/weaponCombatVisuals';
-import { DUKE_KIND, isRetiredEncounterKind, VARDORVIS_KIND } from '../src/encounters/catalog';
+import { DUKE_KIND, isRetiredEncounterKind, LEVIATHAN_KIND, VARDORVIS_KIND } from '../src/encounters/catalog';
 import { DUKE_BILE_POOL_LOC_ID } from '../src/encounters/duke/constants';
 import { ENRAGE_HP } from '../src/encounters/duke/controls';
 import {
@@ -47,6 +47,9 @@ import {
   OLM_FLAME_WALL_MAX_CORRIDOR_Y,
   OLM_FLAME_WALL_MIN_CORRIDOR_Y,
 } from '../src/encounters/greatOlm/constants';
+import { LEVIATHAN_START_PHASE_KEY } from '../src/encounters/leviathan/controls';
+import { PATHFINDER_ID } from '../src/encounters/leviathan/pathfinder';
+import { TORNADO_ID } from '../src/encounters/leviathan/tornado';
 import { LOBBY_BOSS_NPCS } from '../src/encounters/lobby/metadata';
 import { encounterControlsForKind, encounterEnablesIntro, resolveEncounterEntry } from '../src/encounters/modules';
 import { encounterDefaultCamera, encounterPresentationModuleForKind } from '../src/encounters/presentationModules';
@@ -132,6 +135,8 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
     'sol modifier quartet seer',
   ],
   zulrah: fightAndDeath('zulrah'),
+  // The fight from the opening, then a run started at the enrage for the tornado and the pathfinder.
+  [LEVIATHAN_KIND]: [...fightAndDeath(LEVIATHAN_KIND), 'leviathan enrage start'],
   great_olm: [...fightAndDeath('great_olm'), 'great_olm commands'],
 };
 
@@ -436,6 +441,7 @@ it('serves every archive the production runtime reads from the trimmed cache', a
 
     await runEncounterStartups();
     await runDuke();
+    await runLeviathanEnrage();
     await runItemActions();
     await runEquipment();
     await runGroundItems();
@@ -1480,6 +1486,24 @@ async function runDuke(): Promise<void> {
       scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight resolved after Duke died');
     } finally {
       scene.dispose?.();
+    }
+  });
+}
+
+/** A run started at the Leviathan's enrage: its tornado, its pathfinder and the enraged orbs. */
+async function runLeviathanEnrage(): Promise<void> {
+  await runner.run('encounter dynamics', 'leviathan enrage start', async (scenario) => {
+    const session = await openArmed(LEVIATHAN_KIND, {
+      mechanics: { ...fightMechanicsFor(LEVIATHAN_KIND), [LEVIATHAN_START_PHASE_KEY]: 'enrage' },
+    });
+    try {
+      const npcAttacks = fightFor(session, 30);
+      const ids = new Set(session.engine.getState().npcs.map((npc) => npc.id));
+      scenario.require(ids.has(TORNADO_ID), 'the tornado is up');
+      scenario.require(ids.has(PATHFINDER_ID), 'the pathfinder is up');
+      scenario.require(npcAttacks > 0, `${npcAttacks} enraged attacks or hits on the player over 30 ticks`);
+    } finally {
+      session.scene.dispose?.();
     }
   });
 }

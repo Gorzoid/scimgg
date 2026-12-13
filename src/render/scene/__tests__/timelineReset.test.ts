@@ -555,6 +555,18 @@ describe('SceneCompositor bounded tile geometry', () => {
     expect(mesh.zIndex).toBe(7);
   });
 
+  it('runs straight between the corners of a larger area, over whatever lies between', () => {
+    const heights = scene['terrainHeights'] as Int32Array[];
+    // A pit along x 1, and the east side one tile higher than the west.
+    heights[1].fill(512);
+    heights[2].fill(-256);
+    const { positions } = scene['createOutlineMesh3D'](0, 0, 1, 1, 123, 0.04);
+
+    for (let vertex = 0; vertex < positions.length; vertex += 3) {
+      expect(positions[vertex + 2]).toBeCloseTo(1.01 + Math.round(positions[vertex]) / 2);
+    }
+  });
+
   it('clips vertical original edges without inventing horizontal borders', () => {
     const mesh = scene['createOutlineMesh3D'](0, -1e9, 1, 1e9, 123, 0.04);
 

@@ -658,8 +658,7 @@ export class SimulationEngine {
       setProtectionPrayer,
       disableProtectionPrayersUntil: (untilTick: number): void => this.disableProtectionPrayersUntil(untilTick),
       teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
-      forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number }): void =>
-        this.forceMovePlayer(position, options?.sequenceId),
+      forceMovePlayer: (position, options): void => this.forceMovePlayer(position, options),
       drainPlayerPrayer: (points: number): void => this.applyPrayerPointsDelta(-points),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
@@ -710,7 +709,10 @@ export class SimulationEngine {
   }
 
   /** See {@link EncounterContext.forceMovePlayer}. */
-  private forceMovePlayer(position: Coordinate, sequenceId: number | undefined): void {
+  private forceMovePlayer(
+    position: Coordinate,
+    { sequenceId, stumble }: { readonly sequenceId?: number; readonly stumble?: true } = {},
+  ): void {
     const player = this.player();
     const from = [...player.position] as Coordinate;
     player.position = [...position] as Coordinate;
@@ -718,7 +720,12 @@ export class SimulationEngine {
     player.movementPath = [];
     player.isMoving = false;
     player.isRunning = false;
-    player.forcedMove = { tick: this.worldState.tick, from, to: [...position] as Coordinate };
+    player.forcedMove = {
+      tick: this.worldState.tick,
+      from,
+      to: [...position] as Coordinate,
+      ...(stumble ? { stumble } : {}),
+    };
     // A pickup is walked to along the walk target, which ends here. The attack target and an NPC
     // interaction are walked to on their own, so they survive, idle for this tick only.
     player.pendingItemPickup = null;
@@ -729,6 +736,7 @@ export class SimulationEngine {
       from: [...from] as Coordinate,
       to: [...position] as Coordinate,
       ...(sequenceId === undefined ? {} : { sequenceId }),
+      ...(stumble ? { stumble } : {}),
     });
   }
 
@@ -937,6 +945,7 @@ export class SimulationEngine {
       outgoingDamageMultiplier: resolveDynamic(rules?.outgoingDamageMultiplier, ctx),
       specDamageMultiplier: resolveDynamic(rules?.specialAttacks?.damageMultiplier, ctx),
       resolveTargetHitDamage: this.targetHitResolver(),
+      npcHitProtectionOverride: this.npcHitProtectionRule(),
       onDamageApplied: (info) => this.onCombatDamageApplied(info),
       onSourceSelfDamageApplied: () => this.tryRedemption(this.worldState.tick),
       ...overrides,
@@ -949,6 +958,12 @@ export class SimulationEngine {
    */
   private targetHitResolver(): CombatBridge['resolveTargetHitDamage'] {
     const rule = this.getEncounterRules()?.resolveTargetHitDamage;
+    return rule === undefined ? undefined : (hit) => rule(hit, this.buildEngineContext());
+  }
+
+  /** The encounter's {@link EncounterEngineRules.npcHitProtectionOverride}, reading the engine context at the check. */
+  private npcHitProtectionRule(): CombatBridge['npcHitProtectionOverride'] {
+    const rule = this.getEncounterRules()?.npcHitProtectionOverride;
     return rule === undefined ? undefined : (hit) => rule(hit, this.buildEngineContext());
   }
 
@@ -2303,6 +2318,10 @@ export class SimulationEngine {
     this.syncVitalsToStats();
   }
 
+  private resetPlayerAttackDelay(playerId: ActorId, tick: number): void {
+    this.combatSystem.resetNextAttackTick(playerId, tick + 1);
+  }
+
   private pausePlayerAutoAttack(targetId: ActorId, resumeTick: number): void {
     const player = this.player();
     const current = player.autoAttackPause;
@@ -2323,6 +2342,7 @@ export class SimulationEngine {
       tickEvents: this.tickEvents,
       spawnNpc: (actor) => this.spawnEncounterNpc(actor),
       despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
+      resetPlayerAttackDelay: (): void => this.resetPlayerAttackDelay(this.player().id, this.worldState.tick),
     });
   }
 
@@ -2353,6 +2373,7 @@ export class SimulationEngine {
             tickEvents: this.tickEvents,
             spawnNpc: (actor) => this.spawnEncounterNpc(actor),
             despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
+            resetPlayerAttackDelay: (): void => this.resetPlayerAttackDelay(info.sourceId, info.tick),
             pausePlayerAutoAttack: (targetId, resumeTick): void => {
               this.pausePlayerAutoAttack(targetId, resumeTick);
             },
