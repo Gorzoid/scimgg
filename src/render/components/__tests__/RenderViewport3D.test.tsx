@@ -1294,6 +1294,30 @@ describe('RenderViewport3D mouse input', () => {
     expect(onReplayCursorClick).toHaveBeenCalledWith(400, 300, 'red', 2345);
   });
 
+  it('marks a click its fresh pick found nothing under as a walk, whatever the last hover said', () => {
+    const onReplayCursorClick = vi.fn();
+    const onTileClick = vi.fn();
+    render(
+      <RenderViewport3D
+        simulationState={makeSimulationState()}
+        onTileClick={onTileClick}
+        showCoordinates={false}
+        renderer={makeRenderer()}
+        sceneBuilder={makeSceneBuilder()}
+        leftClickType="red"
+        onVoidClick={() => false}
+        onReplayCursorClick={onReplayCursorClick}
+      />,
+    );
+    const canvas = screen.getByLabelText('3D Game Grid');
+    stubCanvasRect(canvas);
+
+    fireEvent(canvas, mouseDownEvent({ button: 0, buttons: 1, clientX: 400, clientY: 300 }, 2345));
+
+    expect(onTileClick).toHaveBeenCalledTimes(1);
+    expect(onReplayCursorClick).toHaveBeenCalledWith(400, 300, 'yellow', 2345);
+  });
+
   it('records tile replay cursor clicks before the tile callback', () => {
     const callOrder: string[] = [];
     const onReplayCursorClick = vi.fn(() => callOrder.push('cursor'));
