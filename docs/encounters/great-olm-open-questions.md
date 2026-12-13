@@ -583,7 +583,7 @@ small recurring gains, separate from the pre-final head damage restoration in it
       about `1/10` otherwise. `1/12`, the Prayer Sphere's chance, also fits. With the fallback the
       simulator gives 0.59 Life Siphons per 100 Head Phase ticks against 0.55 live, first at a median
       64 ticks into the Head Phase against 56, and none in 21% of 21-attack stretches against 6 of 31
-      live Head Phases (measured with Acid as the only element so far).
+      live Head Phases (measured with the Acid-only implementation).
     - **Life Siphon's own cooldown**: 10 head attacks like the long tier, but the closest pair in live
       kills is 11 attacks (88 ticks) apart, from only 7 pairs, so 11 is not ruled out.
     - **The phase-start lockout**: the simulator locks out the first 3 head attacks of a phase. In 4 of
@@ -651,16 +651,14 @@ small recurring gains, separate from the pre-final head damage restoration in it
       a wall tile), a forced move with seq `1114`, 5–10 typeless and the leap's chat line, and the walk
       target dropped. A warp onto a wall tile before it blocks (even a tick after the wall's cast) is
       left to the ordinary leap at cast + 2, and a warp into the corridor leaves the player there,
-      scorched at expiry if still on the row. Until this rule the simulator left the player inside the
-      wall, which happened 14 times in 60 simulated fights with a Flame phase (P1 3, P2 3, P3 8); with
-      it, a rerun of those fights pushed the player off the wall at all 30 such landings and never left
-      them on a blocked tile. Acid Spray and Life Siphon tiles are also picked whether or not a wall
-      stands on them; no recording has either cast while a wall stands.
+      scorched at expiry if still on the row. Acid Spray and Life Siphon tiles are also picked whether
+      or not a wall stands on them; no recording has either cast while a wall stands.
     - *A shove onto a wall*: a Crystal Burst erupting on the tick a wall starts to block never shoves
       the player onto that wall in the simulator, so one tick does not move them twice (shoved, then
       leaped); the game's order is unknown ([policy](./great-olm-policy.md)).
     - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
-      the simulator leaps the player into the corridor; no recording shows the game's choice.
+      the simulator leaps the player into the corridor (or, where overlapping debug walls close that
+      too, onto the nearest open floor tile); no recording shows the game's choice.
     - *Deep Burn's floor*: the simulator drains Attack, Strength, Defence, Ranged and Magic to no less
       than 1, where the engine's shared stat drain stops at 0; no recording settles it (`sub-843`'s
       drains start from far higher levels).
