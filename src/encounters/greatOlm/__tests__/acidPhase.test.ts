@@ -11,6 +11,7 @@ import {
   chatLinesOf,
   createOlmTestEngine,
   isInFloorIndexStrata,
+  LANCE_GEAR,
   olmState,
   projectilesOf,
   restoreArenaGlobalsAfterEach,
@@ -28,7 +29,6 @@ const ACID_RISE_LINE = [
   { text: 'acid', color: '#00ff00' },
   { text: '.' },
 ];
-const LANCE_GEAR = { weapon: 22978, shield: 12954, amulet: 29804, body: 30779, legs: 30781, hands: 22981 };
 
 function acidEngine(startPos: Coordinate, seed = 31, mechanics: Partial<MechanicsConfig> = {}) {
   return createOlmTestEngine(

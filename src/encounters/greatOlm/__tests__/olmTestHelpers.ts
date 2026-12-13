@@ -190,6 +190,33 @@ export function createOlmTestEngine(
   });
 }
 
+/**
+ * An engine for hazard tests: Specials & Elements on and the head's attacks off by default, so a test
+ * triggers what it needs, on the East wall in P1.
+ */
+export function createOlmHazardEngine(
+  mechanics: Partial<MechanicsConfig> = {},
+  startPos: Coordinate = [37, 41],
+  seed = 4242,
+): SimulationEngine {
+  return createOlmTestEngine(
+    startPos,
+    {
+      infiniteHealth: true,
+      infiniteStamina: true,
+      olmAttacks: false,
+      olmSpecials: true,
+      olmSide: 'east',
+      olmStartPhase: '1',
+      ...mechanics,
+    },
+    seed,
+  );
+}
+
+/** A Dragon hunter lance set, to kill claws and heads quickly. */
+export const LANCE_GEAR = { weapon: 22978, shield: 12954, amulet: 29804, body: 30779, legs: 30781, hands: 22981 };
+
 /** Restores, after each test, the arena globals the encounter installs (`setArenaConfig`). */
 export function restoreArenaGlobalsAfterEach(): void {
   let arena = getArenaConfig();
