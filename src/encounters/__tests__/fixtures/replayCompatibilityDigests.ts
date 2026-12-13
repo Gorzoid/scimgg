@@ -298,6 +298,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   },
   'great_olm/acid-spray-and-drip': {
     // Acid Spray (31) and Acid Drip (55) with their pools, judged on the start-of-tick tile.
-    'engine=26,great_olm=4': 'aac382b6',
+    'engine=26,great_olm=4': '8c8dceed',
   },
 };

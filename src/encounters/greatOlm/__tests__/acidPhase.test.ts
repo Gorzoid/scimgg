@@ -5,7 +5,8 @@ import type { WorldState } from '../../../core/WorldState';
 import { OLM_LEFT_CLAW_ACTOR_ID, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { Coordinate, MechanicsConfig } from '../../../types/simulation';
 import { OLM_ACID_SPLASH_EVENT, OLM_PHASE_ANIM_EVENT } from '../constants';
-import { chatLinesOf, createOlmTestEngine, olmState, projectilesOf } from './olmTestHelpers';
+import { FACED_FLOOR_INDEX_RANGES } from './fixtures/olmSpecialsCapture';
+import { chatLinesOf, createOlmTestEngine, isInFloorIndexStrata, olmState, projectilesOf } from './olmTestHelpers';
 
 const DRIP_LINE = {
   text: 'The Great Olm has smothered you in acid. It starts to drip off slowly.',
@@ -169,6 +170,8 @@ describe('Great Olm Acid phase', () => {
         step(engine, stand);
         const events = engine.getLastTickEvents();
         if (!chatLinesOf(events).some((line) => line.text === DRIP_LINE.text)) continue;
+        // A Portal can leave the player off the stand for a few ticks; take a cast on it.
+        if (String(engine.getState().playerPosition) !== String(stand)) continue;
         expect(chatLinesOf(events)).toContainEqual(DRIP_LINE);
         const [spit] = projectilesOf(events, OLM_SPOTANIMS.acidSpit);
         expect(spit).toMatchObject({ target: { kind: 'actor', actorId: 'player' }, endHeight: 160, slope: 0 });
@@ -184,27 +187,53 @@ describe('Great Olm Acid phase', () => {
   });
 
   it.each([
-    ['facing south', [33, 37], [35, 45]],
-    ['facing the middle', [33, 44], [39, 50]],
-    ['facing north', [33, 51], [44, 52]],
-  ] as const)('sprays 7–10 distinct tiles in the rows the head faces (%s), in row order, with no chat line', (_, stand, rows) => {
+    ['facing south', [33, 37], 42],
+    ['facing the middle', [33, 44], 44],
+    ['facing north', [33, 51], 46],
+  ] as const)('sprays 7–10 stratified tiles over the floor the head faces (%s), in index order, with no chat line', (_, stand, mouthRow) => {
     const { engine, spits } = firstSpray([...stand]);
     expect(spits.length).toBeGreaterThanOrEqual(7);
     expect(spits.length).toBeLessThanOrEqual(10);
+    expect(spits.every((spit) => mouthOf(spit)[1] === mouthRow)).toBe(true);
     const tiles = spits.map(tileOfSpit);
-    expect(new Set(tiles.map((t) => t.join(','))).size).toBe(tiles.length);
-    expect(tiles.map((t) => t[1])).toEqual([...tiles.map((t) => t[1])].sort((a, b) => a - b));
-    for (const [x, y] of tiles) {
-      expect(y).toBeGreaterThanOrEqual(rows[0]);
-      expect(y).toBeLessThanOrEqual(rows[1]);
-      expect(x).toBeGreaterThanOrEqual(28);
-      expect(x).toBeLessThanOrEqual(37);
-    }
+    const [lo, hi] = FACED_FLOOR_INDEX_RANGES[mouthRow];
+    expect(isInFloorIndexStrata(tiles, lo, hi)).toBe(true);
     for (const spit of spits) {
       expect(spit.endDelayCycles).toBe(46 + 10 * chebyshev(mouthOf(spit), tileOfSpit(spit)));
       expect(spit).toMatchObject({ startDelayCycles: 32, endHeight: 0, slope: 5 });
     }
     expect(chatLinesOf(engine.getLastTickEvents()).filter((line) => /acid/i.test(line.text))).toEqual([]);
+  });
+
+  it('spreads every spray over its faced floor, at most 2 spits a row and only x = 28 past the faced rows, as live kills do', () => {
+    let sprays = 0;
+    for (const stand of [
+      [33, 37],
+      [33, 44],
+      [33, 51],
+    ] as Coordinate[]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const engine = acidEngine(stand, seed, { olmAttacks: true });
+        for (let t = 0; t < 400; t++) {
+          step(engine, stand);
+          const spits = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.acidSpit).filter(
+            (spit) => spit.target.kind === 'tile',
+          );
+          if (spits.length === 0) continue;
+          sprays++;
+          const mouthRow = mouthOf(spits[0])[1] as 42 | 44 | 46;
+          const [lo, hi] = FACED_FLOOR_INDEX_RANGES[mouthRow];
+          const tiles = spits.map(tileOfSpit);
+          expect(isInFloorIndexStrata(tiles, lo, hi)).toBe(true);
+          const perRow = new Map<number, number>();
+          for (const [, y] of tiles) perRow.set(y, (perRow.get(y) ?? 0) + 1);
+          expect(Math.max(...perRow.values())).toBeLessThanOrEqual(2);
+          const lastFacedRow = 35 + Math.floor(hi / 10) - 1;
+          expect(tiles.filter(([x, y]) => y > lastFacedRow && x !== 28)).toEqual([]);
+        }
+      }
+    }
+    expect(sprays).toBeGreaterThan(20);
   });
 
   it('draws the spit count from the scale-1 range, 7–10', () => {

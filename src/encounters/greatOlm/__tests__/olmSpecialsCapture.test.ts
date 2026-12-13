@@ -31,6 +31,7 @@ import {
   type CapturedBolt,
   CLAW_SPECIAL_SEQ_TICKS,
   CRYSTAL_BURST_SHATTER_GRAPHIC,
+  FACED_FLOOR_INDEX_RANGES,
   FALLING_CRYSTAL_HIT,
   FALLING_CRYSTAL_PROJECTILE,
   FALLING_CRYSTAL_SHATTER_HEIGHT,
@@ -58,7 +59,10 @@ import {
   chatLinesOf,
   createOlmTestEngine,
   createOlmTestObjTypeLoader,
+  floorIndexOf,
+  floorIndexStrata,
   graphicsOf,
+  isInFloorIndexStrata,
   olmState,
   projectilesOf,
   tileOf,
@@ -623,6 +627,54 @@ describe('Great Olm specials against the recordings', () => {
     it.todo('lands crystals at + 3 in the stretches where the recordings do (3,288 of 5,438 crystals)');
   });
 
+  describe('Floor tile picker', () => {
+    type Picker = {
+      random: () => number;
+      pickStratifiedFloorTiles: (lo: number, hi: number, count: number) => Coordinate[];
+    };
+
+    function picker(rolls: () => number): Picker {
+      const encounter = Reflect.get(makeEngine(1), 'encounter') as unknown as Picker;
+      encounter.random = rolls;
+      return encounter;
+    }
+
+    it.each([
+      ...Object.values(FACED_FLOOR_INDEX_RANGES).flatMap(([lo, hi]) =>
+        Array.from({ length: 12 }, (_, i) => [lo, hi, i + 1] as const),
+      ),
+      [0, 170, 3] as const,
+    ])('picks one tile from each stratum of [%i, %i] for %i targets, in index order', (lo, hi, count) => {
+      const strata = floorIndexStrata(lo, hi, count);
+      // No stratum is empty, and together they never leave the range.
+      expect(strata.every(([first, last]) => first <= last && first >= lo && last <= hi)).toBe(true);
+      for (const [roll, end] of [
+        [0, 0],
+        [0.999999, 1],
+      ] as const) {
+        const tiles = picker(() => roll).pickStratifiedFloorTiles(lo, hi, count);
+        expect(tiles.map(floorIndexOf)).toEqual(strata.map((stratum) => stratum[end]));
+        expect(tiles.every(([x, y]) => isOlmMainFloorTile(x, y))).toBe(true);
+      }
+    });
+
+    it('draws the falling crystal triples exactly as one uniform pick from each band of 57 did', () => {
+      let state = 7;
+      const rolls = Array.from({ length: 300 }, () => {
+        state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+        return state / 2 ** 32;
+      });
+      let next = 0;
+      const pick = picker(() => rolls[next++]);
+      for (let triple = 0; triple < 100; triple++) {
+        const legacy = TRIPLE_CRYSTAL_BANDS.bands.map(
+          ([first], band) => first + Math.floor(rolls[3 * triple + band] * 57),
+        );
+        expect(pick.pickStratifiedFloorTiles(0, 170, 3).map(floorIndexOf)).toEqual(legacy);
+      }
+    });
+  });
+
   describe('Life Siphon (Head Phase)', () => {
     /** Mage Far on the East wall: the head turns LEFT, the recorded cast's mouth. */
     const MAGE_FAR: Coordinate = [37, 50];
@@ -644,6 +696,27 @@ describe('Great Olm specials against the recordings', () => {
       const pools = graphicsOf(castEvents, OLM_SPOTANIMS.lifeSiphonPool);
       return { engine, castTick, projectiles, pools };
     }
+
+    it('aims its 2 pools at the floor the head faces, one in each half, in index order', () => {
+      const mouthRows = new Set<number>();
+      for (const stand of [[30, 37], MAGE_FAR, [35, 44]] as Coordinate[]) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const engine = makeEngine(seed, { olmStartPhase: 'head' });
+          for (let t = 0; t < 160; t++) {
+            engine.advanceTick([...stand]);
+            const projectiles = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.healSpit);
+            if (projectiles.length === 0) continue;
+            const mouthRow = sourceTileOf(projectiles[0])[1] as keyof typeof FACED_FLOOR_INDEX_RANGES;
+            mouthRows.add(mouthRow);
+            const [lo, hi] = FACED_FLOOR_INDEX_RANGES[mouthRow];
+            expect(projectiles).toHaveLength(2);
+            const pools = projectiles.map((p) => tileOf(p.target));
+            expect(isInFloorIndexStrata(pools, lo, hi)).toBe(true);
+          }
+        }
+      }
+      expect([...mouthRows].sort()).toEqual([42, 44, 46]);
+    });
 
     it('launches each pool on the recorded flight from the mouth tile, the pool graphic timed to its landing', () => {
       const flights = new Map<number, number>();
