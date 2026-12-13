@@ -6,6 +6,7 @@ import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import {
   OLM_FIRE_WALL_ACTOR_PREFIX,
+  OLM_FIRE_WALL_NPC_ID,
   OLM_HEAD_ACTOR_ID,
   OLM_KNOCKBACK_SEQ,
   OLM_LEFT_CLAW_ACTOR_ID,
@@ -595,6 +596,80 @@ describe('Great Olm Flame phase', () => {
     }
   });
 
+  describe('Flame state cleanup', () => {
+    const STAND: Coordinate = [32, 44];
+    const fires = (engine: SimulationEngine) =>
+      engine.getState().npcs.filter((npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID);
+
+    /**
+     * A Head Phase wall standing with its Fires and one of them being doused, a Deep Burn burning and
+     * another in flight (set as its cast sets it: there is no Deep Burn trigger).
+     */
+    function flameStateUnderway() {
+      const engine = createOlmHazardEngine({ olmSpecials: false, olmStartPhase: 'head' }, STAND, 32);
+      const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      Reflect.set(encounter, 'deepBurnLandTick', engine.currentTick + 1);
+      for (let t = 0; t < 4; t++) engine.advanceTick(STAND);
+      const fire = fires(engine).find((npc) => npc.position[0] === 32 && npc.position[1] === 45);
+      if (!fire) throw new Error('No Fire on [32, 45]');
+      engine.applyAction({ type: 'npcInteraction', targetId: fire.id });
+      engine.advanceTick(STAND);
+      expect(hasGameMessage(engine, 'You douse the flame.')).toBe(true);
+      Reflect.set(encounter, 'deepBurnLandTick', engine.currentTick + 2);
+
+      expect(flameWallsOf(engine)).toHaveLength(1);
+      expect(fires(engine)).toHaveLength(20);
+      expect(Reflect.get(encounter, 'pendingDouses')).toHaveLength(1);
+      expect(olmState(engine).burnTicksRemaining).toBeGreaterThan(0);
+      expect(isWalkable(33, 45)).toBe(false);
+      return { engine, encounter };
+    }
+
+    /** No Flame state left now, nor any of it acting on the `ticks` ticks after. */
+    function expectFlameCleared(engine: SimulationEngine, encounter: GreatOlmEncounter, ticks: number) {
+      for (let t = 0; t <= ticks; t++) {
+        if (t > 0) engine.advanceTick(STAND);
+        expect(flameWallsOf(engine), `+${t}`).toEqual([]);
+        expect(olmState(engine).burnTicksRemaining ?? 0, `+${t}`).toBe(0);
+        expect(Reflect.get(encounter, 'pendingDouses'), `+${t}`).toEqual([]);
+        expect(Reflect.get(encounter, 'deepBurnLandTick'), `+${t}`).toBeNull();
+        expect(fires(engine), `+${t}`).toEqual([]);
+        for (let x = 28; x <= 37; x++) {
+          expect(isWalkable(x, 43) && isWalkable(x, 45), `${x} +${t}`).toBe(true);
+        }
+        if (t === 0) continue; // The last tick's events are the state's own.
+        const events = engine.getLastTickEvents();
+        expect(graphicsOf(events, OLM_SPOTANIMS.burnSpot), `+${t}`).toEqual([]);
+        expect(
+          chatLinesOf(events).filter((line) => /infects|burning|douse|scorched|leap/.test(line.text)),
+          `+${t}`,
+        ).toEqual([]);
+      }
+    }
+
+    it('clears it on victory (policy: in the game it plays out)', () => {
+      const { engine, encounter } = flameStateUnderway();
+      engine.setBossHp(0);
+      engine.advanceTick(STAND);
+      expect(olmState(engine).isComplete).toBe(true);
+      // Decided: the closeout runs on for a few ticks, then the engine stops.
+      expectFlameCleared(engine, encounter, 5);
+    });
+
+    it('clears it on a phase jump', () => {
+      const { engine, encounter } = flameStateUnderway();
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'jump-phase', phase: 1 });
+      expectFlameCleared(engine, encounter, 12);
+    });
+
+    it('clears it on a reset', () => {
+      const { engine, encounter } = flameStateUnderway();
+      engine.reset(STAND, engine.getRunConfig());
+      expectFlameCleared(engine, encounter, 12);
+    });
+  });
+
   describe('a portal on a Flame Wall', () => {
     // A maintainer's recollection of the live game: a portal can stand in or on a wall, and a player warped
     // onto a wall is pushed out of it. How (tick, tile, damage, line) mirrors the leap, by policy.
@@ -676,6 +751,34 @@ describe('Great Olm Flame phase', () => {
         { from: [33, 45], to: [33, 46], sequenceId: OLM_KNOCKBACK_SEQ },
       ]);
       expect(engine.getState().damageHistory.filter((h) => h.source === 'OlmFlameWall')).toHaveLength(1);
+    });
+
+    it('leaves a warp onto a wall tile on the tick the wall starts to block to its leap, moving the player once', () => {
+      // The portal is cast 6 ticks before the wall, so it warps at the wall's cast + 2.
+      const engine = createOlmHazardEngine({ olmAttacks: false, olmSpecials: false }, [33, 44], 97);
+      const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+      const portals = Reflect.get(encounter, 'portals') as { x: number; y: number; castTick: number }[];
+      portals[0] = { ...portals[0], x: 33, y: 45 };
+      for (let t = 0; t < 6; t++) engine.advanceTick([33, 44]);
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      const wallCast = engine.getState().currentTick;
+      engine.advanceTick([33, 44]);
+      engine.advanceTick([33, 44]);
+      expect(engine.getState().currentTick).toBe(wallCast + 2);
+      expect(engine.getState().currentTick).toBe(portals[0].castTick + 8);
+      const events = engine.getLastTickEvents();
+      expect(events.filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
+        { from: [33, 45], to: [33, 46], sequenceId: OLM_KNOCKBACK_SEQ },
+      ]);
+      expect(engine.getState().playerPosition).toEqual([33, 46]);
+      expect(isWalkable(33, 46)).toBe(true);
+      expect(isWalkable(33, 45)).toBe(false);
+      expect(engine.getState().damageHistory.filter((h) => h.source === 'OlmFlameWall')).toHaveLength(1);
+      expect(chatLinesOf(events)).toEqual([
+        { text: 'As you had no pairing... you are taken to a random spot.' },
+        { text: 'You leap away from the flame, getting slightly scorched in the process.' },
+      ]);
     });
 
     it('leaves a player warped into the corridor there, to be scorched at expiry', () => {

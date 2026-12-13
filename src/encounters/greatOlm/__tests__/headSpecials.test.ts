@@ -358,7 +358,15 @@ describe('Great Olm head specials', () => {
     it('carries over from Phase 3 into the Head Phase', () => {
       const engine = createOlmTestEngine(STAND, { olmSpecials: true, olmStartPhase: '3' }, 1);
       const internals = Reflect.get(engine, 'encounter') as unknown as HeadAttackInternals;
-      const readyAt = { ...initialHeadAttackReadyAt(), sharedElemental: 9, acidDrip: 15, lifeSiphon: 12 };
+      // Every cooldown set, so a reset of any one shows.
+      const readyAt = {
+        sharedElemental: 9,
+        lifeSiphon: 12,
+        acidDrip: 15,
+        acidSpray: 11,
+        flameWall: 14,
+        deepBurn: 16,
+      } satisfies HeadAttackReadyAt;
       internals.phaseHeadAttackCount = 7;
       internals.headAttackReadyAt = { ...readyAt };
       internals.enterHeadPhase({ tick: engine.currentTick, tickEvents: { emit: () => {} } });
