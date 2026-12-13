@@ -42,7 +42,7 @@ import {
   createDefaultStats,
   createDefaultTimers,
 } from '../types/playerState';
-import type { NpcState, SimulationState } from '../types/simulation';
+import type { Coordinate, NpcState, SimulationState } from '../types/simulation';
 
 const WATCH_GATE_ATTR = 'data-tutorial-watch-input-gated';
 
@@ -1034,6 +1034,29 @@ describe('Grid', () => {
       // The viewport's walk, as RenderViewport3D sends it when the void click declines.
       underwater.onTileClick(YAMA_START_POS, false);
       expect(onTileClick).toHaveBeenCalledExactlyOnceWith(YAMA_START_POS, false, null);
+    });
+
+    it.each<{ actions: string[]; carried: string | undefined }>([
+      { actions: ['Douse'], carried: 'Douse' },
+      { actions: ['Attack'], carried: undefined },
+      { actions: ['Feed'], carried: undefined },
+    ])('carries $carried on an ordinary click on an NPC offering $actions, through the pick and the hover', ({
+      actions,
+      carried,
+    }) => {
+      const typeLoader = { load: () => ({ name: 'Test NPC', combatLevel: 0, actions }) } as unknown as NpcTypeLoader;
+      const { props, onTileClick, screenPx } = renderBossGrid(null, {}, { npcTypeLoader: typeLoader });
+      const withAction = (position: Coordinate) =>
+        carried ? [position, false, 'boss', carried] : [position, false, 'boss'];
+
+      expect(props.onVoidClick?.(screenPx, false)).toBe(true);
+      expect(onTileClick.mock.calls).toEqual([withAction(boss.position)]);
+      onTileClick.mockClear();
+      act(() => {
+        props.onHoveredTileChange?.(YAMA_START_POS, screenPx);
+      });
+      props.onTileClick(YAMA_START_POS, false);
+      expect(onTileClick.mock.calls).toEqual([withAction(YAMA_START_POS)]);
     });
   });
 

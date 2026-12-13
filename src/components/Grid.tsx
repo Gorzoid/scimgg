@@ -181,7 +181,12 @@ import { TopChrome, type TopChromeProps } from './launcher/TopChrome';
 import { Minimap, type MinimapHandle } from './Minimap';
 import { MobileLayoutEditBar } from './MobileLayoutEditBar';
 import { MobileToolWindow } from './MobileToolWindow';
-import { hasNpcClickAction, type NpcClickAction, resolveInteractiveNpcPick } from './npcInteraction';
+import {
+  hasNpcClickAction,
+  type NpcClickAction,
+  ordinaryNpcClickAction,
+  resolveInteractiveNpcPick,
+} from './npcInteraction';
 import { PixelComposedLayer, tileFill } from './PixelComposedLayer';
 import { PRAYER_FLICK_PANEL_HEIGHT, PrayerFlickOverlay } from './PrayerFlickOverlay';
 import { ReplayControls, type ReplayControlsProps } from './ReplayControls';
@@ -2465,15 +2470,33 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   // An encounter interface open over the game view blocks it: the scene takes no click, menu or hover until it closes.
   const sceneInputBlocked = encounterInterfaceBlocksGameView(simulationState.encounter);
 
+  // An ordinary click on an NPC carries the action its type binds a left click to, as its menu entry would.
+  const ordinaryNpcActionOf = useCallback(
+    (actorId: string): NpcClickAction | undefined => {
+      const npc = latestNpcsRef.current.find((candidate) => candidate.id === actorId);
+      if (!npc || !npcTypeLoader) return undefined;
+      try {
+        return ordinaryNpcClickAction(npcTypeLoader.load(npc.npcTypeId));
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        return undefined;
+      }
+    },
+    [npcTypeLoader],
+  );
+
   const wrappedOnTileClick = useCallback(
     (coord: Coordinate, ctrlKey?: boolean, actorIdOverride?: string | null) => {
       if (getModifiers().shift) {
         onTileClick(coord, ctrlKey, null);
-      } else {
-        onTileClick(coord, ctrlKey, actorIdOverride !== undefined ? actorIdOverride : hoveredNpcActorIdRef.current);
+        return;
       }
+      const actorId = actorIdOverride !== undefined ? actorIdOverride : hoveredNpcActorIdRef.current;
+      const npcAction = actorId ? ordinaryNpcActionOf(actorId) : undefined;
+      if (npcAction) onTileClick(coord, ctrlKey, actorId, npcAction);
+      else onTileClick(coord, ctrlKey, actorId);
     },
-    [onTileClick],
+    [onTileClick, ordinaryNpcActionOf],
   );
 
   const handleNpcAction = useCallback(

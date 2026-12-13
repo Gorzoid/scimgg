@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { SetStateAction } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { buildViewportContextMenu } from '../../components/ContextMenu/contextMenuBuilders';
+import { ordinaryNpcClickAction } from '../../components/npcInteraction';
 import type { GameEvent } from '../../core/events/types';
 import type { SimulationEngine } from '../../core/SimulationEngine';
 import { LOBBY_NPC_ENCOUNTERS } from '../../encounters/lobby/metadata';
@@ -396,6 +397,40 @@ describe('useViewportInteraction', () => {
 
     expect(engine.applyAction).not.toHaveBeenCalled();
     expect(replay.recordAction).not.toHaveBeenCalled();
+  });
+
+  describe("an ordinary click on the Great Olm's Fire, with the action its Douse-only type binds", () => {
+    const fireAction = ordinaryNpcClickAction({ actions: ['Douse'] } as NpcType);
+
+    it('douses an available Fire, keeping an armed spell', () => {
+      const engine = makeEngine(false);
+      vi.mocked(engine.acceptsEncounterInput).mockReturnValue(true);
+      const { result, replay, setArmedSpell } = renderInteraction(engine, { armedSpell: 'Water Surge' });
+
+      act(() => result.current.handleTileClick([32, 45], false, 'olm-fire-1', fireAction));
+
+      const action = { type: 'npcInteraction', targetId: 'olm-fire-1' };
+      expect(engine.applyAction).toHaveBeenCalledExactlyOnceWith(action);
+      expect(replay.recordAction).toHaveBeenLastCalledWith(action);
+      expect(setArmedSpell).not.toHaveBeenCalled();
+    });
+
+    it.each([null, 'Water Surge'])('does nothing on a Fire already being doused (armed spell %s)', (armedSpell) => {
+      const engine = makeEngine(false);
+      const { result, replay, setArmedSpell, setTargetTile } = renderInteraction(engine, {
+        armedSpell,
+        initialTargetTile: [30, 44],
+      });
+
+      act(() => result.current.handleTileClick([32, 45], false, 'olm-fire-1', fireAction));
+
+      // Not an attack or a manual cast: nothing is sent or recorded, and the walk and the spell stay.
+      expect(engine.applyAction).not.toHaveBeenCalled();
+      expect(engine.setCtrlClickOverride).not.toHaveBeenCalled();
+      expect(replay.recordAction).not.toHaveBeenCalled();
+      expect(setTargetTile).not.toHaveBeenCalled();
+      expect(setArmedSpell).not.toHaveBeenCalled();
+    });
   });
 
   it('shows a walk destination immediately while movement remains buffered', () => {
