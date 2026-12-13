@@ -327,6 +327,101 @@ describe('Great Olm Acid phase', () => {
     expect(riseLines).toBe(1);
   });
 
+  describe('lifecycle', () => {
+    const splashedIn = (engine: SimulationEngine) =>
+      engine.getLastTickEvents().filter((event) => event.type === OLM_ACID_SPLASH_EVENT);
+    const landTickOf = (castTick: number, spit: NpcProjectileCue) =>
+      castTick + Math.floor((spit.endDelayCycles - 1) / 30) + 1;
+
+    /** A Head Phase Acid Spray in flight, with a drip running and its first pool down, a tick after the cast. */
+    function sprayInFlightWithDrip() {
+      const stand: Coordinate = [33, 44];
+      const { engine, tick, spits } = firstSpray(stand, { olmStartPhase: 'head', infiniteHealth: true });
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+      step(engine, stand);
+      expect(olmState(engine).acidDripTicks).toBeGreaterThan(0);
+      expect(poolTiles(engine)).toContain('33,44');
+      return { engine, stand, lastLand: Math.max(...spits.map((spit) => landTickOf(tick, spit))) };
+    }
+
+    it('clears the drip, its pools and a spray in flight on victory, and lands nothing after', () => {
+      const { engine, stand, lastLand } = sprayInFlightWithDrip();
+      engine.setBossHp(0);
+      step(engine, stand);
+      expect(olmState(engine).isComplete).toBe(true);
+      expect(engine.currentTick).toBeLessThan(lastLand);
+      // Decided: the closeout runs on for a few ticks, then the engine stops.
+      for (let t = 0; t < 6; t++) {
+        expect(olmState(engine)).toMatchObject({ acidPools: [], acidDripTicks: 0 });
+        step(engine, stand);
+        expect(splashedIn(engine)).toEqual([]);
+      }
+    });
+
+    it('clears the drip, its pools and a spray in flight on a phase jump, and lands nothing after', () => {
+      const { engine, stand, lastLand } = sprayInFlightWithDrip();
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'jump-phase', phase: 1 });
+      while (engine.currentTick <= lastLand + 2) {
+        step(engine, stand);
+        expect(olmState(engine)).toMatchObject({ acidPools: [], acidDripTicks: 0 });
+        expect(splashedIn(engine)).toEqual([]);
+      }
+    });
+
+    it('drops a spray still in flight at a head fall but keeps the pools down and the drip running', () => {
+      const stand: Coordinate = [37, 40];
+      const engineFor = (seed: number) => {
+        const engine = acidEngine(stand, seed, { olmAttacks: true, olmMageHandDead: true });
+        engine.setEquipment(LANCE_GEAR);
+        engine.setSelectedAttackStyleIndex(0);
+        return engine;
+      };
+      for (let seed = 1; seed <= 10; seed++) {
+        // The seed's first spray, then the same fight with the last claw killed just before it, so the
+        // head falls while the spits fly.
+        const probe = engineFor(seed);
+        let sprayTick = -1;
+        for (let t = 0; t < 300 && sprayTick < 0; t++) {
+          step(probe, stand);
+          if (sprayOf(probe).length > 0) sprayTick = probe.currentTick;
+        }
+        for (let lead = 2; lead <= 8 && sprayTick > lead; lead++) {
+          const engine = engineFor(seed);
+          while (engine.currentTick < sprayTick - lead) step(engine, stand);
+          (Reflect.get(engine, 'worldState') as WorldState).getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+          engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+          engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+          let spray: { tick: number; spits: NpcProjectileCue[] } | null = null;
+          let fallTick = -1;
+          for (let t = 0; t < 20 && fallTick < 0; t++) {
+            const tick = step(engine, stand);
+            const spits = sprayOf(engine);
+            if (spits.length > 0) spray = { tick, spits };
+            const fell = engine
+              .getLastTickEvents()
+              .some((ev) => ev.type === OLM_PHASE_ANIM_EVENT && (ev as { kind?: string }).kind === 'fall');
+            if (fell) fallTick = tick;
+          }
+          const late = spray ? spray.spits.filter((spit) => landTickOf(spray.tick, spit) > fallTick) : [];
+          if (!spray || fallTick < 0 || late.length === 0) continue;
+
+          expect(poolTiles(engine)).toContain('37,40');
+          expect(olmState(engine).acidDripTicks).toBeGreaterThan(0);
+          const lateTiles = new Set(late.map((spit) => tileOfSpit(spit).join(',')));
+          const lastLand = Math.max(...late.map((spit) => landTickOf(spray.tick, spit)));
+          for (let t = fallTick; t <= lastLand; t++) {
+            step(engine, stand);
+            expect(splashedIn(engine)).toEqual([]);
+            expect(poolTiles(engine).filter((tile) => lateTiles.has(tile) && tile !== '37,40')).toEqual([]);
+          }
+          expect(poolTiles(engine)).toContain('37,40');
+          return;
+        }
+      }
+      throw new Error('No seed in 1..10 has a spray in flight at a head fall');
+    });
+  });
+
   it('sends the element line as an elemental phase opens, and none for Phase 3', () => {
     const p1 = acidEngine([33, 44]);
     step(p1, [33, 44]);
