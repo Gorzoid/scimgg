@@ -666,9 +666,6 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
       the simulator leaps the player into the corridor (or, where overlapping debug walls close that
       too, onto the nearest open floor tile); no recording shows the game's choice.
-    - *Deep Burn's floor*: the simulator drains Attack, Strength, Defence, Ranged and Magic to no less
-      than 1, where the engine's shared stat drain stops at 0; no recording settles it (`sub-843`'s
-      drains start from far higher levels).
     - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1349` and `1351`, and sounds `585`, `740`, `1876`
       and `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.

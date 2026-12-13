@@ -46,7 +46,7 @@ import type { TickEvents } from '../../core/events/TickEvents';
 import type { AttackKind } from '../../core/events/types';
 import { NpcDefinitionCollection } from '../../core/npcs';
 import { mulberry32 } from '../../core/rng';
-import { withStatCurrent } from '../../core/statLevels';
+import { drainStat, withStatCurrent } from '../../core/statLevels';
 import {
   createOlmClawRegenActor,
   createOlmFireWallActor,
@@ -2701,7 +2701,7 @@ export class GreatOlmEncounter implements Encounter {
     });
     let nextStats = player.stats;
     for (const skill of COMBAT_SKILLS) {
-      nextStats = withStatCurrent(nextStats, skill, Math.max(1, nextStats[skill].current - DEEP_BURN_STAT_DRAIN));
+      nextStats = withStatCurrent(nextStats, skill, drainStat(nextStats[skill].current, DEEP_BURN_STAT_DRAIN));
     }
     player.stats = nextStats;
     ctx.drainPlayerPrayer(DEEP_BURN_STAT_DRAIN);
