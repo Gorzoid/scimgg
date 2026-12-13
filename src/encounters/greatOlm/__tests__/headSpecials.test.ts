@@ -3,9 +3,24 @@ import type { GameEvent } from '../../../core/events/types';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import { OLM_HEAD_ACTOR_ID, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
-import { OLM_TARGETED_CRYSTALS_CAST_EVENT, type OlmElement, type OlmPhase } from '../constants';
+import type { Coordinate } from '../../../types/simulation';
+import { OLM_TARGETED_CRYSTALS_CAST_EVENT, type OlmElement, type OlmElementState, type OlmPhase } from '../constants';
 import type { GreatOlmEncounter } from '../GreatOlmEncounter';
-import { createOlmTestEngine, projectilesOf } from './olmTestHelpers';
+import {
+  chooseHeadAttack,
+  type HeadAttackReadyAt,
+  type HeadAttackState,
+  initialHeadAttackReadyAt,
+  startHeadAttackCooldowns,
+} from '../headAttacks';
+import {
+  createOlmTestEngine,
+  headAttackedThisTick,
+  projectilesOf,
+  restoreArenaGlobalsAfterEach,
+} from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 /**
  * The elemental phase attacks, with their own cooldown in head attacks and how to see a cast. Each
@@ -54,7 +69,6 @@ const ELEMENTAL_ATTACKS: readonly {
     name: 'Targeted Falling Crystals',
     element: 'crystal',
     cooldownAttacks: 10,
-    // The cast launches nothing from the mouth; its drops (`1352`) follow from cast + 2.
     castIn: (events) => events.some((event) => event.type === OLM_TARGETED_CRYSTALS_CAST_EVENT),
   },
 ];
@@ -64,21 +78,6 @@ const OPENING_LOCKOUT_ATTACKS = 3;
 /** A player standing in view is attacked every 8 ticks, so these gaps are 8 ticks an attack. */
 const TICKS_PER_ATTACK = 8;
 
-/** Every head attack but a Targeted Falling Crystals cast launches one of these from the mouth. */
-const HEAD_ATTACK_SPOTANIMS = [
-  OLM_SPOTANIMS.magicAuto,
-  OLM_SPOTANIMS.rangeAuto,
-  OLM_SPOTANIMS.magicSphere,
-  OLM_SPOTANIMS.rangeSphere,
-  OLM_SPOTANIMS.meleeSphere,
-  OLM_SPOTANIMS.acidSpit,
-  OLM_SPOTANIMS.healSpit,
-  OLM_SPOTANIMS.fireWallTravel1,
-  OLM_SPOTANIMS.burnProjectile,
-];
-const isHeadAttack = (events: readonly GameEvent[]) =>
-  HEAD_ATTACK_SPOTANIMS.some((id) => projectilesOf(events, id).length > 0) ||
-  ELEMENTAL_ATTACKS.some((attack) => attack.castIn(events));
 const STAND: [number, number] = [33, 44];
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -116,7 +115,7 @@ function logHeadAttacks(engine: SimulationEngine, ticks: number): HeadAttackLog 
       if (firstElementalAttack < 0) firstElementalAttack = attacks;
     }
     if (projectilesOf(events, OLM_SPOTANIMS.healSpit).length > 0) lifeSiphons.push(attacks);
-    if (isHeadAttack(events)) attacks++;
+    if (headAttackedThisTick(engine)) attacks++;
   }
   return { casts, castTicks, elementals, lifeSiphons, attacks, firstElementalAttack };
 }
@@ -206,212 +205,225 @@ describe('Great Olm head specials', () => {
   });
 
   describe('with Specials & Elements off', () => {
-    it('still rolls and picks the elemental attack, starting its cooldowns, and fires a standard auto instead', () => {
-      // Style roll, special roll (< 1/3), pick (the first candidate, Acid Drip), then a would-be sphere roll.
-      const rolls = [0.5, 0.05, 0, 0.01];
-      expect(headAttack({ specials: true }, rolls)).toEqual({
-        fired: ['fireAcidDrip'],
-        draws: 3,
-        shared: 3,
-        drip: 10,
-        siphon: 0,
-      });
-      expect(headAttack({ specials: false }, rolls)).toEqual({
-        fired: ['fireStandardAutoAttack'],
-        draws: 3,
-        shared: 3,
-        drip: 10,
-        siphon: 0,
-      });
-    });
-
-    it('starts no cooldown with a Flame Wall picked on a Flame Skip row, the head attacking with nothing', () => {
-      // Style roll, special roll, pick (the first flame candidate, Flame Wall). Row 35 leaves no room.
-      const rolls = [0.5, 0.05, 0, 0.01];
-      expect(headAttack({ specials: true, element: 'flame' }, rolls)).toMatchObject({
-        fired: ['fireFlameWall'],
-        shared: 3,
-        flameWall: 10,
-      });
-      expect(headAttack({ specials: true, element: 'flame', playerPos: [33, 35] }, rolls)).toMatchObject({
-        fired: [],
-        draws: 3,
-        shared: 0,
-        flameWall: 0,
-      });
-      // Off, the auto that stands in for a picked special fires, and still no cooldown starts.
-      expect(headAttack({ specials: false, element: 'flame', playerPos: [33, 35] }, rolls)).toMatchObject({
-        fired: ['fireStandardAutoAttack'],
-        draws: 3,
-        shared: 0,
-        flameWall: 0,
-      });
-    });
-
-    it('picks Targeted Falling Crystals with it off, starting its cooldowns, and fires a standard auto instead', () => {
-      // Style roll, special roll, pick (the first crystal candidate, Targeted Falling Crystals).
-      const rolls = [0.5, 0.05, 0, 0.01];
-      expect(headAttack({ specials: true, element: 'crystal' }, rolls)).toMatchObject({
-        fired: ['fireTargetedFallingCrystals'],
-        shared: 3,
-        targetedCrystals: 10,
-      });
-      expect(headAttack({ specials: false, element: 'crystal' }, rolls)).toEqual({
-        fired: ['fireStandardAutoAttack'],
-        draws: 3,
-        shared: 3,
-        drip: 0,
-        siphon: 0,
-        targetedCrystals: 10,
-      });
-    });
-
-    it('rolls for a Prayer Sphere only when the special roll fails, as with it on', () => {
-      const rolls = [0.5, 0.5, 0.01];
+    it.each([
+      ['an elemental attack', 1, [0.5, 0.05, 0], 'fireAcidDrip', { sharedElemental: 6, acidDrip: 13 }],
+      ['Life Siphon', 'head', [0.5, 0.9, 0.05], 'fireLifeSiphon', { sharedElemental: 6, lifeSiphon: 13 }],
+    ] as const)('still chooses %s, starting its cooldowns, and fires a standard auto instead', (_, phase, rolls, fire, readyAt) => {
+      // Style roll, then the choice's draws; nothing more is drawn.
       for (const specials of [true, false]) {
-        expect(headAttack({ specials }, rolls)).toMatchObject({ fired: ['firePrayerSphere'], draws: 4, shared: 0 });
+        const { fired, draws, internals } = encounterHeadAttack(specials, phase, rolls);
+        expect(fired).toEqual([specials ? fire : 'fireStandardAutoAttack']);
+        expect(draws).toBe(rolls.length);
+        expect(internals.headAttackReadyAt).toMatchObject(readyAt);
       }
     });
 
-    it('still rolls Life Siphon in the Head Phase, starting its cooldowns, and fires a standard auto instead', () => {
-      // Style roll, failed special roll, Life Siphon roll (< 1/10).
-      const rolls = [0.5, 0.9, 0.05];
-      expect(headAttack({ specials: true, phase: 'head' }, rolls)).toEqual({
-        fired: ['fireLifeSiphon'],
-        draws: 3,
-        shared: 3,
-        drip: 0,
-        siphon: 10,
-      });
-      expect(headAttack({ specials: false, phase: 'head' }, rolls)).toEqual({
-        fired: ['fireStandardAutoAttack'],
-        draws: 3,
-        shared: 3,
-        drip: 0,
-        siphon: 10,
-      });
+    it('still chooses Targeted Falling Crystals, starting its cooldowns, and fires a standard auto instead', () => {
+      // Style roll, special roll, pick (the first Crystal candidate); the auto starts no drop stream.
+      for (const specials of [true, false]) {
+        const { fired, draws, internals } = encounterHeadAttack(specials, 1, [0.5, 0.05, 0], { element: 'crystal' });
+        expect(fired).toEqual([specials ? 'fireTargetedFallingCrystals' : 'fireStandardAutoAttack']);
+        expect(draws).toBe(3);
+        expect(internals.headAttackReadyAt).toMatchObject({ sharedElemental: 6, targetedCrystals: 13 });
+      }
+    });
+
+    it('rolls for a Prayer Sphere only when the special roll fails, as with it on', () => {
+      for (const specials of [true, false]) {
+        expect(encounterHeadAttack(specials, 1, [0.5, 0.5, 0.01, 0])).toMatchObject({
+          fired: ['firePrayerSphere'],
+          draws: 4,
+        });
+      }
     });
   });
 
-  describe('Life Siphon fallback', () => {
-    it('rolls 1/10 for Life Siphon when the special roll fails, before the Prayer Sphere roll', () => {
-      // Style, failed special roll, failed Life Siphon roll (>= 1/10), sphere roll, sphere style.
-      expect(headAttack({ specials: true, phase: 'head' }, [0.5, 0.9, 0.1, 0.01, 0])).toMatchObject({
-        fired: ['firePrayerSphere'],
-        draws: 5,
-        siphon: 0,
+  describe('Flame Skip', () => {
+    // Style roll, special roll, pick (the first Flame candidate, Flame Wall); nothing more is drawn.
+    const rolls = [0.5, 0.05, 0];
+
+    it('casts a Flame Wall chosen on a row with room, starting its cooldowns', () => {
+      const { fired, draws, internals } = encounterHeadAttack(true, 1, rolls, { element: 'flame' });
+      expect(fired).toEqual(['startFlameWall']);
+      expect(draws).toBe(3);
+      expect(internals.headAttackReadyAt).toMatchObject({ sharedElemental: 6, flameWall: 13 });
+    });
+
+    it('counts a Flame Wall chosen with no room as the attack, but fires nothing and starts no cooldown', () => {
+      // Row 35 leaves no room for the south wall. Live kills: specials followed blank attacks inside both cooldowns.
+      for (const specials of [true, false]) {
+        const { fired, draws, internals } = encounterHeadAttack(specials, 1, rolls, {
+          element: 'flame',
+          playerPos: [33, 35],
+        });
+        // With Specials & Elements off the stand-in auto still fires, as for any chosen special.
+        expect(fired).toEqual(specials ? [] : ['fireStandardAutoAttack']);
+        expect(draws).toBe(3);
+        expect(internals.phaseHeadAttackCount).toBe(OPENING_LOCKOUT_ATTACKS + 1);
+        expect(internals.headAttackReadyAt).toEqual(initialHeadAttackReadyAt());
+      }
+    });
+
+    it('never falls back to Life Siphon in the Head Phase', () => {
+      // The Life Siphon roll (0.01) would succeed if it were drawn.
+      const { fired, draws } = encounterHeadAttack(true, 'head', [0.5, 0.05, 0.34, 0.01], {
+        element: 'empowered',
+        playerPos: [33, 35],
+      });
+      expect(fired).toEqual([]);
+      expect(draws).toBe(3);
+    });
+  });
+
+  describe('chooseHeadAttack', () => {
+    const READY = initialHeadAttackReadyAt();
+
+    function choose(state: Partial<HeadAttackState>, rolls: readonly number[]) {
+      let draws = 0;
+      const choice = chooseHeadAttack(
+        {
+          phase: 1,
+          element: 'acid',
+          attackIndex: OPENING_LOCKOUT_ATTACKS,
+          readyAt: READY,
+          prayerSphereReady: true,
+          ...state,
+        },
+        () => rolls[draws++] ?? 0.99,
+      );
+      return { choice, draws };
+    }
+
+    it('rolls 1/3 in P1/P2 and 1/2 in P3 and the Head Phase, then picks among the eligible in order', () => {
+      expect(choose({}, [0.33, 0])).toEqual({ choice: { kind: 'elemental', id: 'acidDrip' }, draws: 2 });
+      expect(choose({}, [0.34, 0.99, 0.99])).toEqual({ choice: { kind: 'auto' }, draws: 2 });
+      expect(choose({ phase: 3, element: 'empowered' }, [0.49, 0.25])).toEqual({
+        choice: { kind: 'elemental', id: 'acidSpray' },
+        draws: 2,
+      });
+      // Candidate order (replayed): Acid Drip, Acid Spray, Flame Wall, Deep Burn, Targeted Falling
+      // Crystals, Crystal Bomb.
+      for (const [pick, id] of [
+        [0.34, 'flameWall'],
+        [0.5, 'deepBurn'],
+        [0.67, 'targetedCrystals'],
+        [0.84, 'crystalBomb'],
+      ] as const) {
+        expect(choose({ phase: 3, element: 'empowered' }, [0.49, pick]).choice).toEqual({ kind: 'elemental', id });
+      }
+      expect(choose({ element: 'flame' }, [0, 0.5]).choice).toEqual({ kind: 'elemental', id: 'deepBurn' });
+      expect(choose({ element: 'crystal' }, [0, 0]).choice).toEqual({ kind: 'elemental', id: 'targetedCrystals' });
+      expect(choose({ element: 'crystal' }, [0, 0.5]).choice).toEqual({ kind: 'elemental', id: 'crystalBomb' });
+    });
+
+    it('draws the pick even with one elemental attack eligible', () => {
+      expect(choose({ readyAt: { ...READY, acidDrip: 4 } }, [0, 0])).toEqual({
+        choice: { kind: 'elemental', id: 'acidSpray' },
+        draws: 2,
+      });
+    });
+
+    it('makes an attack ready on the attack index its cooldown names', () => {
+      expect(choose({ readyAt: { ...READY, sharedElemental: 4 } }, [0, 0]).choice).toEqual({
+        kind: 'prayerSphere',
+        sphere: 'magic',
+      });
+      expect(choose({ attackIndex: 4, readyAt: { ...READY, sharedElemental: 4 } }, [0, 0]).choice.kind).toBe(
+        'elemental',
+      );
+    });
+
+    it('locks elemental attacks out of the first 3 attacks of a phase, but not of the Head Phase', () => {
+      expect(choose({ attackIndex: 2 }, [0, 0])).toEqual({
+        choice: { kind: 'prayerSphere', sphere: 'magic' },
+        draws: 2,
+      });
+      expect(choose({ phase: 'head', element: 'empowered', attackIndex: 0 }, [0, 0]).choice.kind).toBe('elemental');
+    });
+
+    it('rolls 1/10 for Life Siphon in the Head Phase when the special roll fails, before the Prayer Sphere roll', () => {
+      const head = { phase: 'head', element: 'empowered' } as const;
+      expect(choose(head, [0.9, 0.09])).toEqual({ choice: { kind: 'lifeSiphon' }, draws: 2 });
+      expect(choose(head, [0.9, 0.1, 0.01, 2 / 3])).toEqual({
+        choice: { kind: 'prayerSphere', sphere: 'melee' },
+        draws: 4,
       });
     });
 
     it('rolls Life Siphon with no special roll while no elemental attack is eligible', () => {
-      // Style roll, then straight to the Life Siphon roll: the shared cooldown holds every elemental attack.
-      expect(
-        headAttack({ specials: true, phase: 'head', cooldowns: { sharedElementalCooldownAttacks: 2 } }, [0.5, 0.05]),
-      ).toEqual({ fired: ['fireLifeSiphon'], draws: 2, shared: 3, drip: 0, siphon: 10 });
+      const state = { phase: 'head', element: 'empowered', readyAt: { ...READY, sharedElemental: 4 } } as const;
+      expect(choose(state, [0.05])).toEqual({ choice: { kind: 'lifeSiphon' }, draws: 1 });
     });
 
-    it('never rolls Life Siphon outside the Head Phase or while it is on its own cooldown', () => {
-      // Style, failed special roll, then the sphere roll directly.
-      expect(headAttack({ specials: true }, [0.5, 0.9, 0.01, 0])).toMatchObject({
-        fired: ['firePrayerSphere'],
-        draws: 4,
-      });
-      expect(
-        headAttack({ specials: true, phase: 'head', cooldowns: { lifeSiphonCooldownAttacks: 2 } }, [0.5, 0.9, 0.01, 0]),
-      ).toMatchObject({ fired: ['firePrayerSphere'], draws: 4, siphon: 1 });
+    it('never rolls Life Siphon outside the Head Phase or before it is ready', () => {
+      expect(choose({}, [0.9, 0.01, 0])).toEqual({ choice: { kind: 'prayerSphere', sphere: 'magic' }, draws: 3 });
+      const waiting = { phase: 'head', element: 'empowered', readyAt: { ...READY, lifeSiphon: 4 } } as const;
+      expect(choose(waiting, [0.9, 0.01, 0])).toEqual({ choice: { kind: 'prayerSphere', sphere: 'magic' }, draws: 3 });
+    });
+
+    it('fires a standard auto, with no sphere roll, while the Prayer Sphere is on cooldown', () => {
+      expect(choose({ prayerSphereReady: false }, [0.9])).toEqual({ choice: { kind: 'auto' }, draws: 1 });
+    });
+
+    it('starts the shared cooldown and the chosen attack’s own, counted from its attack index', () => {
+      const readyAt = initialHeadAttackReadyAt();
+      startHeadAttackCooldowns(readyAt, { kind: 'elemental', id: 'acidSpray' }, 5);
+      expect(readyAt).toEqual({ ...READY, sharedElemental: 8, acidSpray: 11 });
+      startHeadAttackCooldowns(readyAt, { kind: 'lifeSiphon' }, 7);
+      expect(readyAt).toEqual({ ...READY, sharedElemental: 10, acidSpray: 11, lifeSiphon: 17 });
     });
   });
 
-  describe('cooldowns', () => {
-    it('count head attacks, not ticks: ticks without a head attack leave them where they are', () => {
+  describe('cooldown clock', () => {
+    it('only moves on head attacks: ticks without one leave it where it is', () => {
       const engine = createOlmTestEngine(STAND, { olmSpecials: true, olmElement: 'acid', olmAttacks: false }, 1);
       const internals = Reflect.get(engine, 'encounter') as unknown as HeadAttackInternals;
-      Object.assign(internals, COOLDOWNS_SET);
       for (let t = 0; t < 120; t++) engine.advanceTick([...STAND]);
-      expect(cooldownsOf(internals)).toEqual(COOLDOWNS_SET);
+      expect(internals.phaseHeadAttackCount).toBe(0);
     });
 
-    it('count down once per head attack, whatever it fires', () => {
-      const result = headAttack({ specials: true, phase: 'head', cooldowns: COOLDOWNS_SET }, [0.5, 0.99, 0.99]);
-      expect(result.fired).toEqual(['fireStandardAutoAttack']);
-      expect(cooldownsOf(result.internals)).toEqual({
-        sharedElementalCooldownAttacks: 1,
-        acidSprayCooldownAttacks: 4,
-        acidDripCooldownAttacks: 8,
-        flameWallCooldownAttacks: 6,
-        deepBurnCooldownAttacks: 3,
-        crystalBombCooldownAttacks: 2,
-        targetedCrystalsCooldownAttacks: 5,
-        lifeSiphonCooldownAttacks: 1,
-      });
-    });
-
-    it('carry over from Phase 3 into the Head Phase', () => {
+    it('carries over from Phase 3 into the Head Phase', () => {
       const engine = createOlmTestEngine(STAND, { olmSpecials: true, olmStartPhase: '3' }, 1);
       const internals = Reflect.get(engine, 'encounter') as unknown as HeadAttackInternals;
-      Object.assign(internals, COOLDOWNS_SET);
+      const readyAt = { ...initialHeadAttackReadyAt(), sharedElemental: 9, acidDrip: 15, lifeSiphon: 12 };
+      internals.phaseHeadAttackCount = 7;
+      internals.headAttackReadyAt = { ...readyAt };
       internals.enterHeadPhase({ tick: engine.currentTick, tickEvents: { emit: () => {} } });
-      expect(cooldownsOf(internals)).toEqual(COOLDOWNS_SET);
+      expect(internals.phaseHeadAttackCount).toBe(7);
+      expect(internals.headAttackReadyAt).toEqual(readyAt);
     });
   });
 });
 
-const COOLDOWNS_SET = {
-  sharedElementalCooldownAttacks: 2,
-  acidSprayCooldownAttacks: 5,
-  acidDripCooldownAttacks: 9,
-  flameWallCooldownAttacks: 7,
-  deepBurnCooldownAttacks: 4,
-  crystalBombCooldownAttacks: 3,
-  targetedCrystalsCooldownAttacks: 6,
-  lifeSiphonCooldownAttacks: 2,
-} as const;
-type Cooldowns = { -readonly [K in keyof typeof COOLDOWNS_SET]: number };
-
-type HeadAttackInternals = Cooldowns & {
+type HeadAttackInternals = {
   random: () => number;
   phase: OlmPhase;
+  element: OlmElementState;
   phaseHeadAttackCount: number;
+  headAttackReadyAt: HeadAttackReadyAt;
   performHeadAttack: (...args: unknown[]) => void;
   enterHeadPhase: (ctx: unknown) => void;
 };
 
-const cooldownsOf = (internals: HeadAttackInternals): Cooldowns => ({
-  sharedElementalCooldownAttacks: internals.sharedElementalCooldownAttacks,
-  acidSprayCooldownAttacks: internals.acidSprayCooldownAttacks,
-  acidDripCooldownAttacks: internals.acidDripCooldownAttacks,
-  flameWallCooldownAttacks: internals.flameWallCooldownAttacks,
-  deepBurnCooldownAttacks: internals.deepBurnCooldownAttacks,
-  crystalBombCooldownAttacks: internals.crystalBombCooldownAttacks,
-  targetedCrystalsCooldownAttacks: internals.targetedCrystalsCooldownAttacks,
-  lifeSiphonCooldownAttacks: internals.lifeSiphonCooldownAttacks,
-});
-
 /**
- * One head attack on scripted rolls: P1 past the opening lockout, or the Head Phase, with every
- * cooldown off unless set, the player on `playerPos`. The fire methods are stubbed to record what
- * fires. A Flame fight's outcome also reports the Flame Wall cooldown, a Crystal fight's the Targeted
- * Falling Crystals one.
+ * One head attack through the encounter on scripted rolls (the style roll first): P1 past the opening
+ * lockout, or the Head Phase, with every cooldown off and the player on `playerPos`. The fire methods are
+ * stubbed to record what fires.
  */
-function headAttack(
-  options: {
-    specials: boolean;
-    phase?: OlmPhase;
-    cooldowns?: Partial<Cooldowns>;
-    element?: OlmElement;
-    playerPos?: [number, number];
-  },
+function encounterHeadAttack(
+  specials: boolean,
+  phase: OlmPhase,
   rolls: readonly number[],
+  { element = 'acid', playerPos = STAND }: { element?: OlmElementState; playerPos?: Coordinate } = {},
 ) {
-  const { specials, phase = 1, cooldowns = {}, element = 'acid', playerPos = STAND } = options;
-  const engine = createOlmTestEngine(STAND, { olmSpecials: specials, olmElement: element }, 1);
+  const engine = createOlmTestEngine(STAND, { olmSpecials: specials, olmElement: 'acid' }, 1);
   const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
   const internals = encounter as unknown as HeadAttackInternals;
   const fired: string[] = [];
   for (const method of [
     'fireAcidDrip',
     'fireAcidSpray',
-    'fireFlameWall',
+    'startFlameWall',
     'fireDeepBurn',
     'fireTargetedFallingCrystals',
     'startCrystalBombs',
@@ -426,8 +438,8 @@ function headAttack(
   let draws = 0;
   internals.random = () => rolls[draws++] ?? 0.99;
   internals.phase = phase;
+  internals.element = element;
   internals.phaseHeadAttackCount = OPENING_LOCKOUT_ATTACKS;
-  Object.assign(internals, cooldowns);
   const world = Reflect.get(engine, 'worldState') as WorldState;
   internals.performHeadAttack(
     world.getNpc(OLM_HEAD_ACTOR_ID),
@@ -436,17 +448,5 @@ function headAttack(
     { olmSpecials: specials },
     {},
   );
-  const outcome = {
-    fired,
-    draws,
-    shared: internals.sharedElementalCooldownAttacks,
-    drip: internals.acidDripCooldownAttacks,
-    siphon: internals.lifeSiphonCooldownAttacks,
-    ...(element === 'flame' ? { flameWall: internals.flameWallCooldownAttacks } : {}),
-    ...(element === 'crystal' ? { targetedCrystals: internals.targetedCrystalsCooldownAttacks } : {}),
-  };
-  // Kept out of the outcome's own keys so `toEqual` compares the outcome alone.
-  return Object.defineProperty(outcome, 'internals', { value: internals }) as typeof outcome & {
-    readonly internals: HeadAttackInternals;
-  };
+  return { fired, draws, internals };
 }

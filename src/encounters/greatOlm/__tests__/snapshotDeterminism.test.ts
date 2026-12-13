@@ -4,7 +4,9 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import { OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { Coordinate } from '../../../types/simulation';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
-import { createOlmTestEngine, olmState } from './olmTestHelpers';
+import { createOlmTestEngine, olmState, restoreArenaGlobalsAfterEach } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 function runSeededOlm(seed: number, ticks = 60) {
   const engine = new SimulationEngine({

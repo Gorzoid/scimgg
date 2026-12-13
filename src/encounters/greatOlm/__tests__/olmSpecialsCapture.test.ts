@@ -26,6 +26,7 @@ import {
   OLM_CRYSTAL_BURST_EVENT,
   type OlmClawSpecial,
 } from '../constants';
+import { olmFacedFloorIndexRange, pickStratifiedFloorTiles } from '../floorTargeting';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OLM_CRYSTAL_BOMB_CASTS, OLM_TARGETED_CRYSTALS_CASTS } from './fixtures/olmCrystalPhaseCapture';
 import {
@@ -63,11 +64,15 @@ import {
   floorIndexOf,
   floorIndexStrata,
   graphicsOf,
+  headAttackedThisTick,
   isInFloorIndexStrata,
   olmState,
   projectilesOf,
+  restoreArenaGlobalsAfterEach,
   tileOf,
 } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 /** Inside the head's MIDDLE line of sight on the East wall, so every SPECIAL step fires. */
 const STAND: Coordinate = [37, 41];
@@ -142,10 +147,6 @@ const HEAD_ACTION_SEQS: ReadonlySet<number> = new Set(
   Object.entries(OLM_SEQS.headNormal)
     .filter(([name]) => name.startsWith('attack') || name.startsWith('turn'))
     .map(([, seqId]) => seqId),
-);
-/** Attack seqs of both heads, the empowered one (`P3`, Head Phase) included. */
-const HEAD_ATTACK_SEQS: ReadonlySet<number> = new Set(
-  [OLM_SEQS.headNormal, OLM_SEQS.headEmpowered].flatMap((set) => [set.attackMiddle, set.attackLeft, set.attackRight]),
 );
 
 describe('Great Olm specials against the recordings', () => {
@@ -629,16 +630,13 @@ describe('Great Olm specials against the recordings', () => {
   });
 
   describe('Floor tile picker', () => {
-    type Picker = {
-      random: () => number;
-      pickStratifiedFloorTiles: (lo: number, hi: number, count: number) => Coordinate[];
-    };
-
-    function picker(rolls: () => number): Picker {
-      const encounter = Reflect.get(makeEngine(1), 'encounter') as unknown as Picker;
-      encounter.random = rolls;
-      return encounter;
-    }
+    it('aims at the floor the mouth row faces, on either wall', () => {
+      for (const x of [38, 27]) {
+        for (const row of [42, 44, 46] as const) {
+          expect(olmFacedFloorIndexRange([x, row])).toEqual(FACED_FLOOR_INDEX_RANGES[row]);
+        }
+      }
+    });
 
     it.each([
       ...Object.values(FACED_FLOOR_INDEX_RANGES).flatMap(([lo, hi]) =>
@@ -653,7 +651,7 @@ describe('Great Olm specials against the recordings', () => {
         [0, 0],
         [0.999999, 1],
       ] as const) {
-        const tiles = picker(() => roll).pickStratifiedFloorTiles(lo, hi, count);
+        const tiles = pickStratifiedFloorTiles(lo, hi, count, () => roll);
         expect(tiles.map(floorIndexOf)).toEqual(strata.map((stratum) => stratum[end]));
         expect(tiles.every(([x, y]) => isOlmMainFloorTile(x, y))).toBe(true);
       }
@@ -666,12 +664,12 @@ describe('Great Olm specials against the recordings', () => {
         return state / 2 ** 32;
       });
       let next = 0;
-      const pick = picker(() => rolls[next++]);
+      const random = () => rolls[next++];
       for (let triple = 0; triple < 100; triple++) {
         const legacy = TRIPLE_CRYSTAL_BANDS.bands.map(
           ([first], band) => first + Math.floor(rolls[3 * triple + band] * 57),
         );
-        expect(pick.pickStratifiedFloorTiles(0, 170, 3).map(floorIndexOf)).toEqual(legacy);
+        expect(pickStratifiedFloorTiles(0, 170, 3, random).map(floorIndexOf)).toEqual(legacy);
       }
     });
   });
@@ -827,8 +825,7 @@ describe('Great Olm specials against the recordings', () => {
       claw.vitals.hp = 40;
       const attacks: number[] = [];
       const record = () => {
-        const head = olmState(engine).head;
-        if (head.seqStartTick === tick(engine) && HEAD_ATTACK_SEQS.has(head.seqId)) attacks.push(tick(engine));
+        if (headAttackedThisTick(engine)) attacks.push(tick(engine));
       };
       let fallTick = -1;
       let dead = false;

@@ -1,3 +1,5 @@
+import { afterEach, beforeEach } from 'vitest';
+import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
 import {
   type EncounterGraphicCue,
@@ -7,6 +9,7 @@ import {
 } from '../../../core/events/encounterVisual';
 import type { GameEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
+import { OLM_SEQS } from '../../../npcs/olm/constants';
 import type { ObjType } from '../../../rs/config/objtype/ObjType';
 import type { ObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
 import {
@@ -187,10 +190,64 @@ export function createOlmTestEngine(
   });
 }
 
+/**
+ * An engine for hazard tests: Specials & Elements on and the head's attacks off by default, so a test
+ * triggers what it needs, on the East wall in P1.
+ */
+export function createOlmHazardEngine(
+  mechanics: Partial<MechanicsConfig> = {},
+  startPos: Coordinate = [37, 41],
+  seed = 4242,
+): SimulationEngine {
+  return createOlmTestEngine(
+    startPos,
+    {
+      infiniteHealth: true,
+      infiniteStamina: true,
+      olmAttacks: false,
+      olmSpecials: true,
+      olmSide: 'east',
+      olmStartPhase: '1',
+      ...mechanics,
+    },
+    seed,
+  );
+}
+
+/** A Dragon hunter lance set, to kill claws and heads quickly. */
+export const LANCE_GEAR = { weapon: 22978, shield: 12954, amulet: 29804, body: 30779, legs: 30781, hands: 22981 };
+
+/** Restores, after each test, the arena globals the encounter installs (`setArenaConfig`). */
+export function restoreArenaGlobalsAfterEach(): void {
+  let arena = getArenaConfig();
+  let allowUnbounded = getArenaAllowUnboundedFallback();
+  beforeEach(() => {
+    arena = getArenaConfig();
+    allowUnbounded = getArenaAllowUnboundedFallback();
+  });
+  afterEach(() => {
+    setArenaConfig(arena, allowUnbounded);
+  });
+}
+
 export function olmState(engine: SimulationEngine) {
   const snapshot = engine.getEncounterSnapshot();
   if (!isGreatOlmSnapshot(snapshot)) throw new Error('Expected great_olm snapshot');
   return snapshot.state;
+}
+
+/** Attack seqs of both heads, the empowered one (`P3`, Head Phase) included; turns are not attacks. */
+export const OLM_HEAD_ATTACK_SEQS: ReadonlySet<number> = new Set(
+  [OLM_SEQS.headNormal, OLM_SEQS.headEmpowered].flatMap((set) => [set.attackMiddle, set.attackLeft, set.attackRight]),
+);
+
+/**
+ * Whether the head started an attack (auto, Prayer Sphere or special) on the engine's current tick: the
+ * denominator for head-attack rates and cooldowns, whatever the attack launched.
+ */
+export function headAttackedThisTick(engine: SimulationEngine): boolean {
+  const { head } = olmState(engine);
+  return head.seqStartTick === engine.currentTick && OLM_HEAD_ATTACK_SEQS.has(head.seqId);
 }
 
 export type ChatLine = { readonly text: string; readonly color?: string };
