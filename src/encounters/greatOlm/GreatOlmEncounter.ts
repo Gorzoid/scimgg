@@ -320,22 +320,13 @@ const FLAME_WALL_WAVE_SLOPES = [50, 44, 38, 33, 27, 22, 16, 11, 5] as const;
 const FLAME_WALL_BLOCK_TICKS = 2;
 const FLAME_WALL_FIRE_SPAWN_TICKS = 4;
 const FLAME_WALL_EXPIRY_TICKS = 11;
-/**
- * Typeless damage of a leap off a wall tile and of the scorch at expiry: the ranges observed in group
- * raids only (live kills and RSProx `sub-820`, raid scale 54). No solo raid shows either and neither
- * shows a trend with scale, so they stand for scale 1 (the Wiki's 8-10 and 50-65 are narrower; open
- * question 32).
- */
+/** Typeless damage of a leap off a wall tile and of the scorch at expiry: group-raid ranges, kept for scale 1 (open question 32). */
 const FLAME_WALL_LEAP_DAMAGE = { min: 5, max: 10 } as const;
 const FLAME_WALL_SCORCH_DAMAGE = { min: 41, max: 65 } as const;
 /** A doused Fire's tile opens a tick after the douse and the Fire goes a tick later (RSProx `sub-3285`). */
 const FIRE_DOUSE_UNBLOCK_TICKS = 1;
 const FIRE_DOUSE_DESPAWN_TICKS = 2;
-/**
- * Deep Burn: six pulses 8 ticks apart from the tick it lands (RSProx `sub-843`). Each drains 2 from
- * Attack, Strength, Defence, Ranged, Magic and Prayer on the pulse and deals 5 typeless a tick later;
- * the last pulse sends the dissipate line.
- */
+/** Deep Burn's pulses ({@link GreatOlmEncounter.stepDeepBurn}). */
 const DEEP_BURN_PULSES = 6;
 const DEEP_BURN_PULSE_INTERVAL_TICKS = 8;
 const DEEP_BURN_DAMAGE = 5;
@@ -1042,27 +1033,19 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   acceptsInput(input: EncounterInput, ctx: EncounterEngineContext): boolean {
-    return (
-      input.kind === 'npcInteraction' &&
-      input.targetId.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX) &&
-      ctx.world.getNpc(input.targetId)?.alive === true &&
-      !this.pendingDouses.some((douse) => douse.actorId === input.targetId)
-    );
+    return input.kind === 'npcInteraction' && this.isDousableFire(input.targetId, ctx.world);
   }
 
   /**
-   * Douse on a Fire: "You douse the flame." (a spam line) and the splash sound on its tile at once,
-   * the tile open a tick later and the Fire gone the tick after (RSProx `sub-3285`). In the game Douse
-   * casts a water or ice spell the player has the runes for, or uses a watering can, from range on the
-   * click's tick (seen in live kills: up to 8 tiles with a spell, 2 with a can), and otherwise fails.
-   * The simulator resolves it as the engine's ordinary NPC interaction, walking the player to an
-   * edge-adjacent tile, and checks for neither (policy; open question 31).
+   * Douse on a Fire, checked again on arrival: "You douse the flame." (a spam line) and the splash sound
+   * on its tile at once, the tile open a tick later and the Fire gone the tick after (RSProx `sub-3285`).
+   * The game's Douse needs a water or ice spell's runes or a watering can and works from range; the
+   * simulator resolves it as the engine's ordinary NPC interaction and checks neither (policy; open
+   * question 31).
    */
   onNpcInteraction({ targetId }: EncounterNpcInteraction, ctx: EncounterContext): void {
-    const player = ctx.world.getPlayer();
     const fireNpc = ctx.world.getNpc(targetId);
-    if (!player?.alive || !fireNpc?.alive || !targetId.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX)) return;
-    if (this.pendingDouses.some((douse) => douse.actorId === targetId)) return;
+    if (!ctx.world.getPlayer()?.alive || !fireNpc || !this.isDousableFire(targetId, ctx.world)) return;
 
     const tile: Coordinate = [...fireNpc.position];
     this.pendingDouses.push({
@@ -1073,6 +1056,15 @@ export class GreatOlmEncounter implements Encounter {
     });
     ctx.tickEvents.emit({ type: OLM_FIRE_DOUSED_EVENT, position: [...tile] });
     ctx.tickEvents.emit({ type: 'game_message', kind: 'spam', segments: [{ text: 'You douse the flame.' }] });
+  }
+
+  /** A living Fire not already being doused. */
+  private isDousableFire(targetId: ActorId, world: EncounterEngineContext['world']): boolean {
+    return (
+      targetId.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX) &&
+      world.getNpc(targetId)?.alive === true &&
+      !this.pendingDouses.some((douse) => douse.actorId === targetId)
+    );
   }
 
   private resolvePlayerHitOnOlm(params: TargetHitParams, tick: number): TargetHitResolution {
@@ -2627,9 +2619,8 @@ export class GreatOlmEncounter implements Encounter {
    * At a P1/P2 head fall. Launched Prayer Spheres finish, with the damage they leave for the next tick
    * (recordings: impacts on the fall tick, `DmNE3_ZY@2471`, and after it, `OeNrkmq8@3675`); a portal's
    * damage is always due before a fall could clear it. Flame Walls, their Fires and a running Deep Burn
-   * run on to their normal end (observed in live kills: walls gone at cast + 11 after the fall, burns
-   * pulsing on after it): `stepFlameWalls` and `stepDeepBurn` keep running through the transition, and
-   * the arena keeps the walls' tiles while the side is null.
+   * run on to their normal end (great-olm-facts-spec.md): `stepFlameWalls` and `stepDeepBurn` keep
+   * running through the transition, and the arena keeps the walls' tiles while the side is null.
    */
   private clearTemporaryEffects(): void {
     // Spits still in flight leave no pool; a drip runs on (live kills: drips cast 2 ticks before a
@@ -2689,8 +2680,7 @@ export class GreatOlmEncounter implements Encounter {
    * A Deep Burn starts on the tick its projectile lands, with the infection line, and pulses every 8
    * ticks from then, six in all: graphic `1351` on the player (and its `740`), 2 drained from each
    * combat stat (to no less than 1, unverified: open question 32) and from Prayer at once, and 5
-   * typeless the next tick (RSProx `sub-843`: the drains on the pulse, the hitpoints a tick later). The last pulse
-   * sends the dissipate line.
+   * typeless the next tick (RSProx `sub-843`). The last pulse sends the dissipate line.
    */
   private stepDeepBurn(ctx: EncounterContext, player: PlayerActor, visuals: VisualBatch): void {
     if (this.deepBurnLandTick !== null && ctx.tick >= this.deepBurnLandTick) {
@@ -2994,9 +2984,8 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * Flame Walls, in the later delayed-action timing: at cast + 2 the wall tiles block and a player on one
    * leaps off it; at cast + 4 a Fire stands on each tile still blocking; at cast + 11 the walls and Fires
-   * go, scorching a player still on the corridor row (RSProx `sub-3282`, `sub-3285`, Challenge Mode
-   * `sub-3389`; the leap and scorch from `sub-820`). Douses
-   * open their tiles here, as does a Fire killed outright (an area spell's splash): its tile stops blocking.
+   * go, scorching a player still on the corridor row (great-olm-facts-spec.md). Douses open their tiles
+   * here, as does a Fire killed outright (an area spell's splash).
    */
   private stepFlameWalls(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
     let collisionChanged = this.stepPendingDouses(ctx);
