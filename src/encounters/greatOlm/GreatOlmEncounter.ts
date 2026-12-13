@@ -1447,6 +1447,8 @@ export class GreatOlmEncounter implements Encounter {
         return { gameEvents: [] };
       }
       case 'trigger-flame-wall': {
+        // On a Flame Skip row it does nothing, as a real cast does; like the other triggers it sends no
+        // message of its own (great-olm-policy.md, Flame Wall).
         if (head) {
           this.startFlameWall(ctx.playerPos, ctx.tick, visuals);
         }

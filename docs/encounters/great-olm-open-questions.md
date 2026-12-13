@@ -588,7 +588,10 @@ small recurring gains, separate from the pre-final head damage restoration in it
     edge-adjacent tile and douses on arrival, whatever the player carries
     ([policy](./great-olm-policy.md)). Which spells qualify and how the spell's cast, its animation and
     its runes fit in are unsettled; checking the inventory needs player state the encounter does not
-    read today.
+    read today. The game also shows the spell itself, which the simulator does not: in `sub-3282@7286`
+    a Water Strike douse plays the cast (seq `9144`, graphic `93`), projectile `94` to the Fire, its
+    impact `95` (delay 60, height 32) on the Fire's tile and sound `212` (delay 60, range 10) beside
+    `1876`; the simulator sends only `1876` and the chat line.
 
 32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
     - *Leap and scorch samples*: every leap and scorch sample comes from a group raid: live kills at
@@ -610,11 +613,19 @@ small recurring gains, separate from the pre-final head damage restoration in it
       rows. Three were followed by a special inside the cooldowns a failed Flame Wall would have
       started: the one with a player on row 51 by a Deep Burn 16 ticks later and a Flame Wall 64 ticks
       later, and two others by a Flame Wall 8 ticks later. The simulator's Flame Skip therefore starts
-      no cooldown; whether these blanks were failed Flame Walls is not known.
+      no cooldown; whether these blanks were failed Flame Walls is not known. A scale-1 solo raid has
+      one too: in `sub-843@1594` (P3, West) the head plays its attack seq `7373` with no projectile,
+      sound or chat while the player moves from `(30, 44)` to `(29, 44)`, a row where a Flame Wall
+      fits, so it is not a Flame Skip.
     - *Wall tiles and other hazards*: Acid Spray, Life Siphon and portal tiles are picked whether or
       not a Flame Wall stands on them (no recording has one of them cast while a wall stands). A portal
-      cast before a wall can warp the player onto a standing wall tile; the simulator leaves them
-      there, neither leaped nor scorched, free to walk off it, and the game's behavior is unknown.
+      cast while a wall stands, or before one (even a tick after the wall's cast, before it blocks at
+      cast + 2), can warp the player onto a standing wall tile. In the simulator this is common, in P1
+      and P2 Flame phases as well as P3: 60 simulated fights with a Flame phase and no debug triggers
+      landed the player on a wall tile 14 times (P1 3, P2 3, P3 8), about one fight in four. The
+      simulator leaves them there, inside a Fire, neither leaped nor scorched and free to walk off it;
+      the game's behavior is unknown, and whether to re-pick the tile or treat the landing as a leap
+      is for the maintainers.
     - *A shove onto a wall*: a Crystal Burst erupting on the tick a wall starts to block never shoves
       the player onto that wall in the simulator, so one tick does not move them twice (shoved, then
       leaped); the game's order is unknown ([policy](./great-olm-policy.md)).

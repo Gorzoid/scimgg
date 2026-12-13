@@ -372,14 +372,16 @@ export class OlmSceneCompositor extends SceneCompositor {
           }
         }
       }
+      // Painted in this order (2D draws same-z commands in queue order): the Flame corridor's wide tint
+      // under the smaller hazards, so it never hides a burst, bolt, portal or crystal on its row.
       const hazardLayers = [
         [(state.acidPools ?? []).map(toCoord), OVERLAY_COLORS.acid, 'olm-acid', 0.006],
+        [flameCorridorTiles, OVERLAY_COLORS.flame, 'olm-flame', 0.007],
         [state.crystalBursts.map(toCoord), OVERLAY_COLORS.crystal, 'olm-cburst', 0.008],
         [state.lightningBolts.map(toCoord), OVERLAY_COLORS.lightning, 'olm-lightning', 0.01],
         [state.portals.map(toCoord), OVERLAY_COLORS.portal, 'olm-portal', 0.011],
         [state.fallingCrystals.map(toCoord), OVERLAY_COLORS.crystal, 'olm-fcrystal', 0.01],
         [state.lifeSiphons.map(toCoord), OVERLAY_COLORS.siphon, 'olm-siphon', 0.011],
-        [flameCorridorTiles, OVERLAY_COLORS.flame, 'olm-flame', 0.007],
       ] as const;
       for (const [tiles, color, meshKey, lift] of hazardLayers) {
         this.paintOverlayTiles(queue, projection, is2D, tiles, color.fill, color.hsl, meshKey, lift);
