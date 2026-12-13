@@ -188,8 +188,8 @@ const OLM_AUTO_PROTECTED_SHARE = 0.25;
 const OLM_AUTO_BASE_END_CYCLES = 46;
 const OLM_AUTO_CYCLES_PER_TILE = 5;
 /**
- * The slower head projectiles (Acid Spray, Life Siphon, Deep Burn, Crystal Bomb): `46 + 10 * chebyshev(mouth tile,
- * target tile)` end cycles (great-olm-facts-spec.md).
+ * The slower head projectiles (Acid Spray, Life Siphon, Deep Burn, Crystal Bomb): `46 + 10 *
+ * chebyshev(mouth tile, target tile)` end cycles (great-olm-facts-spec.md).
  */
 const OLM_SLOW_HEAD_PROJECTILE_BASE_END_CYCLES = 46;
 const OLM_SLOW_HEAD_PROJECTILE_CYCLES_PER_TILE = 10;
@@ -299,46 +299,28 @@ const OLM_TRANSITION_CRYSTALS_AFTER_FALL_TICKS = 6;
 /** Life Siphon resolves at cast + 8 whatever the flight time (15/15 recorded casts). */
 const OLM_LIFE_SIPHON_RESOLVE_TICKS = 8;
 /**
- * Every bomb of a Crystal Bomb cast detonates together at cast + 11, however long its flight, in the
- * later delayed-action timing the simulator keeps (cast + 10 in the other; every completed cast in RSProx
- * `sub-820`, `sub-3282` and `sub-3285`, matching the head seq's return to idle; great-olm-policy.md).
+ * Every bomb of a Crystal Bomb cast detonates together at cast + 11, whatever its flight, in the later
+ * delayed-action timing the simulator keeps (great-olm-policy.md).
  */
 const OLM_CRYSTAL_BOMB_DETONATE_TICKS = 11;
-/**
- * Bombs per cast at raid scale 1: 1 in P1/P2 (RSProx `sub-3282`, `sub-3285`), 2 in P3 and the Head Phase
- * (RSProx `sub-843`), the same at every raid scale through 7 in live kills. Higher raid scales throw more
- * (open question 33).
- */
+/** Bombs per cast at raid scale 1, the scale the simulator implements (open question 33). */
 const OLM_CRYSTAL_BOMB_COUNT = 1;
 const OLM_CRYSTAL_BOMB_COUNT_EMPOWERED = 2;
-/**
- * A bomb deals `15 * (4 - d)` typeless to a player whose start-of-tick tile is `d <= 3` tiles (Chebyshev)
- * from it: observed in live kills at raid scales 2–9 as 15 at 3 tiles, 30 at 2 and at least 39 at 1,
- * nothing from 4.
- * The 60 on the bomb's own tile is extrapolated (Wiki Great_Olm: "The minimum amount of damage dealt
- * is 15, increasing by an additional 15 damage for every tile closer to it"; open question 33).
- */
+/** `15 * (4 - d)` typeless within 3 tiles of a bomb; the 60 on its own tile is extrapolated (open question 33). */
 const OLM_CRYSTAL_BOMB_DAMAGE_PER_RING = 15;
 const OLM_CRYSTAL_BOMB_RADIUS = 3;
-/** The detonation graphic `40` stands 40 above the floor (RSProx `sub-820`: `height=40`). */
+/** The detonation graphic `40` stands 40 above the floor (RSProx). */
 const OLM_CRYSTAL_BOMB_EXPLODE_HEIGHT = 40;
-/**
- * Targeted Falling Crystals: 11 drops (Wiki Great_Olm: "11 spiked crystals fall from above"), the first
- * at cast + 2, then one every 2 ticks through cast + 22, in the later delayed-action timing (+ 1 in the
- * other; every cast in RSProx `sub-820`, `sub-3282` and `sub-3285`, matching the head seq's return to idle).
- */
+/** Targeted Falling Crystals: 11 drops, from cast + 2 every 2 ticks, in the later delayed-action timing. */
 const OLM_TARGETED_CRYSTAL_DROPS = 11;
 const OLM_TARGETED_CRYSTAL_FIRST_DROP_TICKS = 2;
 const OLM_TARGETED_CRYSTAL_INTERVAL_TICKS = 2;
 /** A targeted crystal (`1352`, 60 cycles) shatters 2 ticks after its launch. */
 const OLM_TARGETED_CRYSTAL_LAND_TICKS = 2;
-/**
- * A targeted crystal hits only its own tile, for 10–20 typeless (Wiki Great_Olm: "up to 15-20 damage to
- * anyone in the targeted tile"; observed in live kills: 9–20, never on the tiles around it; open question 33).
- */
+/** A targeted crystal hits its own tile only, for 10–20 typeless (open question 33). */
 const OLM_TARGETED_CRYSTAL_MIN_DAMAGE = 10;
 const OLM_TARGETED_CRYSTAL_MAX_DAMAGE = 20;
-/** The targeted crystal's shatter `1353` stands 10 above the floor (RSProx `sub-820`: `height=10`). */
+/** The targeted crystal's shatter `1353` stands 10 above the floor (RSProx). */
 const OLM_TARGETED_CRYSTAL_SHATTER_HEIGHT = 10;
 /** The head heals five times a Life Siphon's damage (Wiki Great_Olm; recordings). */
 const OLM_LIFE_SIPHON_HEAL_MULTIPLIER = 5;
@@ -564,7 +546,7 @@ function tileGraphic(spotAnimId: number, x: number, y: number, delayCycles = 0, 
   return { spotAnimId, target: { kind: 'tile', position: [x, y] }, delayCycles, height };
 }
 
-/** Targeted Falling Crystals' red aura `246` on the target (RSProx `sub-3282`, `sub-3285`: on the player, height 0). */
+/** Targeted Falling Crystals' red aura `246` on the target (RSProx). */
 function targetedCrystalAura(actorId: string): EncounterGraphicCue {
   return {
     spotAnimId: OLM_SPOTANIMS.targetedCrystalAura,
@@ -2147,10 +2129,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Targeted Falling Crystals (long tier: 10-attack own cooldown, plus the shared elemental one, both
-   * started by its pick in {@link performHeadAttack}). The cast's lines and launch sound (`324` from the
-   * mouth tile, RSProx `sub-820`, `sub-3282`, `sub-3285`), then {@link OLM_TARGETED_CRYSTAL_DROPS} drops (`stepTargetedCrystals`), with the red aura
-   * `246` on the target at the cast and on every drop (Wiki Great_Olm: "targeting one player with a red aura").
+   * Targeted Falling Crystals: the cry and the red target line, the launch sound's event from the mouth
+   * tile and the red aura on the target, then the drops ({@link stepTargetedCrystals}).
    */
   private fireTargetedFallingCrystals(player: PlayerActor, ctx: EncounterContext, visuals: VisualBatch): void {
     this.targetedCrystalsRemaining = OLM_TARGETED_CRYSTAL_DROPS;
@@ -2169,13 +2149,9 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Crystal Bomb (short tier: 6-attack own cooldown, plus the shared elemental one, both started by its
-   * pick in {@link performHeadAttack}), with no chat line. Lobs `1357` from the mouth at
-   * {@link OLM_CRYSTAL_BOMB_COUNT} (P3 and Head: {@link OLM_CRYSTAL_BOMB_COUNT_EMPOWERED}) stratified picks
-   * over the floor indices the head faces ({@link pickStratifiedFloorTiles}), sent in index order. Each
-   * shows as LOC `29766` from the tick its projectile lands (`ceil(endDelayCycles / 30)`, RSProx `sub-820`,
-   * `sub-3282`) and all detonate together ({@link OLM_CRYSTAL_BOMB_DETONATE_TICKS}), also while the head is
-   * down after a fall (observed in live kills).
+   * Crystal Bomb, with no chat line: `1357` lobbed at stratified tiles of the faced floor, each shown as
+   * LOC `29766` from its landing tick and all detonating together ({@link stepCrystalBombs}), also while
+   * the head is down after a fall.
    */
   private startCrystalBombs(tick: number, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
@@ -2906,9 +2882,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * A Targeted Falling Crystals drop: on the target's start-of-tick tile (RSProx `sub-3282`, `sub-3285`;
-   * observed in live kills on 613 of 622 drops aimed at the observed player), so a player who keeps moving has two
-   * steps before it lands. Like the crystal waves, the toggles skip drops without stopping the schedule.
+   * A Targeted Falling Crystals drop, on the target's start-of-tick tile (great-olm-facts-spec.md). Like
+   * the crystal waves, the toggles skip drops without stopping the schedule.
    */
   private stepTargetedCrystals(
     ctx: EncounterContext,
@@ -3005,9 +2980,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * A bomb's detonation: its LOC goes and `crystalBombExplode` (`40`) plays on its tile, and each bomb
-   * damages a start-of-tick tile within {@link OLM_CRYSTAL_BOMB_RADIUS} separately (observed in live kills:
-   * two bombs 3 tiles away, two hits of 15; RSProx `sub-820`: two bombs 2 tiles away, two hits).
+   * A bomb's detonation: its LOC goes, `40` plays on its tile, and each bomb in range of the start-of-tick
+   * tile hits separately.
    */
   private stepCrystalBombs(
     ctx: EncounterContext,
