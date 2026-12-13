@@ -314,6 +314,23 @@ describe('Great Olm Flame phase', () => {
     expect(neRockEngine.didLastTickDiscardWalkTarget()).toBe(true);
   });
 
+  it('never leaps the player onto another wall that still blocks, as two debug walls can overlap', () => {
+    // Wall A around row 49 (rows 48 and 50); a tick later wall B around row 50 (rows 49 and 51).
+    const engine = createOlmHazardEngine({ olmAttacks: false, olmSpecials: false }, [37, 49], 93);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([37, 50]);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    // A blocks: the player on its row 50 leaps outward onto B's row 51, not yet blocking.
+    engine.advanceTick([37, 50]);
+    expect(engine.getState().playerPosition).toEqual([37, 51]);
+    // B blocks: outward is the NE rock and the corridor tile [37, 50] is A's, still blocking, so the
+    // leap takes the nearest open floor tile.
+    engine.advanceTick([37, 51]);
+    expect(engine.getState().playerPosition).toEqual([36, 52]);
+    expect(isWalkable(36, 52)).toBe(true);
+    expect(engine.getLastTickEvents().filter((ev) => ev.type === 'player_forced_move')).toHaveLength(1);
+  });
+
   it('does not leap a player off a wall row outside the wall itself, such as in an alcove', () => {
     // The wall covers x = 28..37 only (RSProx: 20 blocking LOCs and 20 Fires a cast); with Olm East the
     // West Shadow alcove [27, 40] is open floor on the wall's row.

@@ -3044,7 +3044,7 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * A player on one of the wall's tiles as it starts to block takes 5-10 typeless and leaps one tile
    * away from the corridor, or into it where that tile is not open floor (the NE rock `(37, 52)`, the
-   * entrance row's walls) or is a wall tile that blocks or starts to: a forced move with seq 1114. The
+   * entrance row's walls; {@link flameWallLeapTile}): a forced move with seq 1114. The
    * game sends the hit and the chat line on this tick and the forced move the next (RSProx `sub-820`);
    * the simulator moves the player at once. A portal warp onto a blocking wall tile leaps the same way
    * ({@link leapOffBlockingWallTile}).
@@ -3058,11 +3058,32 @@ export class GreatOlmEncounter implements Encounter {
       source: 'OlmFlameWall',
     });
     emitGameMessage(ctx.tickEvents, 'You leap away from the flame, getting slightly scorched in the process.');
-    const outY = py < fw.corridorY ? py - 1 : py + 1;
-    const outKey = tileKey(px, outY);
-    const outsideOpen =
-      isOlmMainFloorTile(px, outY) && !this.blockedFireTiles.has(outKey) && !this.closingWallTiles(ctx).has(outKey);
-    ctx.forceMovePlayer([px, outsideOpen ? outY : fw.corridorY], { sequenceId: OLM_KNOCKBACK_SEQ });
+    ctx.forceMovePlayer(this.flameWallLeapTile(ctx, fw, [px, py]), { sequenceId: OLM_KNOCKBACK_SEQ });
+  }
+
+  /**
+   * One tile away from the corridor, else into it. Only overlapping walls (debug triggers can cast one
+   * while another stands) can close both: then the nearest open floor tile, so the player never ends
+   * the tick inside a wall (policy).
+   */
+  private flameWallLeapTile(ctx: EncounterContext, fw: FlameWallState, [px, py]: Coordinate): Coordinate {
+    const closing = this.closingWallTiles(ctx);
+    const open = ([x, y]: Coordinate) =>
+      isOlmMainFloorTile(x, y) && !this.blockedFireTiles.has(tileKey(x, y)) && !closing.has(tileKey(x, y));
+    const outward: Coordinate = [px, py < fw.corridorY ? py - 1 : py + 1];
+    const corridor: Coordinate = [px, fw.corridorY];
+    if (open(outward)) return outward;
+    if (open(corridor)) return corridor;
+    const span = OLM_ARENA_RECT.maxY - OLM_ARENA_RECT.minY;
+    for (let r = 1; r <= span; r++) {
+      for (let dy = r; dy >= -r; dy--) {
+        for (let dx = -r; dx <= r; dx++) {
+          const tile: Coordinate = [px + dx, py + dy];
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === r && open(tile)) return tile;
+        }
+      }
+    }
+    return corridor;
   }
 
   /**
