@@ -63,8 +63,9 @@ describe('Great Olm Flame phase', () => {
     flameEngine.advanceTick([32, 44]);
     expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(true);
 
-    // RSProx `sub-3285`: the spam line and splash sound 1876 on the douse tick, no graphic, the tile
-    // open a tick later and the Fire gone the tick after.
+    // RSProx `sub-3285`: the spam line and splash sound 1876 on the douse tick, the tile open a tick
+    // later and the Fire gone the tick after. The Fire has no graphic of its own; the game's impact on
+    // its tile is the douse spell's, which the simulator omits (open question 31).
     flameEngine.applyAction({ type: 'npcInteraction', targetId: adjacentFire.id });
     flameEngine.advanceTick([32, 44]);
     const douseEvents = flameEngine.getLastTickEvents();

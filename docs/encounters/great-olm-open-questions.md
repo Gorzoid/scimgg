@@ -632,16 +632,21 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - *Flame Skip*: in live kills every cast was centered on rows `36..50` (both ends repeatedly), so a
       target on `y <= 35` fails. No cast was ever centered on row 51 or above, which fits the north
       bound (`y >= 51` fails) but does not prove it.
-    - *Blank flame attacks*: 8 Flame-phase head attacks in live kills had no projectile and no chat
-      line, and only one had a player on `y >= 51`. The failure condition may not be only the edge rows.
-      Three were followed by a special inside the cooldowns a failed Flame Wall would have started (3
-      head attacks shared, 10 its own): the one with a player on row 51 by a Deep Burn 16 ticks later
-      and a Flame Wall 64 ticks later (2 and 8 head attacks at the usual 8-tick spacing), and two others
-      by a Flame Wall 8 ticks later, on the next head attack. A blank attack counts toward the cooldowns
-      as any head attack does. The simulator's Flame Skip therefore starts no cooldown; whether these
-      blanks were failed Flame Walls is not known. A scale-1 solo raid has one too: in `sub-843@1594`
-      (P3, West) the head plays its attack seq `7373` with no projectile, sound or chat while the player
-      moves from `(30, 44)` to `(29, 44)`, a row where a Flame Wall fits, so it is not a Flame Skip.
+    - *Blank flame attacks*: in live group kills 12 of 575 P1/P2 Flame-phase head attacks had no
+      projectile and no chat line: one with a player on row 51, one with a player on row 35, two with a
+      party member off the floor, and 8 with every player on rows `36..50`. Group P3 and Head Phases add
+      15 more. They are failed Flame Walls: P1/P2 phases of the other elements had none in 1,968 head
+      attacks, and every phase has about 0.25 blanks per Flame Wall cast (P1/P2 12 to 45, P3 11 to 45,
+      Head Phase 5 to 22), so about one Flame Wall in five fails live, mostly with no one on an edge row.
+      A scale-1 solo raid has one: in `sub-843@1594` (P3, West) the head plays its attack seq `7373` with
+      no projectile, sound or chat while the player moves from `(30, 44)` to `(29, 44)`, a row where a
+      Flame Wall fits; one case is too few to estimate a scale-1 rate. What else makes the attack fail
+      cannot be determined from the permitted sources, so the simulator keeps the edge-row rule (policy).
+      A failed Flame Wall starts no cooldown: the blank with a player on row 51 was followed by a Deep
+      Burn 16 ticks later and a Flame Wall 64 ticks later (2 and 8 head attacks at the usual 8-tick
+      spacing), inside the cooldowns it would have started (3 head attacks shared, 10 its own), and three
+      others by a Flame Wall on the next head attack. A blank attack counts toward the cooldowns as any
+      head attack does.
     - *Portals and other hazards on a wall*: a portal can stand on a wall's tiles or in its corridor,
       and a player warped onto a wall tile is pushed out of it. This is a maintainer's recollection of
       the live game, not yet confirmed by a capture. No capture shows it: in live kills no player's warp
