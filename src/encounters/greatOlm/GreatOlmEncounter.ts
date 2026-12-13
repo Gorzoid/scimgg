@@ -227,12 +227,16 @@ const OLM_P1_FIRST_ACTION_TICKS = 7;
 const OLM_PRAYER_SPHERE_DELAY_TICKS = 6;
 /** Minimum spacing between Prayer Spheres: blocks +4/+8/+12/+16 ticks (16t CD), earliest next at +20t via catch-up (RuneLogs 1,385 saps). */
 const OLM_PRAYER_SPHERE_COOLDOWN_TICKS = 20;
-/** Shared minimum spacing between elemental phase-specific head attacks: blocks <= 16t, earliest next at +20t (RSProx). */
-const OLM_PHASE_SPECIAL_COOLDOWN_TICKS = 20;
-/** Short-tier elemental phase attack cooldown (Acid Spray, Crystal Bomb): 44t lockout, min 48t spacing (RSProx). */
-const OLM_SHORT_ELEMENTAL_COOLDOWN_TICKS = 48;
-/** Long-tier elemental phase attack cooldown (Acid Drip, Flame Wall, Deep Burn, Targeted Crystals): 76t lockout, min 80t spacing (RSProx). */
-const OLM_LONG_ELEMENTAL_COOLDOWN_TICKS = 80;
+/**
+ * Elemental attack cooldowns count the head's attacks (autos, Prayer Spheres, specials and blank
+ * attacks; not turns), not ticks: a cooldown of `n` set on an attack lets the attack `n` later be the
+ * next one (great-olm-facts-spec.md). Shared between all elemental attacks: no two within 3 attacks.
+ */
+const OLM_SHARED_ELEMENTAL_COOLDOWN_ATTACKS = 3;
+/** Short-tier elemental attack cooldown (Acid Spray, Crystal Bomb): 6 attacks. */
+const OLM_SHORT_ELEMENTAL_COOLDOWN_ATTACKS = 6;
+/** Long-tier elemental attack cooldown (Acid Drip, Flame Wall, Deep Burn, Targeted Crystals): 10 attacks. */
+const OLM_LONG_ELEMENTAL_COOLDOWN_ATTACKS = 10;
 /**
  * Acid Drip adds pools on each of the 24 ticks after its cast, cast + 1 through cast + 24 (policy:
  * RSProx `sub-3285@16906` and `sub-3282@7488` pool on cast + 24, but `sub-3285@16802` ends by
@@ -263,8 +267,13 @@ const OLM_ACID_SPRAY_COUNT_WEIGHTS: readonly (readonly [count: number, weight: n
 const OLM_ACID_DRIP_MESSAGE = 'The Great Olm has smothered you in acid. It starts to drip off slowly.';
 /** Sent as `<col=ff0000>` (RSProx). */
 const OLM_ACID_DRIP_MESSAGE_COLOR = '#ff0000';
-/** Minimum spacing between Head Phase Life Siphons: separate 76t lockout (earliest next at +80t), not blocked by elemental 16t CD (RSProx). */
-const OLM_LIFE_SIPHON_COOLDOWN_TICKS = 80;
+/** Head Phase Life Siphon's own cooldown, in head attacks: 10 (11 is not ruled out; open question 30). */
+const OLM_LIFE_SIPHON_COOLDOWN_ATTACKS = 10;
+/**
+ * Life Siphon is not in the even special pick: when the special roll fails or no elemental attack is
+ * eligible, it fires with this chance if off its own cooldown, before the Prayer Sphere roll.
+ */
+const OLM_LIFE_SIPHON_FALLBACK_CHANCE = 1 / 10;
 /** First 3 head attacks of a phase cannot roll elemental phase-specific attacks (0/63 across RSProx). */
 const OLM_PHASE_SPECIAL_START_LOCKOUT_ATTACKS = 3;
 /** Chance on a standard-attack / special-fallback roll to fire a Prayer Sphere when off cooldown. */
@@ -302,11 +311,12 @@ const OLM_FALLING_CRYSTAL_SHATTER_HEIGHT = 20;
 /** Falling crystal waves come every 2 ticks, alternating 1 crystal on the player and 3 on random tiles. */
 const OLM_CRYSTAL_WAVE_INTERVAL_TICKS = 2;
 /**
- * A triple's tiles: numbered `i = 10 * (y - 35) + (x - 28)` over rows 35–51 and `[28, 52]` (171 tiles),
- * one uniformly from each of 3 bands of 57 (1,356/1,356 recorded triples; never `i > 170`).
+ * The floor index the game picks attack tiles by: `i = 10 * (y - 35) + (x - 28)` over rows 35–51 and
+ * `[28, 52]`, so 0–170 (never the rest of row 52 or the entrance row).
  */
-const OLM_TRIPLE_CRYSTAL_TILES = 171;
-const OLM_TRIPLE_CRYSTAL_BANDS = 3;
+const OLM_FLOOR_INDEX_MAX = 170;
+/** A falling crystal triple: 3 stratified picks over the whole floor index (1,356/1,356 recorded triples). */
+const OLM_TRIPLE_CRYSTAL_COUNT = 3;
 /** Transition waves run from the head's fall + 6 through the rise (fall + 34). */
 const OLM_TRANSITION_CRYSTALS_AFTER_FALL_TICKS = 6;
 /** Life Siphon resolves at cast + 8 whatever the flight time (15/15 recorded casts). */
@@ -401,15 +411,26 @@ function olmLightningBindTicks(phase: OlmPhase): number {
   return phase === 3 || phase === 'head' ? OLM_LIGHTNING_BIND_TICKS_P3 : OLM_LIGHTNING_BIND_TICKS_P1_P2;
 }
 
+const OLM_FLOOR_INDEX_ROW_LENGTH = OLM_ARENA_RECT.maxX - OLM_ARENA_RECT.minX + 1;
+
+function olmFloorIndexTile(index: number): Coordinate {
+  return [
+    OLM_ARENA_RECT.minX + (index % OLM_FLOOR_INDEX_ROW_LENGTH),
+    OLM_ARENA_RECT.minY + Math.floor(index / OLM_FLOOR_INDEX_ROW_LENGTH),
+  ];
+}
+
 /**
- * The rows an Acid Spray lands in, set by the mouth's row on either wall (every spit in RSProx `sub-820`
- * and in live kills): rows 35–45 facing south (mouth row 42), 39–50 facing the middle (44) and 44–52
- * facing north (46). Within them the tiles look random; the exact rule is unsettled (open question 30).
+ * The floor indices the head aims Acid Spray and Life Siphon at, set by the mouth's row on either wall:
+ * the rows it faces plus the first tile of the next row, so `[0, 100]` facing south (mouth row 42, rows
+ * 35–44 and `[28, 45]`), `[40, 150]` facing the middle (44) and `[90, 170]` facing north (46). Every
+ * scale-1 Acid Spray, Crystal Bomb and Life Siphon in live kills and RSProx fits it
+ * (great-olm-facts-spec.md).
  */
-function acidSprayRows(mouth: Coordinate): readonly [number, number] {
-  if (mouth[1] < OLM_ARENA_RECT.centerY) return [35, 45];
-  if (mouth[1] > OLM_ARENA_RECT.centerY) return [44, 52];
-  return [39, 50];
+function olmFacedFloorIndexRange(mouth: Coordinate): readonly [lo: number, hi: number] {
+  if (mouth[1] < OLM_ARENA_RECT.centerY) return [0, 100];
+  if (mouth[1] > OLM_ARENA_RECT.centerY) return [90, OLM_FLOOR_INDEX_MAX];
+  return [40, 150];
 }
 
 /** Deterministic solo/group portal warp damage: `5 * d` in P1/P2, `floor(5.4 * d)` in empowered P3 (207/207 RuneLogs warps). */
@@ -424,8 +445,9 @@ const PROTECTION_PRAYERS: ReadonlySet<PrayerType> = new Set([
 ]);
 
 /**
- * A head special eligible this attack. Picking it starts its own cooldown (and the shared elemental
- * one) whether it then fires or, with Specials & Elements off, a standard auto fires in its place.
+ * An elemental attack eligible this head attack. Picking it starts its own cooldown (in head attacks)
+ * and the shared elemental one, whether it then fires or, with Specials & Elements off, a standard
+ * auto fires in its place.
  */
 interface HeadSpecialCandidate {
   readonly startCooldown: () => void;
@@ -702,13 +724,14 @@ export class GreatOlmEncounter implements Encounter {
 
   // Cooldowns
   private phaseHeadAttackCount = 0;
-  private phaseSpecialCooldown = 0;
+  // Elemental and Life Siphon cooldowns count head attacks (`performHeadAttack`); the sphere's ticks.
+  private sharedElementalCooldownAttacks = 0;
   private prayerSphereCooldown = 0;
-  private acidSprayCooldown = 0;
-  private acidDripCooldown = 0;
-  private flameWallCooldown = 0;
-  private deepBurnCooldown = 0;
-  private lifeSiphonCooldown = 0;
+  private acidSprayCooldownAttacks = 0;
+  private acidDripCooldownAttacks = 0;
+  private flameWallCooldownAttacks = 0;
+  private deepBurnCooldownAttacks = 0;
+  private lifeSiphonCooldownAttacks = 0;
 
   private burnTicksRemaining = 0;
   /** The tick a Deep Burn in flight lands and starts the burn ({@link stepDeepBurn}). */
@@ -952,13 +975,13 @@ export class GreatOlmEncounter implements Encounter {
 
   private resetCooldowns(): void {
     this.phaseHeadAttackCount = 0;
-    this.phaseSpecialCooldown = 0;
+    this.sharedElementalCooldownAttacks = 0;
     this.prayerSphereCooldown = 0;
-    this.acidSprayCooldown = 0;
-    this.acidDripCooldown = 0;
-    this.flameWallCooldown = 0;
-    this.deepBurnCooldown = 0;
-    this.lifeSiphonCooldown = 0;
+    this.acidSprayCooldownAttacks = 0;
+    this.acidDripCooldownAttacks = 0;
+    this.flameWallCooldownAttacks = 0;
+    this.deepBurnCooldownAttacks = 0;
+    this.lifeSiphonCooldownAttacks = 0;
   }
 
   private clearAllHazardState(): void {
@@ -1261,14 +1284,8 @@ export class GreatOlmEncounter implements Encounter {
     this.stepPendingSpheres(ctx, player, visuals);
     this.stepPendingHazardDamage(ctx, damages);
 
-    // Decrement special replacement cooldowns.
-    if (this.phaseSpecialCooldown > 0) this.phaseSpecialCooldown--;
+    // The elemental and Life Siphon cooldowns count head attacks instead (`performHeadAttack`).
     if (this.prayerSphereCooldown > 0) this.prayerSphereCooldown--;
-    if (this.acidSprayCooldown > 0) this.acidSprayCooldown--;
-    if (this.acidDripCooldown > 0) this.acidDripCooldown--;
-    if (this.flameWallCooldown > 0) this.flameWallCooldown--;
-    if (this.deepBurnCooldown > 0) this.deepBurnCooldown--;
-    if (this.lifeSiphonCooldown > 0) this.lifeSiphonCooldown--;
 
     // Before this tick's head action, which is already a Head Phase one (recordings: a Life Siphon
     // cast on the final stand tick, `NGECvgVC@5261`).
@@ -1443,7 +1460,9 @@ export class GreatOlmEncounter implements Encounter {
         return { gameEvents: [] };
       }
       case 'trigger-acid-drip': {
-        this.startAcidDrip(ctx.tick);
+        if (head) {
+          this.startAcidDrip(ctx.tick);
+        }
         return { gameEvents: [] };
       }
       case 'trigger-flame-wall': {
@@ -1748,21 +1767,24 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Head attack selection (B1 model, verified against RSProx N = 693 & RuneLogs 212 full raids):
-   * 1. Roll 1/5 style switch on every head attack.
-   * 2. Collect the eligible specials: the phase's elemental attacks off their own cooldowns (only
-   *    once the shared 20t cooldown and the 3-attack phase-start lockout allow), plus Head Phase Life
-   *    Siphon (independent 80t cooldown, not gated by the shared elemental cooldown). If any are
-   *    eligible, roll 1/3 (P1/P2) or 1/2 (P3/Head) and on success pick one of them uniformly. The pick
-   *    starts the shared cooldown (Life Siphon's too) and its own, unless it fails outright (a Flame
-   *    Skip): then the head attacks with nothing, no auto and no catch-up, and no cooldown starts.
-   * 3. On a failed special roll or when no special is eligible, roll 1/12 for a Prayer Sphere
-   *    (subject to its own 20t cooldown), otherwise fire a standard Magic/Ranged auto.
+   * Head attack selection (the special and sphere chances fit RSProx and live kills; the cooldowns
+   * count head attacks, great-olm-facts-spec.md):
+   * 1. Roll 1/5 style switch on every head attack, and count the attack down on every elemental and
+   *    Life Siphon cooldown.
+   * 2. Collect the phase's elemental attacks off their own cooldowns, once the shared cooldown and the
+   *    3-attack phase-start lockout allow. If any are eligible, roll 1/3 (P1/P2) or 1/2 (P3/Head) and
+   *    on success pick one of them uniformly; the pick starts its own cooldown and the shared one,
+   *    unless it fails outright (a Flame Skip): then the head attacks with nothing, no auto and no
+   *    catch-up, and no cooldown starts.
+   * 3. On a failed special roll or when none is eligible, a Head Phase Life Siphon off its own cooldown
+   *    fires with 1/10 (it ignores the shared cooldown but starts it).
+   * 4. Otherwise roll 1/12 for a Prayer Sphere (subject to its own 20t cooldown), otherwise fire a
+   *    standard Magic/Ranged auto.
    *
-   * With Specials & Elements off, the elemental attacks are still collected and picked, with their
-   * cooldowns, but a standard auto fires in their place, so the roll and the Prayer Sphere rate stay
-   * as with the toggle on (great-olm-policy.md, Practice Controls). A Flame Skip starts no cooldown
-   * there either, as with the toggle on. Life Siphon leaves the roll.
+   * With Specials & Elements off, every roll and cooldown stays as with it on, but a standard auto fires
+   * in place of a picked elemental attack or Life Siphon, so the Prayer Sphere rate does not change
+   * (great-olm-policy.md, Practice Controls). A Flame Skip starts no cooldown there either, as with the
+   * toggle on.
    */
   private performHeadAttack(
     head: NpcActor,
@@ -1774,59 +1796,56 @@ export class GreatOlmEncounter implements Encounter {
     const autoStyle = this.rollHeadAttackStyle();
     const phaseAttackIndex = this.phaseHeadAttackCount;
     this.phaseHeadAttackCount++;
+    if (this.sharedElementalCooldownAttacks > 0) this.sharedElementalCooldownAttacks--;
+    if (this.acidSprayCooldownAttacks > 0) this.acidSprayCooldownAttacks--;
+    if (this.acidDripCooldownAttacks > 0) this.acidDripCooldownAttacks--;
+    if (this.flameWallCooldownAttacks > 0) this.flameWallCooldownAttacks--;
+    if (this.deepBurnCooldownAttacks > 0) this.deepBurnCooldownAttacks--;
+    if (this.lifeSiphonCooldownAttacks > 0) this.lifeSiphonCooldownAttacks--;
 
     const specialChance = this.isEmpowered() ? 0.5 : 1 / 3;
     const elementalReady =
       (this.phase === 'head' || phaseAttackIndex >= OLM_PHASE_SPECIAL_START_LOCKOUT_ATTACKS) &&
-      this.phaseSpecialCooldown === 0;
+      this.sharedElementalCooldownAttacks === 0;
     const specialsEnabled = mechanics.olmSpecials !== false;
     const candidates: HeadSpecialCandidate[] = [];
 
     if (elementalReady) {
       const hasAcid = this.element === 'acid' || this.element === 'empowered';
       const hasFlame = this.element === 'flame' || this.element === 'empowered';
-      if (hasAcid && this.acidDripCooldown === 0) {
+      if (hasAcid && this.acidDripCooldownAttacks === 0) {
         candidates.push({
           startCooldown: () => {
-            this.acidDripCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
+            this.acidDripCooldownAttacks = OLM_LONG_ELEMENTAL_COOLDOWN_ATTACKS;
           },
           fire: () => this.fireAcidDrip(player, ctx, visuals),
         });
       }
-      if (hasAcid && this.acidSprayCooldown === 0) {
+      if (hasAcid && this.acidSprayCooldownAttacks === 0) {
         candidates.push({
           startCooldown: () => {
-            this.acidSprayCooldown = OLM_SHORT_ELEMENTAL_COOLDOWN_TICKS;
+            this.acidSprayCooldownAttacks = OLM_SHORT_ELEMENTAL_COOLDOWN_ATTACKS;
           },
           fire: () => this.fireAcidSpray(ctx, visuals),
         });
       }
-      if (hasFlame && this.flameWallCooldown === 0) {
+      if (hasFlame && this.flameWallCooldownAttacks === 0) {
         candidates.push({
           startCooldown: () => {
-            this.flameWallCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
+            this.flameWallCooldownAttacks = OLM_LONG_ELEMENTAL_COOLDOWN_ATTACKS;
           },
           fire: () => this.fireFlameWall(ctx, visuals),
           fails: () => !canSpawnOlmFlameWallAt(ctx.playerPos),
         });
       }
-      if (hasFlame && this.deepBurnCooldown === 0) {
+      if (hasFlame && this.deepBurnCooldownAttacks === 0) {
         candidates.push({
           startCooldown: () => {
-            this.deepBurnCooldown = OLM_LONG_ELEMENTAL_COOLDOWN_TICKS;
+            this.deepBurnCooldownAttacks = OLM_LONG_ELEMENTAL_COOLDOWN_ATTACKS;
           },
           fire: () => this.fireDeepBurn(player, ctx, visuals),
         });
       }
-    }
-
-    if (this.phase === 'head' && this.lifeSiphonCooldown === 0 && specialsEnabled) {
-      candidates.push({
-        startCooldown: () => {
-          this.lifeSiphonCooldown = OLM_LIFE_SIPHON_COOLDOWN_TICKS;
-        },
-        fire: () => this.fireLifeSiphon(ctx, visuals),
-      });
     }
 
     if (candidates.length > 0 && this.random() < specialChance) {
@@ -1835,11 +1854,22 @@ export class GreatOlmEncounter implements Encounter {
         if (!specialsEnabled) this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
         return;
       }
-      // Life Siphon ignores the shared elemental cooldown but starts it: no elemental attack comes
-      // within 20 ticks of one (recordings: the next comes 23–48 ticks later in every Head Phase).
-      this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
+      this.sharedElementalCooldownAttacks = OLM_SHARED_ELEMENTAL_COOLDOWN_ATTACKS;
       special.startCooldown();
       if (specialsEnabled) special.fire();
+      else this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
+      return;
+    }
+
+    if (
+      this.phase === 'head' &&
+      this.lifeSiphonCooldownAttacks === 0 &&
+      this.random() < OLM_LIFE_SIPHON_FALLBACK_CHANCE
+    ) {
+      // No elemental attack comes within 3 attacks after a Life Siphon (recordings: 27/27).
+      this.sharedElementalCooldownAttacks = OLM_SHARED_ELEMENTAL_COOLDOWN_ATTACKS;
+      this.lifeSiphonCooldownAttacks = OLM_LIFE_SIPHON_COOLDOWN_ATTACKS;
+      if (specialsEnabled) this.fireLifeSiphon(ctx, visuals);
       else this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
       return;
     }
@@ -2059,8 +2089,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Acid Drip (long tier: 80t own cooldown, plus the shared elemental one, both started by its pick in
-   * {@link performHeadAttack}): an `acidSpit` (`1354`) at the player with an auto's flight
+   * Acid Drip (long tier: 10-attack own cooldown, plus the shared elemental one, both started by its
+   * pick in {@link performHeadAttack}): an `acidSpit` (`1354`) at the player with an auto's flight
    * (`46 + 5 * d`, ending at height 160 with no arc), the red chat line, and pools under the player
    * from the next tick ({@link stepAcidPools}).
    */
@@ -2084,18 +2114,16 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Acid Spray (short tier: 48t own cooldown, plus the shared elemental one, both started by its pick),
-   * with no chat line: 7–10 `acidSpit` (`1354`) on distinct floor tiles in the rows the head faces,
-   * sent in row order. Each pool appears a tick after its spit's hit delay, in the later delayed-action
-   * timing the simulator keeps (RSProx: the earlier timing shows it on the hit delay itself).
+   * Acid Spray (short tier: 6-attack own cooldown, plus the shared elemental one, both started by its
+   * pick), with no chat line: 7–10 `acidSpit` (`1354`) on stratified picks over the floor indices the
+   * head faces ({@link pickStratifiedFloorTiles}), sent in index order. Each pool appears a tick after
+   * its spit's hit delay, in the later delayed-action timing the simulator keeps (RSProx: the earlier
+   * timing shows it on the hit delay itself).
    */
   private fireAcidSpray(ctx: EncounterContext, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
-    const [minY, maxY] = acidSprayRows(mouth);
-    const targets = this.pickDistinctWalkableTiles(this.rollAcidSprayCount(), ([, y]) => y >= minY && y <= maxY).sort(
-      (a, b) => a[1] - b[1] || a[0] - b[0],
-    );
-    for (const tile of targets) {
+    const [lo, hi] = olmFacedFloorIndexRange(mouth);
+    for (const tile of this.pickStratifiedFloorTiles(lo, hi, this.rollAcidSprayCount())) {
       const endDelayCycles =
         OLM_ACID_SPRAY_BASE_END_CYCLES + OLM_ACID_SPRAY_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.acidSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
@@ -2122,10 +2150,10 @@ export class GreatOlmEncounter implements Encounter {
    * (https://oldschool.runescape.wiki/w/Great_Olm; RSProx `sub-3282`, `sub-3285`, Challenge Mode `sub-3389`). With the
    * target on a row with no room for both walls ({@link canSpawnOlmFlameWallAt}) the attack fails (Wiki)
    * and Olm does nothing in its place, as in the blank Flame-phase attacks observed in live kills (open
-   * question 32). Neither outcome sends a chat line. Long tier: its pick starts its 80t cooldown and the
-   * shared one ({@link performHeadAttack}), but a failed cast starts neither: in live kills the one blank
-   * attack with a player on row 51 was followed by a Deep Burn 16 ticks later and a Flame Wall 64 ticks
-   * later, and other blanks by a Flame Wall 8 ticks later.
+   * question 32). Neither outcome sends a chat line. Long tier: its pick starts its 10-attack cooldown
+   * and the shared one ({@link performHeadAttack}), but a failed cast starts neither: in live kills the
+   * one blank attack with a player on row 51 was followed by a Deep Burn 2 head attacks later and a
+   * Flame Wall 8 later (16 and 64 ticks), and other blanks by a Flame Wall on the next head attack.
    */
   private fireFlameWall(ctx: EncounterContext, visuals: VisualBatch): void {
     this.startFlameWall(ctx.playerPos, ctx.tick, visuals);
@@ -2180,7 +2208,7 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * Deep Burn: a `1349` projectile (flight as Life Siphon's) that burns the player from the tick it
    * lands; the burn's pulses are {@link stepDeepBurn}. No cast line; the landing sends the infection
-   * line (RSProx `sub-843`). Long tier: its pick starts its 80t cooldown and the shared one.
+   * line (RSProx `sub-843`). Long tier: its pick starts its 10-attack cooldown and the shared one.
    */
   private fireDeepBurn(player: PlayerActor, ctx: EncounterContext, visuals: VisualBatch): void {
     const dist = chebyshevDistance(olmMouthTile(this.side, this.headDirection), ctx.playerPos);
@@ -2196,13 +2224,15 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Two pools on distinct random floor tiles (recordings: 1–11 tiles from the player), each shown once
-   * its projectile lands (its graphic sent at the cast, delayed to the landing); both resolve at cast + 8
+   * Two pools on stratified picks over the floor indices the head faces, one in each half
+   * ({@link pickStratifiedFloorTiles}; 41/41 live casts, 2/2 RSProx), each shown once its projectile
+   * lands (its graphic sent at the cast, delayed to the landing); both resolve at cast + 8
    * (`stepLifeSiphons`).
    */
   private startLifeSiphon(tick: number, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
-    const pools = this.pickDistinctWalkableTiles(2).map((tile) => {
+    const [lo, hi] = olmFacedFloorIndexRange(mouth);
+    const pools = this.pickStratifiedFloorTiles(lo, hi, 2).map((tile) => {
       const endDelayCycles =
         OLM_SLOW_PROJECTILE_BASE_END_CYCLES + OLM_SLOW_PROJECTILE_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.healSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
@@ -2841,7 +2871,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Falling crystal waves every 2 ticks while a window is open, alternating 1 crystal on the player's
-   * start-of-tick tile (`0 mod 4` action beats) and 3, one per band ({@link OLM_TRIPLE_CRYSTAL_TILES}) (`2 mod 4`
+   * start-of-tick tile (`0 mod 4` action beats) and 3 over the floor (`pickStratifiedFloorTiles`) (`2 mod 4`
    * half-beats; 24/24 across RSProx + outside.wiki, 41/41 single crystals on the solo player's tile).
    * The schedule keeps running while the toggles are off, so turning them back on keeps the cadence.
    */
@@ -2861,7 +2891,9 @@ export class GreatOlmEncounter implements Encounter {
     waves.nextTick = ctx.tick + OLM_CRYSTAL_WAVE_INTERVAL_TICKS;
     waves.single = !single;
     if (mechanics.olmAttacks === false || mechanics.olmSpecials === false) return;
-    const tiles = single ? [[...startPos] as Coordinate] : this.pickTripleCrystalTiles();
+    const tiles = single
+      ? [[...startPos] as Coordinate]
+      : this.pickStratifiedFloorTiles(0, OLM_FLOOR_INDEX_MAX, OLM_TRIPLE_CRYSTAL_COUNT);
     for (const tile of tiles) this.spawnFallingCrystal(tile, ctx.tick, visuals);
     // A transition wave's launch sound, once a wave (recordings: 600/600 P1/P2 transition waves, none
     // in the Head Phase, `OeNrkmq8@3447`).
@@ -3262,13 +3294,18 @@ export class GreatOlmEncounter implements Encounter {
     return items;
   }
 
-  /** One tile from each band of {@link OLM_TRIPLE_CRYSTAL_TILES}. */
-  private pickTripleCrystalTiles(): Coordinate[] {
-    const rowLength = OLM_ARENA_RECT.maxX - OLM_ARENA_RECT.minX + 1;
-    const bandSize = OLM_TRIPLE_CRYSTAL_TILES / OLM_TRIPLE_CRYSTAL_BANDS;
-    return Array.from({ length: OLM_TRIPLE_CRYSTAL_BANDS }, (_, band): Coordinate => {
-      const i = band * bandSize + Math.floor(this.random() * bandSize);
-      return [OLM_ARENA_RECT.minX + (i % rowLength), OLM_ARENA_RECT.minY + Math.floor(i / rowLength)];
+  /**
+   * `count` distinct tiles over the floor indices `[lo, hi]` ({@link OLM_FLOOR_INDEX_MAX}), in ascending
+   * index order, the game's pick for falling crystal triples, Acid Spray and Life Siphon: with stride
+   * `s = ceil((hi - lo) / count)`, pick `k` is uniform over `[lo + k * s, min(lo + (k + 1) * s - 1, hi)]`
+   * (great-olm-facts-spec.md). Counts up to 12 leave no stratum empty in any faced range.
+   */
+  private pickStratifiedFloorTiles(lo: number, hi: number, count: number): Coordinate[] {
+    const stride = Math.ceil((hi - lo) / count);
+    return Array.from({ length: count }, (_, k): Coordinate => {
+      const first = lo + k * stride;
+      const last = Math.min(first + stride - 1, hi);
+      return olmFloorIndexTile(first + Math.floor(this.random() * (last - first + 1)));
     });
   }
 

@@ -3469,7 +3469,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
   });
 
-  it('starts no cooldown with a failed Flame Wall, so another special can follow within 20 ticks', () => {
+  it('starts no cooldown with a failed Flame Wall, so another special can follow inside the shared 3 head attacks', () => {
     // Live kills: the blank attack with a player on row 51 was followed by a Deep Burn 16 ticks later.
     // On [35, 35] every Flame Wall fails. Life Siphon is left out: the shared cooldown does not hold it.
     const elementalSpots = new Set<number>([
@@ -3499,6 +3499,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       return next ? [next.tick - attack.tick] : [];
     });
     expect(followUps.length).toBeGreaterThan(0);
+    // Under 20 ticks is 2 head attacks later at the usual 8-tick spacing.
     expect(Math.min(...followUps)).toBeLessThan(20);
   });
 

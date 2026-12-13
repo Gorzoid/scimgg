@@ -72,10 +72,11 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
 
 4. **Head attack roll, Prayer Sphere frequency & cooldown (implemented: `1/3` / `1/2` special roll + `1/12` Sphere fallback on `20t` CD)**:
    - *Implemented*: Every head attack first rolls `1/3` (P1/P2) or `1/2` (P3/Head) for the special
-     pool (elemental phase-specific attacks gated by a shared `20t` cooldown and a 3-attack phase-start
-     lockout, plus Head Phase `Life Siphon` on its independent `80t` cooldown / `76t` lockout). On a
-     failed roll or while no special is eligible, the standard-attack branch rolls **`1/12`** for a
-     Prayer Sphere when its own `20t` cooldown is off.
+     pool (elemental phase-specific attacks gated by a shared 3-attack cooldown and a 3-attack
+     phase-start lockout, cooldowns counted in head attacks). On a failed roll or while no elemental
+     attack is eligible, Head Phase `Life Siphon` fires with `1/10` when off its own 10-attack cooldown,
+     starting the shared cooldown (item 30); otherwise the standard-attack branch rolls
+     **`1/12`** for a Prayer Sphere when its own `20t` cooldown is off.
    - *Evidence*:
      - **Base special roll**: Mod Ash ([`1434921194860519431`](https://twitter.com/JagexAsh/status/1434921194860519431),
        [`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) confirmed `1/3`
@@ -547,13 +548,15 @@ small recurring gains, separate from the pre-final head damage restoration in it
 
 30. **Acid phase (partly provisional)**: the timings, lifetimes, damage, sounds and tile rules in
     [the facts](./great-olm-facts-spec.md) are settled by RSProx and live kills; these parts are not:
-    - **Acid Spray's tiles and count**: the spits land on distinct tiles in the rows the head faces,
-      sent in row order, but how they are picked is unknown. In live kills one lands on row 44 in 98
-      of 111 side-facing casts, and row 52 is almost never hit except at its ends, so a per-row draw
-      seems likely; the simulator picks uniformly from the rows. The count is 7–10 in the 16 scale-1
-      solo casts (the simulator's weights), up to 12 in group raids at hidden scales 2–15 and up to 15
-      (mostly 13) in `sub-820` at hidden scale 53. It probably grows with the hidden scale, but how is
-      not known, and the scale-1 sample is small.
+    - **Acid Spray's count, and the tile pick inside a stratum**: the stratified pick over the faced
+      floor indices ([facts](./great-olm-facts-spec.md)) fits every scale-1 spray, bomb and Life Siphon
+      cast, but whether the pick is uniform inside each stratum is assumed: with 9-spit south sprays the
+      range's last index (100) never comes in 20 casts where about 4 would be expected, while other
+      counts do reach it. The 13–15 spit sprays of `sub-820` run past the range, so the rule is not
+      capped at `hi` for large counts. The count is 7–10 in the 16 scale-1 solo casts (the simulator's
+      weights), up to 12 in group raids at hidden scales 2–15 and up to 15 (mostly 13) in `sub-820` at
+      hidden scale 53. It probably grows with the hidden scale, but how is not known, and the scale-1
+      sample is small.
     - **The drip's last tick**: RSProx splits. `sub-3285@16906` and `sub-3282@7488` pool the
       player's tiles on cast + 24, but in `sub-3285@16802` a run on cast + 23 is not pooled on
       cast + 24, so that drip ends by cast + 23. Nothing captured shows what decides it; the
@@ -562,17 +565,30 @@ small recurring gains, separate from the pre-final head damage restoration in it
       is one server lifetime seen through different packet timing is not known.
     - **Repeats within a phase**: Mod Ash
       ([`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) says Olm
-      "tries to remember which it already did, so as not to do that one again in the phase". The
-      simulator picks uniformly among the eligible attacks; in live Head Phases the short-cooldown
-      Acid Spray is no more common than the long-cooldown attacks, which hints at that memory.
-    - **How often Life Siphon is picked**: the simulator puts Life Siphon in the uniform pick whenever
-      it is off its own cooldown. With Acid alone that gives about the live ratio, but with all six
-      elemental attacks in the pick it fires about twice as often as group raids show (about 1.1
-      against 0.57 per 100 Head Phase ticks), first at a median 19 ticks into the Head Phase against
-      56, and it almost never misses a Head Phase, which 4 of 22 live ones do. The four scale-1 solo
-      Head Phases (306 ticks, 3 Life Siphons) are too short to settle it. The rule is unknown; one
-      untested idea is that Life Siphon is drawn as one of the phase's full attack list whether the
-      others are eligible or not.
+      "tries to remember which it already did, so as not to do that one again in the phase". In live
+      kills the per-attack cooldowns (6 and 10 head attacks) account for it: among eligible attacks the
+      pick fits uniform, the last attack is repeated as often as uniform predicts (38 of 76 in P1/P2),
+      and an attack already used in the phase is picked no less often (92 of 158 in P3, 84 expected).
+      The simulator keeps no other memory.
+    - **How Life Siphon is chosen**: the simulator fires it as a `1/10` fallback when the elemental roll
+      fails or none is eligible. Live Head Phases (31, 673 attacks) rule out the even pick it used to
+      join, but two other rules fit them as well (log-likelihood within 2): Life Siphon rolled first
+      at about `1/13`, or kept in the even pick while an elemental attack is eligible and rolled at
+      about `1/10` otherwise. `1/12`, the Prayer Sphere's chance, also fits. With the fallback the
+      simulator gives 0.59 Life Siphons per 100 Head Phase ticks against 0.55 live, first at a median
+      64 ticks into the Head Phase against 56, and none in 21% of 21-attack stretches against 6 of 31
+      live Head Phases (measured with Acid as the only element so far).
+    - **Life Siphon's own cooldown**: 10 head attacks like the long tier, but the closest pair in live
+      kills is 11 attacks (88 ticks) apart, from only 7 pairs, so 11 is not ruled out.
+    - **The phase-start lockout**: the simulator locks out the first 3 head attacks of a phase. In 4 of
+      the 10 live P1s whose first attack came at rise + 13 instead of + 6, an elemental attack was the
+      second attack, at rise + 29, as if the lockout counted the beat at rise + 5 that had no attack.
+      None of the 20 P1s that opened at + 6 had one earlier than the fourth attack. The simulator's
+      first attack always comes at rise + 7, so this does not show in it.
+    - **A late special**: in P3 and the Head Phase, an elemental attack eligible for 4 attacks in a
+      row without one comes more often than `1/2` on the next (20 of 24 and 9 of 12). P1/P2 shows no
+      such rise (68 of 230, against `1/3`), and the samples are small; the simulator keeps a flat
+      chance.
     - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
       must be re-trimmed (`fetch-cache`) before they show and play in a build.
 
@@ -609,14 +625,15 @@ small recurring gains, separate from the pre-final head damage restoration in it
       target on `y <= 35` fails. No cast was ever centered on row 51 or above, which fits the north
       bound (`y >= 51` fails) but does not prove it.
     - *Blank flame attacks*: 8 Flame-phase head attacks in live kills had no projectile and no chat
-      line, and only one had a player on `y >= 51`. The failure condition may not be only the edge
-      rows. Three were followed by a special inside the cooldowns a failed Flame Wall would have
-      started: the one with a player on row 51 by a Deep Burn 16 ticks later and a Flame Wall 64 ticks
-      later, and two others by a Flame Wall 8 ticks later. The simulator's Flame Skip therefore starts
-      no cooldown; whether these blanks were failed Flame Walls is not known. A scale-1 solo raid has
-      one too: in `sub-843@1594` (P3, West) the head plays its attack seq `7373` with no projectile,
-      sound or chat while the player moves from `(30, 44)` to `(29, 44)`, a row where a Flame Wall
-      fits, so it is not a Flame Skip.
+      line, and only one had a player on `y >= 51`. The failure condition may not be only the edge rows.
+      Three were followed by a special inside the cooldowns a failed Flame Wall would have started (3
+      head attacks shared, 10 its own): the one with a player on row 51 by a Deep Burn 16 ticks later
+      and a Flame Wall 64 ticks later (2 and 8 head attacks at the usual 8-tick spacing), and two others
+      by a Flame Wall 8 ticks later, on the next head attack. A blank attack counts toward the cooldowns
+      as any head attack does. The simulator's Flame Skip therefore starts no cooldown; whether these
+      blanks were failed Flame Walls is not known. A scale-1 solo raid has one too: in `sub-843@1594`
+      (P3, West) the head plays its attack seq `7373` with no projectile, sound or chat while the player
+      moves from `(30, 44)` to `(29, 44)`, a row where a Flame Wall fits, so it is not a Flame Skip.
     - *Wall tiles and other hazards*: Acid Spray, Life Siphon and portal tiles are picked whether or
       not a Flame Wall stands on them (no recording has one of them cast while a wall stands). A portal
       cast while a wall stands, or before one (even a tick after the wall's cast, before it blocks at
