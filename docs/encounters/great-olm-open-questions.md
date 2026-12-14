@@ -629,24 +629,37 @@ small recurring gains, separate from the pre-final head damage restoration in it
       column, a Shadow alcove included; whether the game does is unverified.
     - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 7 and 9 in `sub-820`;
       12 and 16 were also seen, probably with another hit. The simulator uses 5–10.
-    - *Flame Skip*: in live kills every cast was centered on rows `36..50` (both ends repeatedly), so a
-      target on `y <= 35` fails. No cast was ever centered on row 51 or above, which fits the north
-      bound (`y >= 51` fails) but does not prove it.
-    - *Blank flame attacks*: in live group kills 12 of 575 P1/P2 Flame-phase head attacks had no
-      projectile and no chat line: one with a player on row 51, one with a player on row 35, two with a
-      party member off the floor, and 8 with every player on rows `36..50`. Group P3 and Head Phases add
-      15 more. They are failed Flame Walls: P1/P2 phases of the other elements had none in 1,968 head
-      attacks, and every phase has about 0.25 blanks per Flame Wall cast (P1/P2 12 to 45, P3 11 to 45,
-      Head Phase 5 to 22), so about one Flame Wall in five fails live, mostly with no one on an edge row.
-      A scale-1 solo raid has one: in `sub-843@1594` (P3, West) the head plays its attack seq `7373` with
-      no projectile, sound or chat while the player moves from `(30, 44)` to `(29, 44)`, a row where a
-      Flame Wall fits; one case is too few to estimate a scale-1 rate. What else makes the attack fail
-      cannot be determined from the permitted sources, so the simulator keeps the edge-row rule (policy).
-      A failed Flame Wall starts no cooldown: the blank with a player on row 51 was followed by a Deep
-      Burn 16 ticks later and a Flame Wall 64 ticks later (2 and 8 head attacks at the usual 8-tick
-      spacing), inside the cooldowns it would have started (3 head attacks shared, 10 its own), and three
-      others by a Flame Wall on the next head attack. A blank attack counts toward the cooldowns as any
-      head attack does.
+    - *Flame Skip and blank flame attacks*: settled for both room-edge bounds (`y <= 35` and `y >= 51`)
+      and side-facing `y = 44`. A Flame Wall requires both wall rows (`corridorY ± 1`) to fit on floor
+      rows `35..51` **and** lie inside the head's current FOV (`isInOlmFov`): facing south (`East RIGHT`
+      / `West LEFT`, FOV `34..44`) requires `corridorY ∈ [36..43]`; facing north (`East LEFT` / `West
+      RIGHT`, FOV `44..52`) requires `corridorY ∈ [45..50]`; facing `MIDDLE` (FOV `39..49`) requires
+      `corridorY ∈ [40..48]`.
+      - *Evidence*: across 5 RSProx raids and 4 public `outside.wiki` co-op raids, `32/32` successful
+        Flame Walls had both wall rows inside head FOV, `7/7` blank Flame-phase head attacks had every
+        in-FOV player failing the check (`6` on `y = 44` facing `LEFT`/`RIGHT` across `74` Flame-active
+        attacks — including the solo RSProx blank `sub-843@1594`, P3 West `7373` `attackLeft` while on
+        `(30, 44)`, and 5 group Mage-Skip blanks on `[28, 44]`/`[37, 44]`/`[36, 44]` in
+        `9dFJU_M23LOngAQsO0PodA@4833`/`@4849`, `WyrlE3PnDDh3BHUxIVThQg@7137`/`@7257`,
+        `jIIXyBbg4WByLo7S_fBFiQ@9049` — plus `1` north-edge blank on `[28, 52]` at
+        `WyrlE3PnDDh3BHUxIVThQg@7697`), and `0/460` Flame-active attacks blanked when all in-FOV
+        players passed it. That explains why group Mage-Skip raids see ~1-in-5 Flame Walls fail with
+        every player on rows `36..50`: the head runner routinely camps `y = 44` while Olm faces `LEFT`
+        or `RIGHT`. Across 264 RuneLogs raids (`784` Flame Walls in `231` Flame-active raids, including
+        `31` mass raids of 5–18 players), rows `35` (`0 / 6,856` player-ticks) and `51` (`0 / 33,439`
+        player-ticks) had zero casts, settling `y >= 51`, and row `44` dropped to `4.99 / 10k` overall
+        and `0 / 5,201` in 5–18p masses.
+      - *No cooldown on a failed Flame Wall*: confirmed in `9dFJU_M23LOngAQsO0PodA` (`4833` blank,
+        `4849` blank 2 attacks later, `4857` real Flame Wall 1 attack later) as well as live kills
+        (a row-51 blank followed by Deep Burn 16 ticks later and Flame Wall 64 ticks later, and three
+        other blanks followed by a Flame Wall on the next head attack). A blank attack still counts
+        toward the head-attack clock as any head attack does.
+      - *Remaining small gap (`MIDDLE` on `y = 39` / `y = 49`)*: the simulator applies the same
+        both-walls-in-FOV rule when facing `MIDDLE` (`y = 39` and `y = 49` null), matching community
+        guides ("one tile in from the side safespot when head is middle") and the solo RuneLogs rate
+        dips on rows `39` (`9.76 / 10k` vs `31.72` on row `40`) and `49` (`8.52 / 10k` vs `21.71` on
+        row `48`); direct packet captures only had `14` Flame-active `MIDDLE` attacks on `39`/`49`
+        (`0` Flame Walls, `0` blanks), too few to see a `MIDDLE` blank directly.
     - *Portals and other hazards on a wall*: a portal can stand on a wall's tiles or in its corridor,
       and a player warped onto a wall tile is pushed out of it. This is a maintainer's recollection of
       the live game, not yet confirmed by a capture. No capture shows it: in live kills no player's warp

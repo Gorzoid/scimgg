@@ -43,7 +43,7 @@ import { DUKE_KIND, isRetiredEncounterKind, LEVIATHAN_KIND, VARDORVIS_KIND } fro
 import { DUKE_BILE_POOL_LOC_ID } from '../src/encounters/duke/constants';
 import { ENRAGE_HP } from '../src/encounters/duke/controls';
 import {
-  canSpawnOlmFlameWallAt,
+  hasOlmFlameWallRoom,
   OLM_FLAME_WALL_MAX_CORRIDOR_Y,
   OLM_FLAME_WALL_MIN_CORRIDOR_Y,
 } from '../src/encounters/greatOlm/constants';
@@ -1343,7 +1343,7 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
       outcome: 'flame wall fire NPCs spawned',
       produced: archetypeAdded('olm_fire_wall'),
       requires: {
-        met: (session) => canSpawnOlmFlameWallAt(session.engine.getState().playerPosition),
+        met: (session) => hasOlmFlameWallRoom(session.engine.getState().playerPosition),
         evidence: `player on rows ${OLM_FLAME_WALL_MIN_CORRIDOR_Y}-${OLM_FLAME_WALL_MAX_CORRIDOR_Y}, where a Flame Wall fits`,
       },
     },

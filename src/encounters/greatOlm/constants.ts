@@ -142,20 +142,45 @@ export const OLM_WEST_ALCOVE: Coordinate = [27, 40];
 export const OLM_EAST_ALCOVE: Coordinate = [38, 48];
 
 /**
- * The rows a Flame Wall can be centered on (`36..50`): both walls must fit on floor rows `35..51`.
- * In live kills every cast was centered on the target's row, on `36..50` (both ends repeatedly, a
- * player standing on `[28, 36]` and one on `[36, 36]` included), never on row 51 or above, with no
- * wall ever on row 52. A target on row 35 or the entrance row (`y <= 35`) leaves no room for the
- * south wall, and the attack fails ("Flame Skip"). The north bound (`y >= 51` fails) fits the
- * observations but none settles it (open question 32).
+ * The rows a Flame Wall can be centered on (`36..50`): both walls (`corridorY ± 1`) must fit on
+ * floor rows `35..51`. In 264 RuneLogs raids (784 casts) and all RSProx / outside.wiki captures,
+ * every cast was centered on `36..50`, with zero casts on `y <= 35` (6,856 player-ticks on row 35)
+ * or `y >= 51` (33,439 player-ticks on row 51).
+ *
+ * A real cast additionally requires both wall rows (`corridorY - 1` and `corridorY + 1`) to lie
+ * inside the head's current FOV ({@link isInOlmFov}):
+ * - South (`East RIGHT` / `West LEFT`, FOV `34..44`): `corridorY in [36..43]` (`y = 44` fails).
+ * - North (`East LEFT` / `West RIGHT`, FOV `44..52`): `corridorY in [45..50]` (`y = 44` fails).
+ * - `MIDDLE` (FOV `39..49`): `corridorY in [40..48]` (`y = 39` and `y = 49` fail).
+ *
+ * Whenever either wall row falls outside `35..51` or outside head FOV, the attack fails silently
+ * with no projectiles, chat, auto fallback, catch-up, or cooldown ("Flame Skip").
  */
 export const OLM_FLAME_WALL_MIN_CORRIDOR_Y = OLM_ARENA_RECT.minY + 1;
 export const OLM_FLAME_WALL_MAX_CORRIDOR_Y = OLM_ARENA_RECT.maxY - 2;
 
-/** Returns true when Olm has enough north/south room clearance to spawn a Flame Wall around `playerPos`. */
-export function canSpawnOlmFlameWallAt(playerPos: Readonly<Coordinate>): boolean {
+/** Returns true when rows `y - 1` and `y + 1` both fit on floor rows `35..51`. */
+export function hasOlmFlameWallRoom(playerPos: Readonly<Coordinate>): boolean {
   const y = playerPos[1];
   return y >= OLM_FLAME_WALL_MIN_CORRIDOR_Y && y <= OLM_FLAME_WALL_MAX_CORRIDOR_Y;
+}
+
+/**
+ * Returns true when Olm can deploy a Flame Wall centered on `playerPos` while facing
+ * `headDirection` on `side`: both wall rows (`y ± 1`) must fit on `35..51` and lie inside
+ * {@link isInOlmFov}.
+ */
+export function canSpawnOlmFlameWallAt(
+  playerPos: Readonly<Coordinate>,
+  headDirection: OlmHeadDirection,
+  side: OlmSide,
+): boolean {
+  if (!hasOlmFlameWallRoom(playerPos)) return false;
+  const y = playerPos[1];
+  return (
+    isInOlmFov(headDirection, side, [OLM_ARENA_RECT.minX, y - 1]) &&
+    isInOlmFov(headDirection, side, [OLM_ARENA_RECT.minX, y + 1])
+  );
 }
 
 /** Returns true for the 183 contiguous walkable floor tiles of OpenRS2 cache 2772 map `50,89`. */
