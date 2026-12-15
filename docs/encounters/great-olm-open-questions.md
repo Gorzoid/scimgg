@@ -719,13 +719,15 @@ small recurring gains, separate from the pre-final head damage restoration in it
       scales 1–23 with the same spread at each (scale 1: 14 and 19); the 74th, a 9, killed a player
       at 9 HP, so the cap, not the roll, set it. The Wiki gives "up to 15-20". The simulator rolls
       10–20; the minimum at raid scale 1 stays provisional on two hits.
-    - *Bomb count by raid scale*: the count follows the raid's hidden scale, not its party size. It is 1
-      in P1/P2 and 2 in P3 and the Head Phase at raid scale 1 (RSProx `sub-843`, `sub-3282`, `sub-3285`)
-      and at every scale through 7 in live kills (parties of 1–5); one live P1/P2 cast at scale 3 threw
-      2 (1 of 67 P1/P2 casts at scales 1–7), unexplained. Higher scales throw more: 3 in P3 and the Head
-      Phase at scale 9, 2 and 3 at scale 15, and 4 and 5 in `sub-820` (raid scale 54, four players in
-      the Olm room). The rule above scale 7 is not settled (the Wiki's "up to three at most; two for
-      smaller groups" is outdated). The simulator implements scale 1.
+    - *Bomb count by raid scale*: the count follows the raid's scale (varbit `9540`), not its party
+      size. It is 1 in P1/P2 and 2 in P3 and the Head Phase at raid scale 1 (RSProx `sub-843`,
+      `sub-3282`, `sub-3285`) and at every scale through 7 in live kills (the counts by scale are in
+      the facts spec), except one P1/P2 cast at scale 3 that threw 2 with the ordinary P1/P2 seq
+      `7346` (1 of 76 live P1/P2 casts at scales 2–7), unexplained. Higher scales throw more, always
+      one more with the P3/Head Phase seqs: 3 in P3 and the Head Phase at scale 9, 2 and 3 at scale
+      15, 3 and 4 at scale 23, and 4 and 5 in `sub-820` (raid scale 54). No rule above scale 7 fits
+      these yet (the Wiki's "up to three at most; two for smaller groups" is outdated). The simulator
+      implements scale 1.
     - *Targeted Falling Crystals through a head fall* (settled): a stream runs on through a P1/P2
       head fall to its 11th drop. Observed in live kills, 5 casts (7 recorded views) were running
       when the head fell, at cast + 6, + 10, + 14, + 16 and + 22, across both delayed-action timings.

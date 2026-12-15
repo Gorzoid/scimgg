@@ -17,7 +17,10 @@ export interface OlmCrystalBombCapture {
   readonly empowered: boolean;
   /**
    * Each bomb: the mouth tile it is lobbed from (the `1357` source), its tile, its flight, and the
-   * offsets its LOC `29766` appears and its `40` plays (`null`: the capture ended first).
+   * offsets its LOC `29766` appears and its `40` plays. `null` only in `sub-843`, where the kill, not the
+   * capture, ended: the head died the tick after the cast (`7348`), one bomb's LOC still appeared at + 2
+   * and was removed at + 10 with no `40`, the other bomb never showed, and the capture runs on for over
+   * 200 more ticks.
    */
   readonly bombs: readonly {
     readonly mouth: Coordinate;
