@@ -572,6 +572,13 @@ export interface EnvironmentalDamage {
    * is not a registered, living NPC, nothing is reflected.
    */
   recoilTargetId?: ActorId;
+  /**
+   * The player's HP when this hit was calculated, for a hit committed on an earlier tick than it lands:
+   * the damage, after protection-prayer mitigation, is capped to it, so healing in between can survive
+   * it (tick eating, docs/architecture/tick-eating.md). Absent, environmental damage is uncapped. Set it
+   * only where the hazard is known or decided to commit its damage early (Olm's portal).
+   */
+  hpAtCalculation?: number;
 }
 
 export interface EncounterTickResult {

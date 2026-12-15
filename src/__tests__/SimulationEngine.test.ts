@@ -278,6 +278,26 @@ class ProtectionDropProbeEncounter extends TrackingNpcEncounter {
   }
 }
 
+/** Returns each tick's queued environmental hits from the NPC band, once armed. */
+class EnvironmentalHitProbeEncounter extends TrackingNpcEncounter {
+  readonly kind = 'environmental-hit-test';
+  next: EnvironmentalDamage[] = [];
+
+  constructor() {
+    super(createTrackingNpc([20, 20], 0));
+  }
+
+  override createNpcs(): NpcActor[] {
+    return [];
+  }
+
+  completeNpcBand(): EnvironmentalDamage[] {
+    const hits = this.next;
+    this.next = [];
+    return hits;
+  }
+}
+
 class TickOrderProbeEncounter extends TrackingNpcEncounter {
   readonly observations: TickPhaseObservation[] = [];
 
@@ -2522,6 +2542,57 @@ describe('SimulationEngine', () => {
       expect(state.primaryNpcHistory.get(SIMULATION_START_TICK + 1)).toEqual(YAMA_START_POS);
       expect(state.primaryNpcHistory.get(SIMULATION_START_TICK + 2)).toEqual(YAMA_START_POS);
       expect(state.primaryNpcHistory.get(SIMULATION_START_TICK + 3)).toEqual(YAMA_START_POS);
+    });
+  });
+
+  describe('environmental damage with a calculation point', () => {
+    /** A player on 10 HP with an anglerfish (heals 22), the hit landing on the next tick. */
+    function fixture(hit: EnvironmentalDamage) {
+      const encounter = new EnvironmentalHitProbeEncounter();
+      const simulation = new SimulationEngine({ encounter, startPos: PLAYER_START_POS });
+      simulation.setInventory([{ id: 13441 }]);
+      simulation.advanceTick(PLAYER_START_POS);
+      const player = simulation['player']();
+      player.vitals.hp = 10;
+      player.stats.hitpoints.current = 10;
+      encounter.next = [hit];
+      return simulation;
+    }
+
+    it.each([
+      [undefined, false, 0, 46],
+      [undefined, true, 0, 46],
+      [10, false, 0, 10],
+      [10, true, 22, 10],
+    ] as const)('with hpAtCalculation %s and eating %s leaves %i HP, dealing %i', (hpAtCalculation, eat, hp, dealt) => {
+      const simulation = fixture({
+        baseDamage: 46,
+        attackType: 'typeless',
+        source: 'Environmental',
+        ...(hpAtCalculation === undefined ? {} : { hpAtCalculation }),
+      });
+      if (eat) simulation.queueItemAction(0);
+      simulation.advanceTick(PLAYER_START_POS);
+      expect(simulation.getState()).toMatchObject({ playerHP: hp, isAlive: hp > 0 });
+      expect(simulation.getState().damageHistory).toContainEqual(
+        expect.objectContaining({ baseDamage: 46, effectiveDamage: dealt }),
+      );
+    });
+
+    it('caps after protection-prayer mitigation, as an NPC hit does', () => {
+      // 16 halved by the prayer is 8, under the cap of 10; capping first would give 5.
+      const simulation = fixture({
+        baseDamage: 16,
+        attackType: 'magic',
+        source: 'Environmental',
+        prayerReduction: { type: 'reduce', value: 0.5 },
+        checkedPrayer: PrayerType.ProtectMagic,
+        hpAtCalculation: 10,
+      });
+      simulation.advanceTick(PLAYER_START_POS);
+      expect(simulation.getState().damageHistory).toContainEqual(
+        expect.objectContaining({ baseDamage: 16, effectiveDamage: 8 }),
+      );
     });
   });
 

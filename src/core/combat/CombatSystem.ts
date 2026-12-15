@@ -24,6 +24,7 @@ import type { AttackResourceSource } from './attackResources';
 import { advanceBurnStacks } from './burnStacks';
 import {
   calculatePrayerDamage,
+  capToCalculationHp,
   type DamageValue,
   didPrayCorrectly as didPrayCorrectlyShared,
   resolveDamage,
@@ -1517,10 +1518,7 @@ export class CombatSystem {
       baseDamage = Math.max(0, Math.floor(baseDamage * bridge.incomingDamageMultiplier));
     }
     const prayerAdjustedDamage = this.calculateDamage(baseDamage, attackType, activePrayer, prayerReduction);
-    const cappedDamage =
-      damageCapAtCalculation === undefined
-        ? prayerAdjustedDamage
-        : Math.min(prayerAdjustedDamage, damageCapAtCalculation);
+    const cappedDamage = capToCalculationHp(prayerAdjustedDamage, damageCapAtCalculation);
     const mitigatedDamage =
       cappedDamage > 0 &&
       this.isNpcActor(source) &&

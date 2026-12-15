@@ -7,6 +7,12 @@ delayed hit keeps that bound even if the player heals. Immediate attacks use the
 ordinary food cannot run between their calculation and application. Player-origin, NPC-to-NPC and
 environmental damage are outside this default.
 
+Environmental damage is uncapped unless it declares its calculation point: an encounter that commits
+a hazard's damage on an earlier tick than it lands sets `EnvironmentalDamage.hpAtCalculation` to the
+player's HP at that point, and the engine caps the hit to it after protection-prayer mitigation,
+through the same `capToCalculationHp` as an NPC hit. Set it only where the hazard is known or decided
+to behave that way (Great Olm's portal, by a maintainer's in-game observation).
+
 Tick eating follows from `calculate and cap -> heal -> apply`. It is not a food effect, an
 invulnerability window, or a rule that leaves the player on 1 HP: multiple committed hits can still
 kill, eating before calculation raises the HP the cap sees, and healing after death cannot revive.

@@ -90,6 +90,7 @@ import {
 } from './combat/CombatSystem';
 import {
   calculatePrayerDamage,
+  capToCalculationHp,
   type DamageValue,
   didPrayCorrectly as didPrayCorrectlyShared,
   resolveDamage,
@@ -4694,7 +4695,11 @@ export class SimulationEngine {
       tick,
       damage.prayerReduction,
       damage.playerPosition,
-      { hitsplatType: damage.hitsplatType, checkedPrayer: damage.checkedPrayer },
+      {
+        hitsplatType: damage.hitsplatType,
+        checkedPrayer: damage.checkedPrayer,
+        hpAtCalculation: damage.hpAtCalculation,
+      },
     );
     if (!hit) return;
     const recoilTarget = damage.recoilTargetId === undefined ? null : this.worldState.getNpc(damage.recoilTargetId);
@@ -4717,6 +4722,7 @@ export class SimulationEngine {
       damageOverTime,
       hitsplatType,
       checkedPrayer,
+      hpAtCalculation,
     }: {
       /** A poison or venom pulse: shows its own splat and is held out of Redemption. */
       damageOverTime?: 'poison' | 'venom';
@@ -4724,6 +4730,8 @@ export class SimulationEngine {
       hitsplatType?: EnvironmentalDamage['hitsplatType'];
       /** See {@link EnvironmentalDamage.checkedPrayer}. */
       checkedPrayer?: PrayerType | null;
+      /** See {@link EnvironmentalDamage.hpAtCalculation}. */
+      hpAtCalculation?: number;
     } = {},
   ): number {
     const player = this.player();
@@ -4736,7 +4744,10 @@ export class SimulationEngine {
     }
     const hpBefore = player.vitals.hp;
     if (attackType === 'melee') baseDamage = Math.floor(baseDamage * powerOfDeathMeleeMultiplier(player, tick));
-    const effectiveDamage = calculatePrayerDamage(baseDamage, attackType, overhead, prayerReduction);
+    const effectiveDamage = capToCalculationHp(
+      calculatePrayerDamage(baseDamage, attackType, overhead, prayerReduction),
+      hpAtCalculation,
+    );
 
     if (!this.mechanicsConfig.infiniteHealth) {
       endPowerOfDeathOnDamage(player, effectiveDamage);
