@@ -104,6 +104,19 @@ export const DOUSE_SPELLS: Readonly<Record<SpellbookType, readonly DouseSpell[]>
   arceuus: [],
 };
 
+/**
+ * Every graphic and projectile a spell's Douse draws, for the render config to preload: the scene's
+ * cue player draws only effects already loaded, and drops a graphic still unloaded when it is due.
+ */
+export const DOUSE_SPOT_ANIM_IDS: readonly number[] = [
+  ...new Set(
+    Object.values(DOUSE_SPELLS)
+      .flat()
+      .flatMap((spell) => [spell.castSpotAnimId, spell.projectileId, spell.impactSpotAnimId])
+      .filter((id) => id >= 0),
+  ),
+];
+
 /** The Water spells: their impact 32 above the tile and the projectile ending at 124 (observed for Strike, Bolt and Wave). */
 function standardDouse(
   name: string,

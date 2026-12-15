@@ -1,16 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
 import { emitEncounterVisual } from '../../../core/events/encounterVisual';
 import { TickEvents } from '../../../core/events/TickEvents';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
+  carryItems,
+  createOlmHazardEngine,
   createOlmTestObjTypeLoader,
+  ICE_BLITZ_RUNES,
   restoreArenaGlobalsAfterEach,
+  WATER_STRIKE_RUNES,
 } from '../../../encounters/greatOlm/__tests__/olmTestHelpers';
 import { OLM_NPC_SPAWNS, OLM_WALL_LOC_PLACEMENTS } from '../../../encounters/greatOlm/constants';
 import { OLM_SIDE_KEY, OLM_START_PHASE_KEY } from '../../../encounters/greatOlm/controls';
 import { GreatOlmEncounter } from '../../../encounters/greatOlm/GreatOlmEncounter';
 import {
+  OLM_FIRE_WALL_NPC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_ACTOR_ID,
   OLM_HEAD_EMPTY_LOC_ID,
@@ -40,6 +45,7 @@ import { NpcModelLoader } from '../../../rs/model/NpcModelLoader';
 import { PlayerModelLoader } from '../../../rs/model/PlayerModelLoader';
 import { SpotAnimModelLoader } from '../../../rs/model/SpotAnimModelLoader';
 import { openRealCache, REAL_CACHE_TEST_TIMEOUT_MS, skipWithoutRealCache } from '../../../test/helpers/real-cache';
+import { installSyntheticSpotAnims, observeScene } from '../../../test/helpers/sceneObservation';
 import { DEFAULT_PLAYER_CONFIG } from '../../../types/player';
 import type { Coordinate } from '../../../types/simulation';
 import type { Projection2D } from '../../core/camera';
@@ -1219,4 +1225,53 @@ describe('OlmSceneCompositor Deep Burn flame', () => {
     },
     REAL_CACHE_TEST_TIMEOUT_MS,
   );
+});
+
+describe('OlmSceneCompositor Douse', () => {
+  it.each([
+    // Strike: a cast graphic on the player, a projectile and an impact (93, 94, 95).
+    { spell: 'Water Strike', runes: WATER_STRIKE_RUNES, spellbook: 'standard', drawn: [93, 94, 95] },
+    // Blitz: a cast graphic and an impact, no projectile (366, 363).
+    { spell: 'Ice Blitz', runes: ICE_BLITZ_RUNES, spellbook: 'ancient', drawn: [363, 366] },
+  ] as const)('draws every effect of a $spell douse from the scene it loads', async ({ runes, spellbook, drawn }) => {
+    // Walls on rows 39 and 41 around the player on [32, 40]; the Fire above is beside them.
+    const engine = createOlmHazardEngine({}, [32, 40], 32);
+    carryItems(engine, runes, spellbook);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    const fireAbove = () =>
+      engine
+        .getState()
+        .npcs.find((npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID && npc.position[0] === 32 && npc.position[1] === 41);
+    for (let tick = 0; tick < 8 && !fireAbove(); tick++) engine.advanceTick([32, 40]);
+    const fire = fireAbove();
+    if (!fire) throw new Error('No Fire on [32, 41]');
+
+    const compositor = new OlmSceneCompositor();
+    compositor.setEncounterRenderConfig(getEncounterRenderConfig('great_olm'));
+    // Whatever the scene asks to load, it gets a synthetic effect: what it never asks for stays unloaded.
+    vi.spyOn(compositor['spotAnimRenderer'], 'loadById').mockImplementation((_loader, id) =>
+      installSyntheticSpotAnims(compositor, [id]),
+    );
+    await compositor.loadSpotAnims({} as SpotAnimModelLoader);
+    const seen = new Set<number>();
+    try {
+      engine.applyAction({ type: 'npcInteraction', targetId: fire.id });
+      for (let step = 0; step < 4; step++) {
+        engine.advanceTick([32, 40]);
+        const events = engine.getLastTickEvents();
+        const tick = engine.getState().currentTick;
+        for (let cycle = 0; cycle < 30; cycle++) {
+          const queue = compositor.build(
+            { ...makeRenderContext(engine.getState(), tick + cycle / 30), events },
+            DUMMY_PROJECTION,
+            { width: 800, height: 600, dpr: 1 },
+          );
+          for (const { spotAnimId } of observeScene(compositor, queue).effects) seen.add(spotAnimId);
+        }
+      }
+      expect([...seen].sort((a, b) => a - b)).toEqual(drawn);
+    } finally {
+      compositor.dispose();
+    }
+  });
 });

@@ -13,10 +13,12 @@ import {
 import type { AuthoredEncounterRenderConfig } from '../../render/scene/encounterRenderConfig';
 import type { Coordinate } from '../../types/simulation';
 import { OLM_EXCLUDED_STATIC_LOC_IDS, OLM_NPC_SPAWNS } from './constants';
+import { DOUSE_SPOT_ANIM_IDS } from './douse';
 import { OlmSceneObjectController } from './OlmSceneObjectController';
 
 export const GREAT_OLM_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
-  spotAnimIds: [...OLM_SPOT_ANIM_IDS],
+  // A Douse casts the player's water and ice spells' graphics and projectiles as Olm cues.
+  spotAnimIds: [...new Set([...OLM_SPOT_ANIM_IDS, ...DOUSE_SPOT_ANIM_IDS])],
   primaryNpc: {
     actorId: OLM_HEAD_ACTOR_ID,
     npcTypeId: OLM_HEAD_NPC_ID,
