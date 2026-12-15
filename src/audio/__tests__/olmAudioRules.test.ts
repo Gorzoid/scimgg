@@ -444,10 +444,7 @@ describe('olmAudioRules', () => {
     // range, so a player at the edge of that range (14 tiles, counted from tile to tile) hears both alike.
     const { player, playSpy } = createPlayer();
     player.onEvents(
-      [
-        visual([lob], []),
-        { eventId: 62, tick: 60, type: OLM_TARGETED_CRYSTALS_CAST_EVENT, position: [38, 44] },
-      ],
+      [visual([lob], []), { eventId: 62, tick: 60, type: OLM_TARGETED_CRYSTALS_CAST_EVENT, position: [38, 44] }],
       [28, 39],
     );
     const volumes = new Map(playSpy.mock.calls.map(([id, opts]) => [id, opts?.volume]));
