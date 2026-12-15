@@ -2766,7 +2766,7 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * A Deep Burn starts on the tick its projectile lands, with the infection line, and pulses every 8
    * ticks from then, six in all: graphic `1351` on the player (and its `740`), 2 drained from each
-   * combat stat (to no less than 1, unverified: open question 32) and from Prayer at once, and 5
+   * combat stat (to no less than 1, the shared `drainStat` floor) and from Prayer at once, and 5
    * typeless the next tick (RSProx `sub-843`). The last pulse sends the dissipate line.
    */
   private stepDeepBurn(ctx: EncounterContext, player: PlayerActor, visuals: VisualBatch): void {
