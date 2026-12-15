@@ -1693,8 +1693,9 @@ export class GreatOlmEncounter implements Encounter {
    * One head attack: the 1/5 style roll, then `chooseHeadAttack` (great-olm-facts-spec.md). A chosen
    * elemental attack or Life Siphon starts its cooldowns; with Specials & Elements off a standard auto
    * fires in its place, so every roll and the Prayer Sphere rate stay as with it on (great-olm-policy.md,
-   * Practice Controls). A Flame Wall chosen where it has no room (a Flame Skip) still counts as the
-   * attack but starts no cooldown and fires nothing, or the auto with specials off.
+   * Practice Controls). A Flame Wall chosen where it cannot be cast (a Flame Skip: no room for both
+   * walls, or a wall row outside the head's FOV) still counts as the attack but starts no cooldown and
+   * fires nothing, or the auto with specials off.
    */
   private performHeadAttack(
     head: NpcActor,
