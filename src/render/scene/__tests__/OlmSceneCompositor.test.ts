@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
+import { emitEncounterVisual } from '../../../core/events/encounterVisual';
+import { TickEvents } from '../../../core/events/TickEvents';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
   createOlmTestObjTypeLoader,
@@ -26,13 +28,19 @@ import {
   OLM_SEQS,
   OLM_SPOTANIMS,
 } from '../../../npcs/olm/constants';
+import { ArchiveIdentKitLoader } from '../../../rs/config/identkit/IdentKitLoader';
 import { LocModelLoader } from '../../../rs/config/loctype/LocModelLoader';
 import { LocModelType } from '../../../rs/config/loctype/LocModelType';
 import { ArchiveNpcTypeLoader } from '../../../rs/config/npctype/NpcTypeLoader';
+import { ArchiveObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
+import { ArchiveSpotAnimTypeLoader } from '../../../rs/config/spotanimtype/SpotAnimTypeLoader';
 import { MapLoader } from '../../../rs/map/MapLoader';
 import { IndexModelLoader } from '../../../rs/model/ModelLoader';
 import { NpcModelLoader } from '../../../rs/model/NpcModelLoader';
+import { PlayerModelLoader } from '../../../rs/model/PlayerModelLoader';
+import { SpotAnimModelLoader } from '../../../rs/model/SpotAnimModelLoader';
 import { openRealCache, REAL_CACHE_TEST_TIMEOUT_MS, skipWithoutRealCache } from '../../../test/helpers/real-cache';
+import { DEFAULT_PLAYER_CONFIG } from '../../../types/player';
 import type { Coordinate } from '../../../types/simulation';
 import type { Projection2D } from '../../core/camera';
 import { createQueue } from '../../core/commands';
@@ -1081,4 +1089,134 @@ describe('OlmSceneCompositor head bars', () => {
       compositor.dispose();
     }
   });
+});
+
+describe('OlmSceneCompositor Deep Burn flame', () => {
+  /** One frame per effect: an opaque and a translucent part, named `effect-<id>-opaque|translucent`. */
+  function installLayeredSpotAnims(compositor: OlmSceneCompositor, spotAnimIds: readonly number[]): void {
+    for (const spotAnimId of spotAnimIds) {
+      const part = (layer: 'opaque' | 'translucent') => ({
+        meshId: `effect-${spotAnimId}-${layer}`,
+        materialId: 'osrs-npc',
+        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]),
+        perVertexHslColors: new Float32Array(3),
+        perVertexAlphas: new Float32Array(3).fill(layer === 'opaque' ? 1 : 0.5),
+        ...(layer === 'opaque'
+          ? { depth: 'readwrite' as const }
+          : { depth: 'read' as const, blend: 'normal' as const }),
+      });
+      compositor['spotAnimRenderer']['meshCache'].set(spotAnimId, {
+        static: [],
+        frames: [[part('opaque'), part('translucent')]],
+        frameLengths: [60],
+        frameStep: -1,
+        heightOffset: 0,
+      });
+    }
+  }
+
+  it('draws the burn on the player over the player, every part of it, and no other graphic', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(1),
+      startPos: [35, 44],
+      mechanics: { olmSide: 'east', olmStartPhase: '1', olmAttacks: false },
+    });
+    engine.advanceTick([35, 44]);
+    const state = engine.getState();
+    const player = { kind: 'attached', actorId: 'player' } as const;
+    const events = new TickEvents();
+    events.setTick(state.currentTick);
+    // As the encounter emits them: a Deep Burn pulse (`stepDeepBurn`), a landed siphon's graphic on
+    // the player and a siphon pool on a tile.
+    emitEncounterVisual(events, {
+      animations: [],
+      projectiles: [],
+      graphics: [
+        { spotAnimId: OLM_SPOTANIMS.burnSpot, target: player, delayCycles: 0, height: 110 },
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonHit, target: player, delayCycles: 0, height: 124 },
+        {
+          spotAnimId: OLM_SPOTANIMS.lifeSiphonPool,
+          target: { kind: 'tile', position: [33, 44] },
+          delayCycles: 0,
+          height: 0,
+        },
+      ],
+    });
+    const compositor = new OlmSceneCompositor();
+    installLayeredSpotAnims(compositor, [
+      OLM_SPOTANIMS.burnSpot,
+      OLM_SPOTANIMS.lifeSiphonHit,
+      OLM_SPOTANIMS.lifeSiphonPool,
+    ]);
+    try {
+      const queue = compositor.build(
+        { ...makeRenderContext(state, state.currentTick + 0.5), events: events.flush() },
+        DUMMY_PROJECTION,
+        { width: 800, height: 600, dpr: 1 },
+      );
+
+      const drawn = queue.commands.flatMap((command) => {
+        const effect = command.kind === 'mesh3d' ? /^effect-(\d+)-(\w+)$/.exec(command.meshId) : null;
+        return effect && command.kind === 'mesh3d'
+          ? [{ spotAnimId: Number(effect[1]), part: effect[2], drawOverActor: command.drawOverActor ?? false }]
+          : [];
+      });
+      const byEffect = (left: (typeof drawn)[number], right: (typeof drawn)[number]) =>
+        left.spotAnimId - right.spotAnimId || left.part.localeCompare(right.part);
+      expect(drawn.sort(byEffect)).toEqual([
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonHit, part: 'opaque', drawOverActor: false },
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonHit, part: 'translucent', drawOverActor: false },
+        { spotAnimId: OLM_SPOTANIMS.burnSpot, part: 'opaque', drawOverActor: true },
+        { spotAnimId: OLM_SPOTANIMS.burnSpot, part: 'translucent', drawOverActor: true },
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonPool, part: 'opaque', drawOverActor: false },
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonPool, part: 'translucent', drawOverActor: false },
+      ]);
+    } finally {
+      compositor.dispose();
+    }
+  });
+
+  // Why the burn needs `drawOverActor` at all: on the cache it is a quarter-scale flame at chest height
+  // that the player's body encloses, a model of higher render priority than the player's.
+  it.skipIf(skipWithoutRealCache('pinned'))(
+    'is a flame inside the torso of a player in the Olm mage set, of higher render priority',
+    async () => {
+      const { cache, info } = await openRealCache([2, 7], 'pinned');
+      const config = cache.getIndex(2);
+      const models = new IndexModelLoader(cache.getIndex(7));
+      const flame = new SpotAnimModelLoader(
+        new ArchiveSpotAnimTypeLoader(info, config.getArchive(13)),
+        models,
+      ).loadSpotAnimModelData(OLM_SPOTANIMS.burnSpot)?.model;
+      const body = new PlayerModelLoader(
+        new ArchiveObjTypeLoader(info, config.getArchive(10)),
+        new ArchiveIdentKitLoader(info, config.getArchive(3)),
+        models,
+      ).loadPlayerModel(DEFAULT_PLAYER_CONFIG.appearance, {
+        head: 21018, // Ancestral hat
+        cape: 21791, // Imbued saradomin cape
+        body: 21021, // Ancestral robe top
+        legs: 21024, // Ancestral robe bottom
+      })?.mergedModel;
+      if (!flame || !body) throw new Error('Missing the flame or the player model');
+      expect([flame.priority, body.priority]).toEqual([11, 10]);
+      // Every flame vertex, raised by the pulse's height 110, lies within the body's horizontal extent
+      // within 10 units of its own height (model -Y is up).
+      const outside: number[] = [];
+      for (let vertex = 0; vertex < flame.verticesCount; vertex++) {
+        const height = 110 - (flame.verticesY[vertex] ?? 0);
+        const near = Array.from({ length: body.verticesCount }, (_, index) => index).filter(
+          (index) => Math.abs(-(body.verticesY[index] ?? 0) - height) <= 10,
+        );
+        const xs = near.map((index) => body.verticesX[index] ?? 0);
+        const zs = near.map((index) => body.verticesZ[index] ?? 0);
+        const x = flame.verticesX[vertex] ?? 0;
+        const z = flame.verticesZ[vertex] ?? 0;
+        if (x < Math.min(...xs) || x > Math.max(...xs) || z < Math.min(...zs) || z > Math.max(...zs))
+          outside.push(vertex);
+      }
+      expect(outside).toEqual([]);
+    },
+    REAL_CACHE_TEST_TIMEOUT_MS,
+  );
 });
