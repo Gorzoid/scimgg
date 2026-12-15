@@ -8,6 +8,7 @@ import { OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID, OLM_SPOTANIMS } from '../../
 import type { Coordinate } from '../../../types/simulation';
 import { isOlmMainFloorTile, OLM_TARGETED_CRYSTALS_CAST_EVENT, olmMouthTile } from '../constants';
 import {
+  OLM_CRYSTAL_BOMB_LIVE_LOBS,
   OLM_TARGETED_CRYSTALS_FALL_TRACE,
   OLM_TARGETED_CRYSTALS_THROUGH_FALLS,
 } from './fixtures/olmCrystalPhaseCapture';
@@ -201,6 +202,47 @@ describe('Great Olm Crystal phase', () => {
       );
       expect(olmState(engine).crystalBombs).toEqual([]);
     }
+  });
+
+  it('gives a bomb the fuse left after its flight: 6 to 9 ticks, 9 on a tile beside the mouth', () => {
+    // Live kills: every lob by distance, its LOC shown from ceil(flight / 30) in the later timing (a tick
+    // earlier in the other) and the cast detonating at + 11 (+ 10).
+    const fuses = new Map<number, number>();
+    for (const { distance, endDelayCycles, later, earlier } of OLM_CRYSTAL_BOMB_LIVE_LOBS) {
+      expect(endDelayCycles).toBe(46 + 10 * distance);
+      expect(later.landOffset).toBe(Math.ceil(endDelayCycles / 30));
+      expect(earlier.landOffset).toBe(later.landOffset - 1);
+      expect(10 - earlier.landOffset).toBe(11 - later.landOffset);
+      fuses.set(11 - later.landOffset, (fuses.get(11 - later.landOffset) ?? 0) + later.completed + earlier.completed);
+    }
+    expect([...fuses].sort(([a], [b]) => a - b)).toEqual([
+      [6, 130],
+      [7, 136],
+      [8, 106],
+      [9, 16],
+    ]);
+
+    // Seed 19 lobs the bomb beside the mouth: 56 cycles, shown from cast + 2, detonating at cast + 11.
+    const stand: Coordinate = [32, 44];
+    const engine = makeEngine({}, stand, 19);
+    const castTick = engine.currentTick;
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
+    // The trigger lobs on the current tick; its cues join that tick's events.
+    const lobs = projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombProjectile);
+    expect(lobs).toHaveLength(1);
+    const [lob] = lobs;
+    const mouth: Coordinate = [Math.floor(lob.sourcePosition[0]), Math.floor(lob.sourcePosition[1])];
+    expect(chebyshevDistance(mouth, tileOf(lob.target))).toBe(1);
+    expect(lob.endDelayCycles).toBe(56);
+    let shown = -1;
+    let detonated = -1;
+    for (let offset = 1; offset <= 12; offset++) {
+      const t = stepTick(engine, stand);
+      if (shown < 0 && (olmState(engine).crystalBombs ?? []).length > 0) shown = t;
+      if (graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombExplode).length > 0) detonated = t;
+    }
+    expect(shown - castTick).toBe(2);
+    expect(detonated - castTick).toBe(11);
   });
 
   it('lobs every Crystal Bomb at stratified tiles over the floor the head faces, in index order, facing south, the middle and north', () => {

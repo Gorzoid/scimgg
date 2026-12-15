@@ -89,6 +89,36 @@ export const OLM_TARGETED_CRYSTALS_CASTS: readonly OlmTargetedCrystalsCapture[] 
 ];
 
 /**
+ * Observed in live kills: every Crystal Bomb lob (392, recorded views, not deduplicated), by Chebyshev
+ * distance from the mouth tile. All 392 flights were `46 + 10 * distance` cycles. For each delayed-action
+ * timing: the lobs seen through to their detonation (LOC `29766` shown, then removed with `40`; 388 in all,
+ * leaving out 3 cut by a scene reload and 1 never shown) and the tick after the cast their LOC appeared.
+ * The cast detonated at + 11 in the later timing and + 10 in the other, so a bomb's fuse is what is left
+ * after its flight: 6 to 9 ticks. The RSProx captures above have no lob at distance 1.
+ */
+export interface OlmCrystalBombLiveLobs {
+  readonly distance: number;
+  readonly endDelayCycles: number;
+  readonly lobs: number;
+  readonly later: { readonly completed: number; readonly landOffset: number };
+  readonly earlier: { readonly completed: number; readonly landOffset: number };
+}
+
+// biome-ignore format: one distance per line keeps the fixture reviewable
+export const OLM_CRYSTAL_BOMB_LIVE_LOBS: readonly OlmCrystalBombLiveLobs[] = [
+  {"distance":1,"endDelayCycles":56,"lobs":16,"later":{"completed":4,"landOffset":2},"earlier":{"completed":12,"landOffset":1}},
+  {"distance":2,"endDelayCycles":66,"lobs":33,"later":{"completed":13,"landOffset":3},"earlier":{"completed":19,"landOffset":2}},
+  {"distance":3,"endDelayCycles":76,"lobs":34,"later":{"completed":13,"landOffset":3},"earlier":{"completed":21,"landOffset":2}},
+  {"distance":4,"endDelayCycles":86,"lobs":40,"later":{"completed":9,"landOffset":3},"earlier":{"completed":31,"landOffset":2}},
+  {"distance":5,"endDelayCycles":96,"lobs":42,"later":{"completed":16,"landOffset":4},"earlier":{"completed":26,"landOffset":3}},
+  {"distance":6,"endDelayCycles":106,"lobs":43,"later":{"completed":14,"landOffset":4},"earlier":{"completed":29,"landOffset":3}},
+  {"distance":7,"endDelayCycles":116,"lobs":51,"later":{"completed":12,"landOffset":4},"earlier":{"completed":39,"landOffset":3}},
+  {"distance":8,"endDelayCycles":126,"lobs":54,"later":{"completed":18,"landOffset":5},"earlier":{"completed":36,"landOffset":4}},
+  {"distance":9,"endDelayCycles":136,"lobs":42,"later":{"completed":14,"landOffset":5},"earlier":{"completed":27,"landOffset":4}},
+  {"distance":10,"endDelayCycles":146,"lobs":37,"later":{"completed":13,"landOffset":5},"earlier":{"completed":22,"landOffset":4}},
+];
+
+/**
  * Observed in live kills: every Targeted Falling Crystals cast still running when the head fell at a P1/P2
  * transition (5 casts, 7 recorded views). `fallOffset` is the head's fall seq `7348`, in ticks after the
  * cast; `timing` is Olm's delayed-action timing at the time. Every one dropped and shattered all 11.

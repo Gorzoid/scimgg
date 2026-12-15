@@ -705,9 +705,9 @@ small recurring gains, separate from the pre-final head damage restoration in it
     larger than the player's HP, with food or a brew on the next tick, would settle it.
 
 34. **Crystal phase unknowns**: the timing, geometry, counts and sounds are settled by the RSProx
-    captures (great-olm-facts-spec.md); a Crystal Bomb's 6–8 ticks between landing and detonation are
-    its flight time, as every bomb of a cast detonates at cast + 11 (+ 10 in the other delayed-action
-    timing). Still open:
+    captures and live kills (great-olm-facts-spec.md). A Crystal Bomb's 6 to 9 ticks between landing
+    and detonation are the time left after its flight, as every bomb of a cast detonates at cast + 11
+    (+ 10 in the other delayed-action timing). Still open:
     - *Damage on a bomb's own tile*: `15 * (4 - d)` fits 15 at 3 tiles, 30 at 2 and the HP-capped 39
       at 1 seen in live kills at raid scales 2–9 and the Wiki's "increasing by an additional 15
       damage for every tile closer"; no recorded player stood on a bomb, so the simulator's 60 there
