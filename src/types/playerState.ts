@@ -152,6 +152,9 @@ export interface OverloadEffectTimer extends EffectTimerBase {
     selfDamageHitsRemaining: number;
     selfDamagePerHit: number;
     selfDamageIntervalTicks: number;
+    /** Ticks from a hit's shock (the player's seq and graphic) to the hit. */
+    selfDamageHitDelayTicks: number;
+    /** The tick the next hit lands; its shock plays `selfDamageHitDelayTicks` earlier. */
     nextSelfDamageTick: number;
     expiryHeal: number;
   };

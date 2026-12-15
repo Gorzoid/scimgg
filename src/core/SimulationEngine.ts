@@ -8,6 +8,8 @@ import {
   type ItemActionDef,
   type ItemActionOption,
   isPrepottable,
+  OVERLOAD_SHOCK_SEQ_ID,
+  OVERLOAD_SHOCK_SPOTANIM_ID,
 } from '../data/itemEffects';
 import { applyMonsterStatOverrideToFormulaStats } from '../data/monsterData';
 import { hasPrayerRestorationEnhancement } from '../data/prayerRestoration';
@@ -3844,10 +3846,7 @@ export class SimulationEngine {
     // appear. applyEffects only mutates HP silently, so emit the visual event
     // here. Damage is clamped to the 1-HP floor handleSelfDamage enforces.
     const hasSelfDamage = filteredEffects.some(
-      (effect) =>
-        effect.op === 'self_damage' ||
-        effect.op === 'self_damage_formula' ||
-        (effect.op === 'overload' && effect.selfDamageHits > 0),
+      (effect) => effect.op === 'self_damage' || effect.op === 'self_damage_formula',
     );
     if (effectApplied && hasSelfDamage) {
       const selfDamageDealt = Math.max(0, state.playerHP - newState.playerHP);
@@ -4088,6 +4087,19 @@ export class SimulationEngine {
             selfDamageHitsRemaining: nextData.selfDamageHitsRemaining - 1,
             nextSelfDamageTick: nextData.nextSelfDamageTick + nextData.selfDamageIntervalTicks,
           };
+        }
+        // The shock a hit lands after. Not a hit itself: no flinch, and the player's own attack
+        // on the tick keeps the slot (`describePlayerPrimaryEvents`).
+        if (
+          player.alive &&
+          nextData.selfDamageHitsRemaining > 0 &&
+          currentTick === nextData.nextSelfDamageTick - nextData.selfDamageHitDelayTicks
+        ) {
+          this.tickEvents.emit({
+            type: 'player_graphic_applied',
+            spotAnimId: OVERLOAD_SHOCK_SPOTANIM_ID,
+            sequenceId: OVERLOAD_SHOCK_SEQ_ID,
+          });
         }
         if (
           player.alive &&

@@ -95,7 +95,10 @@ export interface EngineRunBootstrap {
 // Version 31: a red-X interaction holds the NPC the player stands under only if it is the NPC the
 // player last attacked or clicked an option on, so a pending Take no longer holds any NPC, and a
 // scenery-object click joins the red-X interactions. Version 30 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 31;
+// Version 32: Overload (+) shocks the player 2, 4, 6, 8 and 10 ticks after the drink, each hit landing
+// a tick after its shock, instead of hitting on the drink tick and every 2 ticks after. Version 31
+// plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 32;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;
