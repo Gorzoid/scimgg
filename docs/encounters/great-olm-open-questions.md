@@ -736,6 +736,9 @@ small recurring gains, separate from the pre-final head damage restoration in it
       the later timing a fall comes on a drop tick, and that drop still falls. The simulator does the
       same. A phase jump, a restart and victory clear the stream with every other hazard (policy;
       victory: item 19).
+    - *A bomb's blast through a Flame Wall*: no live kill or RSProx capture has a Flame Wall standing
+      at any bomb's detonation, though P3 and the Head Phase can have both. The simulator hits by
+      distance alone, wall or not, with no field-of-view check (policy).
     - *Trimmed cache*: spotanims `40`, `246`, `1352` and `1353`, LOC `29766` and sounds `324` and
       `3120` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.
