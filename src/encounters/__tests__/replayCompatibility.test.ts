@@ -1508,8 +1508,10 @@ describe('taking over a Great Olm Crystal phase run', () => {
       expect(cueTicks(recordedCues, detonations)[0]).toBe(58);
     } else {
       const dropTicks = cueTicks(recordedCues, drops);
-      expect(dropTicks.filter((tick) => tick < handoff).length).toBeGreaterThan(0);
-      expect(dropTicks.filter((tick) => tick > handoff).length).toBeGreaterThan(0);
+      // The drops either side of the handoff.
+      expect([dropTicks.filter((tick) => tick < handoff).at(-1), dropTicks.find((tick) => tick > handoff)]).toEqual([
+        133, 135,
+      ]);
     }
     expect(takenOver).toEqual(recorded);
     expect(takenOverCues).toEqual(recordedCues);
