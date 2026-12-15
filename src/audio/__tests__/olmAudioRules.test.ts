@@ -272,7 +272,7 @@ describe('olmAudioRules', () => {
           spotAnimId: OLM_SPOTANIMS.targetedCrystalShatter,
           target: { kind: 'tile', position: [35, 44] },
           delayCycles: 0,
-          height: 0,
+          height: 10,
         },
         {
           spotAnimId: OLM_SPOTANIMS.burnSpot,
@@ -393,12 +393,18 @@ describe('olmAudioRules', () => {
       graphics,
     });
 
-    // RSProx: the head's 1784 once a cast, and each bomb's 3120 on its tile, timed to its landing.
-    expect(resolve(visual([lob, { ...lob, target: { kind: 'tile', position: [30, 47] } }], []))).toMatchObject({
+    // RSProx: the head's 1784 once a cast, and each bomb's 3120 on its tile, timed to its own landing
+    // (5 tiles from the mouth [38, 44]: 96 cycles; 8 tiles: 126).
+    const farLob = {
+      ...lob,
+      target: { kind: 'tile' as const, position: [30, 47] as [number, number] },
+      endDelayCycles: 126,
+    };
+    expect(resolve(visual([lob, farLob], []))).toMatchObject({
       sound: [
         { id: 1784, delayCycles: 12, position: [38.5, 44.5], range: 15, channel: 'area' },
         { id: 3120, delayCycles: 96, position: [33, 41], range: 10, channel: 'area' },
-        { id: 3120, delayCycles: 96, position: [30, 47], range: 10, channel: 'area' },
+        { id: 3120, delayCycles: 126, position: [30, 47], range: 10, channel: 'area' },
       ],
     });
     // The same spotanim falling undelayed from the ceiling is an ambient crystal, which has none.
