@@ -69,7 +69,12 @@ export function buildGreatOlmControls(): EncounterControls {
         ],
       },
       { key: 'olmAttacks', label: 'Olm Attacks' },
-      { key: 'olmSpecials', label: 'Specials & Elements', dependsOn: 'olmAttacks' },
+      {
+        key: 'olmSpecials',
+        label: 'Special Attacks',
+        dependsOn: 'olmAttacks',
+        info: 'Turn this off to limit Olm to standard attacks and Prayer Spheres.',
+      },
       {
         key: 'olmMageHandDead',
         label: 'Start 4:1 (Mage Dead)',
