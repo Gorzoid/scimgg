@@ -600,22 +600,33 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
       must be re-trimmed (`fetch-cache`) before they show and play in a build.
 
-31. **Douse requirement and range**: in the game the Fire's `Douse` option casts a water or ice spell
-    the player has the runes for (RSProx `sub-3285`) or uses a watering can, and otherwise fails with
-    "The magical fire doesn't seem likely to be affected by anything you're carrying." (the watering
-    can and the failure line observed in live kills). It works at range, on the click's tick with no
-    approach: observed in live group raids from 1 to 8 tiles with a spell (8 tiles in 3 of 20
-    recorded douses) and 1 or 2 with a watering can. The four solo douses in RSProx (`sub-3282`,
-    `sub-3285` twice, the Challenge Mode `sub-3389`) were all from 1 tile, two of them from a diagonal
-    tile. Whether the
-    range, line of sight or another rule limits it is not known. The simulator walks the player to an
-    edge-adjacent tile and douses on arrival, whatever the player carries
-    ([policy](./great-olm-policy.md)). Which spells qualify and how the spell's cast, its animation and
-    its runes fit in are unsettled; checking the inventory needs player state the encounter does not
-    read today. The game also shows the spell itself, which the simulator does not: in `sub-3282@7286`
-    a Water Strike douse plays the cast (seq `9144`, graphic `93`), projectile `94` to the Fire, its
-    impact `95` (delay 60, height 32) on the Fire's tile and sound `212` (delay 60, range 10) beside
-    `1876`; the simulator sends only `1876` and the chat line.
+31. **Douse (partly settled)**: what a Douse uses, from where, and what a failure does are settled
+    from RSProx and live kills ([facts](./great-olm-facts-spec.md), Flame Wall, Douse) and modeled
+    ([policy](./great-olm-policy.md), Flame Wall). Still open:
+    - *Spell or vessel first*: no recording has a player carrying both a castable spell and a water
+      vessel; the simulator casts the spell.
+    - *Vial of water*: no source says a Vial of water douses; the simulator takes the maintainer's
+      account of the game (it does, from beside the Fire, and is used up to a Vial). Buckets, jugs and
+      bowls of water are not known either way and do not douse.
+    - *Gricoller's can*: how many of its charges a douse takes; the simulator does not model them. What
+      a Water-filled gourd vial leaves is not stated either (the simulator leaves an Empty gourd vial).
+    - *Range and line of sight*: no spell douse was seen beyond 10 tiles (9 by the recording player, 10
+      by another), and lines through a standing Fire did not stop it; the simulator uses the spell
+      range, 10, with line of sight.
+    - *The failure line*: it came on 2 to 4 consecutive ticks while the interaction stayed on the Fire;
+      the recordings carry no clicks, so a retry every tick cannot be told from repeated clicks. The
+      simulator sends it once a click. On the Ancient book one failure first named the Magic level of
+      each ice spell whose runes the player had ("You need a Magic level of 82 to cast this spell.",
+      then 94's); on the standard book one with Water Wave's runes at too low a level did not. The
+      simulator sends the failure line alone.
+    - *An Ice Barrage on two Fires*: in one live kill a player cast what looks like a real Ice Barrage
+      (seq `10092`, projectile `368` from above the Fire, impact `369` on it and on the Fire beside it),
+      and both Fires went a tick after the rest of their wall, as doused Fires do. Whether a spell can be
+      cast on a Fire, or a Douse can use the autocast spell and its area, is not known; the simulator
+      does neither.
+    - *Humidify*: it douses in the game (Wiki; 5 observed, Lunar) and waits for the Lunar spellbook, which
+      the simulator does not have: once it exists, add Humidify to `DOUSE_SPELLS.lunar`
+      (`src/encounters/greatOlm/douse.ts`; [policy](./great-olm-policy.md), Flame Wall).
 
 32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
     - *Leap and scorch samples*: every leap and scorch sample comes from a group raid: live kills at
