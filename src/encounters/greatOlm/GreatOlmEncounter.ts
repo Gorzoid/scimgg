@@ -3087,7 +3087,9 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * A bomb's detonation: its LOC goes, `40` plays on its tile, and each bomb in range of the start-of-tick
-   * tile hits separately.
+   * tile hits separately. The hit is judged and dealt here, with no earlier calculation point (no
+   * `hpAtCalculation`): who is in range can change up to the detonation tick, and the graphic and the hit
+   * come together (live kills).
    */
   private stepCrystalBombs(
     ctx: EncounterContext,
@@ -3224,7 +3226,7 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * Lands {@link OLM_FALLING_CRYSTAL_LAND_TICKS} ticks after its wave: 16–25 on the tile, 10–16 on the 8
    * around it. A targeted crystal lands {@link OLM_TARGETED_CRYSTAL_LAND_TICKS} after its drop and hits
-   * its own tile only.
+   * its own tile only, judged and dealt on landing like a Crystal Bomb's (no `hpAtCalculation`).
    */
   private stepFallingCrystals(
     ctx: EncounterContext,

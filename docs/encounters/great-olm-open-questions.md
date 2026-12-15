@@ -708,15 +708,17 @@ small recurring gains, separate from the pre-final head damage restoration in it
     captures and live kills (great-olm-facts-spec.md). A Crystal Bomb's 6 to 9 ticks between landing
     and detonation are the time left after its flight, as every bomb of a cast detonates at cast + 11
     (+ 10 in the other delayed-action timing). Still open:
-    - *Damage on a bomb's own tile*: `15 * (4 - d)` fits 15 at 3 tiles, 30 at 2 and the HP-capped 39
-      at 1 seen in live kills at raid scales 2–9 and the Wiki's "increasing by an additional 15
-      damage for every tile closer"; no recorded player stood on a bomb, so the simulator's 60 there
-      is extrapolated. The RSProx captures read 13 and 26 at raid scales 1 and 54 alike, which are 15
+    - *Damage on a bomb's own tile*: `15 * (4 - d)` fits what live kills show at raid scales 2–23
+      (15 at 3 tiles, 30 at 2, a clean 45 at 1 at raid scale 7, and 39 at 1 that killed a player at
+      39 HP) and the Wiki's "increasing by an additional 15 damage for every tile closer". No
+      recorded player was on a bomb at detonation, though players do stand on landed bombs, so the
+      simulator's 60 there is extrapolated. The RSProx captures read 13 and 26 at raid scales 1 and 54 alike, which are 15
       and 30 under the 15% damage reduction found for Crystal Burst (item 14), and are not used for
       damage.
-    - *Targeted crystal damage range*: live kills show 9–20 over 61 hits (one 9), pooled over raid
-      scales 1–15 with the same spread at each (scale 1: 14 and 19); the Wiki gives "up to 15-20".
-      The simulator rolls 10–20.
+    - *Targeted crystal damage range*: live kills show 10–20 on 73 of 74 lone hits, pooled over raid
+      scales 1–23 with the same spread at each (scale 1: 14 and 19); the 74th, a 9, killed a player
+      at 9 HP, so the cap, not the roll, set it. The Wiki gives "up to 15-20". The simulator rolls
+      10–20; the minimum at raid scale 1 stays provisional on two hits.
     - *Bomb count by raid scale*: the count follows the raid's hidden scale, not its party size. It is 1
       in P1/P2 and 2 in P3 and the Head Phase at raid scale 1 (RSProx `sub-843`, `sub-3282`, `sub-3285`)
       and at every scale through 7 in live kills (parties of 1–5); one live P1/P2 cast at scale 3 threw

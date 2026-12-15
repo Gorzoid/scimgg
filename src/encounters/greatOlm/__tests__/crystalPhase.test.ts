@@ -8,7 +8,9 @@ import { OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID, OLM_SPOTANIMS } from '../../
 import type { Coordinate } from '../../../types/simulation';
 import { isOlmMainFloorTile, OLM_TARGETED_CRYSTALS_CAST_EVENT, olmMouthTile } from '../constants';
 import {
+  OLM_CRYSTAL_BOMB_HITS,
   OLM_CRYSTAL_BOMB_LIVE_LOBS,
+  OLM_TARGETED_CRYSTAL_LETHAL_HIT,
   OLM_TARGETED_CRYSTALS_FALL_TRACE,
   OLM_TARGETED_CRYSTALS_THROUGH_FALLS,
 } from './fixtures/olmCrystalPhaseCapture';
@@ -108,6 +110,8 @@ describe('Great Olm Crystal phase', () => {
       expect(damage).toBeLessThanOrEqual(20);
     }
     expect(hitLines).toEqual(dropOffsets.map((o) => o + 2));
+    // The one live hit under 10 was capped by the player's HP, not a lower roll.
+    expect(OLM_TARGETED_CRYSTAL_LETHAL_HIT.damage).toBe(Math.min(10, OLM_TARGETED_CRYSTAL_LETHAL_HIT.hpBefore));
   });
 
   it("drops each targeted crystal on the target's start-of-tick tile and hits only a player who starts the landing tick on it", () => {
@@ -281,32 +285,47 @@ describe('Great Olm Crystal phase', () => {
   });
 
   it('deals 15 per tile inside 3 tiles of a Crystal Bomb, judged on the start-of-tick tile', () => {
-    // [Chebyshev distance at the start of the detonation tick, step taken during it, expected damage].
-    const cases: [number, 'stay' | 'onto', readonly number[]][] = [
-      [0, 'stay', [60]],
-      [1, 'stay', [45]],
-      [2, 'stay', [30]],
-      [3, 'stay', [15]],
-      [4, 'stay', []],
+    // [Chebyshev distance at the start of the detonation tick, cardinal or diagonal, step taken during it,
+    // expected damage].
+    const cases: [number, 'cardinal' | 'diagonal', 'stay' | 'onto', readonly number[]][] = [
+      [0, 'cardinal', 'stay', [60]],
+      [1, 'cardinal', 'stay', [45]],
+      [2, 'cardinal', 'stay', [30]],
+      [3, 'cardinal', 'stay', [15]],
+      [4, 'cardinal', 'stay', []],
+      // The range is a square: (3, 3) off is 3 tiles, as live kills show (fixture `OLM_CRYSTAL_BOMB_HITS`).
+      [1, 'diagonal', 'stay', [45]],
+      [3, 'diagonal', 'stay', [15]],
+      [4, 'diagonal', 'stay', []],
       // Stepping onto the bomb on its detonation tick does not change the damage.
-      [2, 'onto', [30]],
-      [4, 'onto', []],
+      [2, 'cardinal', 'onto', [30]],
+      [4, 'cardinal', 'onto', []],
     ];
-    for (const [distance, step, expected] of cases) {
+    for (const [distance, direction, step, expected] of cases) {
       const engine = makeEngine({}, [32, 44], 33);
       const castTick = engine.currentTick;
       engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
-      while ((olmState(engine).crystalBombs ?? []).length === 0) stepTick(engine, [32, 44]);
+      advanceToTick(engine, castTick + 5, [32, 44]);
       const [bomb] = olmState(engine).crystalBombs ?? [];
-      const stand = (
-        [
-          [bomb.x - distance, bomb.y],
-          [bomb.x + distance, bomb.y],
-          [bomb.x, bomb.y - distance],
-          [bomb.x, bomb.y + distance],
-        ] as Coordinate[]
-      ).find(([x, y]) => isOlmMainFloorTile(x, y) && y >= 35);
-      if (!stand) throw new Error(`No floor tile ${distance} from the bomb`);
+      if (!bomb) throw new Error('The bomb had not landed by cast + 5');
+      const offsets: Coordinate[] =
+        direction === 'cardinal'
+          ? [
+              [-distance, 0],
+              [distance, 0],
+              [0, -distance],
+              [0, distance],
+            ]
+          : [
+              [-distance, -distance],
+              [-distance, distance],
+              [distance, -distance],
+              [distance, distance],
+            ];
+      const stand = offsets
+        .map(([dx, dy]): Coordinate => [bomb.x + dx, bomb.y + dy])
+        .find(([x, y]) => isOlmMainFloorTile(x, y) && y >= 35);
+      if (!stand) throw new Error(`No floor tile ${distance} ${direction} from the bomb`);
       advanceToTick(engine, castTick + 10, stand);
       expect(engine.getState().playerPosition).toEqual(stand);
       const tick = stepTick(engine, step === 'onto' ? [bomb.x, bomb.y] : stand);
@@ -322,6 +341,25 @@ describe('Great Olm Crystal phase', () => {
   });
 
   it('hits once per Crystal Bomb in range', () => {
+    // Live kills: one hit per bomb within 3 tiles (Chebyshev) at 15 * (4 - d), capped only by the HP left.
+    for (const { note, hpBefore, bombOffsets, damage } of OLM_CRYSTAL_BOMB_HITS) {
+      let hp = hpBefore;
+      const expected = bombOffsets
+        .map((offset) => chebyshevDistance(offset, [0, 0]))
+        .filter((d) => d <= 3)
+        .map((d) => 15 * (4 - d))
+        .sort((a, b) => a - b)
+        .map((full) => {
+          const dealt = Math.min(full, hp);
+          hp -= dealt;
+          return dealt;
+        });
+      expect(
+        [...damage].sort((a, b) => a - b),
+        note,
+      ).toEqual(expected);
+    }
+
     // A pair lands one bomb in each half of the faced floor; take the first cast whose two are close
     // enough for one tile to be in range of both.
     for (let seed = 1; seed <= 40; seed++) {

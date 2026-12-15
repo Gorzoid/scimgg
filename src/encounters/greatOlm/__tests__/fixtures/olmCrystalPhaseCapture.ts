@@ -119,6 +119,62 @@ export const OLM_CRYSTAL_BOMB_LIVE_LOBS: readonly OlmCrystalBombLiveLobs[] = [
 ];
 
 /**
+ * Observed in live kills: Crystal Bomb detonations on the recording player, with every bomb of the cast as
+ * its offset from the tile the player started the detonation tick on, the player's HP then and the hits.
+ */
+export interface OlmCrystalBombHit {
+  readonly note: string;
+  readonly hpBefore: number;
+  readonly bombOffsets: readonly Coordinate[];
+  readonly damage: readonly number[];
+}
+
+export const OLM_CRYSTAL_BOMB_HITS: readonly OlmCrystalBombHit[] = [
+  {
+    note: 'clean 45 at 1 tile (raid scale 7)',
+    hpBefore: 96,
+    bombOffsets: [
+      [-4, 3],
+      [-1, 1],
+    ],
+    damage: [45],
+  },
+  {
+    note: 'lethal at 1 tile: 39 of 45',
+    hpBefore: 39,
+    bombOffsets: [
+      [1, -1],
+      [4, 5],
+    ],
+    damage: [39],
+  },
+  {
+    note: 'two bombs in range, a hit from each',
+    hpBefore: 66,
+    bombOffsets: [
+      [2, -3],
+      [2, 2],
+    ],
+    damage: [15, 30],
+  },
+  {
+    note: 'diagonal 3 tiles: in the square range',
+    hpBefore: 60,
+    bombOffsets: [
+      [-3, -3],
+      [-2, 4],
+    ],
+    damage: [15],
+  },
+];
+
+/**
+ * Observed in live kills: the one lone Targeted Falling Crystals hit under 10 of 74 (the rest 10 to 20) was
+ * a 9 on a player at 9 HP, so it was capped by the player's HP.
+ */
+export const OLM_TARGETED_CRYSTAL_LETHAL_HIT = { hpBefore: 9, damage: 9 } as const;
+
+/**
  * Observed in live kills: every Targeted Falling Crystals cast still running when the head fell at a P1/P2
  * transition (5 casts, 7 recorded views). `fallOffset` is the head's fall seq `7348`, in ticks after the
  * cast; `timing` is Olm's delayed-action timing at the time. Every one dropped and shattered all 11.
