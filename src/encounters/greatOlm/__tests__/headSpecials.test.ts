@@ -4,7 +4,7 @@ import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import { OLM_HEAD_ACTOR_ID, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { Coordinate } from '../../../types/simulation';
-import type { OlmElement, OlmElementState, OlmPhase } from '../constants';
+import type { OlmElement, OlmElementState, OlmHeadDirection, OlmPhase, OlmSide } from '../constants';
 import type { GreatOlmEncounter } from '../GreatOlmEncounter';
 import {
   chooseHeadAttack,
@@ -244,6 +244,59 @@ describe('Great Olm head specials', () => {
       }
     });
 
+    it('nulls mid-room Flame Walls when either wall row lies outside the head FOV without starting cooldowns', () => {
+      // Side facing (LEFT/RIGHT) nulls y=44 (one wall row crosses center onto the unseen side:
+      // RSProx sub-843@1594 West LEFT [30, 44]; outside.wiki 9dFJU@4833/@4849, WyrlE3@7137/@7257, jIIXyB@9049).
+      // MIDDLE facing (FOV 39..49) nulls y=39 (y-1=38 outside) and y=49 (y+1=50 outside).
+      const skipCases: readonly { side: OlmSide; headDirection: OlmHeadDirection; playerPos: Coordinate }[] = [
+        { side: 'west', headDirection: 'LEFT', playerPos: [30, 44] },
+        { side: 'west', headDirection: 'RIGHT', playerPos: [28, 44] },
+        { side: 'east', headDirection: 'LEFT', playerPos: [37, 44] },
+        { side: 'east', headDirection: 'RIGHT', playerPos: [37, 44] },
+        { side: 'east', headDirection: 'MIDDLE', playerPos: [33, 39] },
+        { side: 'east', headDirection: 'MIDDLE', playerPos: [33, 49] },
+        { side: 'west', headDirection: 'MIDDLE', playerPos: [33, 39] },
+        { side: 'west', headDirection: 'MIDDLE', playerPos: [33, 49] },
+      ];
+      for (const { side, headDirection, playerPos } of skipCases) {
+        for (const specials of [true, false]) {
+          const { fired, draws, internals } = encounterHeadAttack(specials, 1, rolls, {
+            element: 'flame',
+            side,
+            headDirection,
+            playerPos,
+          });
+          expect(fired, `${side} ${headDirection} ${playerPos} specials=${specials}`).toEqual(
+            specials ? [] : ['fireStandardAutoAttack'],
+          );
+          expect(draws).toBe(3);
+          expect(internals.phaseHeadAttackCount).toBe(OPENING_LOCKOUT_ATTACKS + 1);
+          expect(internals.headAttackReadyAt).toEqual(initialHeadAttackReadyAt());
+        }
+      }
+
+      // Same rows spawn normally when the head faces a direction whose FOV contains both wall rows:
+      // y=44 facing MIDDLE (walls 43,45), y=39 facing South (walls 38,40), y=49 facing North (walls 48,50).
+      const validCases: readonly { side: OlmSide; headDirection: OlmHeadDirection; playerPos: Coordinate }[] = [
+        { side: 'east', headDirection: 'MIDDLE', playerPos: [33, 44] },
+        { side: 'west', headDirection: 'MIDDLE', playerPos: [33, 44] },
+        { side: 'east', headDirection: 'RIGHT', playerPos: [35, 39] },
+        { side: 'west', headDirection: 'LEFT', playerPos: [30, 39] },
+        { side: 'east', headDirection: 'LEFT', playerPos: [35, 49] },
+        { side: 'west', headDirection: 'RIGHT', playerPos: [30, 49] },
+      ];
+      for (const { side, headDirection, playerPos } of validCases) {
+        const { fired, internals } = encounterHeadAttack(true, 1, rolls, {
+          element: 'flame',
+          side,
+          headDirection,
+          playerPos,
+        });
+        expect(fired, `${side} ${headDirection} ${playerPos}`).toEqual(['startFlameWall']);
+        expect(internals.headAttackReadyAt).toMatchObject({ sharedElemental: 6, flameWall: 13 });
+      }
+    });
+
     it('never falls back to Life Siphon in the Head Phase', () => {
       // The Life Siphon roll (0.01) would succeed if it were drawn.
       const { fired, draws } = encounterHeadAttack(true, 'head', [0.5, 0.05, 0.5, 0.01], {
@@ -379,6 +432,8 @@ describe('Great Olm head specials', () => {
 type HeadAttackInternals = {
   random: () => number;
   phase: OlmPhase;
+  side: OlmSide;
+  headDirection: OlmHeadDirection;
   element: OlmElementState;
   phaseHeadAttackCount: number;
   headAttackReadyAt: HeadAttackReadyAt;
@@ -395,9 +450,19 @@ function encounterHeadAttack(
   specials: boolean,
   phase: OlmPhase,
   rolls: readonly number[],
-  { element = 'acid', playerPos = STAND }: { element?: OlmElementState; playerPos?: Coordinate } = {},
+  {
+    element = 'acid',
+    playerPos = STAND,
+    side = 'east',
+    headDirection = 'MIDDLE',
+  }: {
+    element?: OlmElementState;
+    playerPos?: Coordinate;
+    side?: OlmSide;
+    headDirection?: OlmHeadDirection;
+  } = {},
 ) {
-  const engine = createOlmTestEngine(STAND, { olmSpecials: specials, olmElement: 'acid' }, 1);
+  const engine = createOlmTestEngine(STAND, { olmSpecials: specials, olmElement: 'acid', olmSide: side }, 1);
   const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
   const internals = encounter as unknown as HeadAttackInternals;
   const fired: string[] = [];
@@ -417,6 +482,8 @@ function encounterHeadAttack(
   let draws = 0;
   internals.random = () => rolls[draws++] ?? 0.99;
   internals.phase = phase;
+  internals.side = side;
+  internals.headDirection = headDirection;
   internals.element = element;
   internals.phaseHeadAttackCount = OPENING_LOCKOUT_ATTACKS;
   const world = Reflect.get(engine, 'worldState') as WorldState;

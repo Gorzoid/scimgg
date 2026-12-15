@@ -77,6 +77,7 @@ import {
   buildOlmArenaConfig,
   canSpawnOlmFlameWallAt,
   GREAT_OLM_KIND,
+  hasOlmFlameWallRoom,
   isInOlmFov,
   isOlmElement,
   isOlmMainFloorTile,
@@ -1388,8 +1389,8 @@ export class GreatOlmEncounter implements Encounter {
         return { gameEvents: [] };
       }
       case 'trigger-flame-wall': {
-        // On a Flame Skip row it does nothing, as a real cast does; like the other triggers it sends no
-        // message of its own (great-olm-policy.md, Flame Wall).
+        // On an edge row (`y <= 35` or `y >= 51`) it does nothing, as a real cast does; ignores head
+        // facing so the trigger works with `Olm Attacks` off (great-olm-policy.md, Flame Wall).
         if (head) {
           this.startFlameWall(ctx.playerPos, ctx.tick, visuals);
         }
@@ -1717,7 +1718,11 @@ export class GreatOlmEncounter implements Encounter {
     switch (choice.kind) {
       case 'elemental':
       case 'lifeSiphon':
-        if (choice.kind === 'elemental' && choice.id === 'flameWall' && !canSpawnOlmFlameWallAt(ctx.playerPos)) {
+        if (
+          choice.kind === 'elemental' &&
+          choice.id === 'flameWall' &&
+          !canSpawnOlmFlameWallAt(ctx.playerPos, this.headDirection, this.side)
+        ) {
           if (mechanics.olmSpecials === false) this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
           return;
         }
@@ -2011,12 +2016,12 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * Flame Wall: walls on the rows either side of the target's start-of-tick row, with no chat line: two
    * `1347` from the mouth to the far wall's tile on each wall row, then a `1348` from there to each of
-   * the row's other 9 tiles (RSProx: every cast sends all 18). On a row with no room for both walls (a
-   * Flame Skip, {@link canSpawnOlmFlameWallAt}) it sends nothing; a real cast never gets here then
-   * ({@link performHeadAttack}), but the debug trigger does.
+   * the row's other 9 tiles (RSProx: every cast sends all 18). On an edge row with no floor room for
+   * both walls ({@link hasOlmFlameWallRoom}) it sends nothing; a real cast also requires both wall rows
+   * inside the head's current FOV ({@link canSpawnOlmFlameWallAt} in {@link performHeadAttack}).
    */
   private startFlameWall(playerPos: Coordinate, castTick: number, visuals: VisualBatch): void {
-    if (!canSpawnOlmFlameWallAt(playerPos)) return;
+    if (!hasOlmFlameWallRoom(playerPos)) return;
     const corridorY = playerPos[1];
     const farWallX = this.side === 'east' ? OLM_ARENA_RECT.minX : OLM_ARENA_RECT.maxX;
     const stepX = this.side === 'east' ? 1 : -1;

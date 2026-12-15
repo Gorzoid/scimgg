@@ -13,7 +13,14 @@ import {
   OLM_SPOTANIMS,
 } from '../../../npcs/olm/constants';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { OLM_FIRE_DOUSED_EVENT, OLM_PHASE_ANIM_EVENT, type OlmElementState } from '../constants';
+import {
+  canSpawnOlmFlameWallAt,
+  OLM_FIRE_DOUSED_EVENT,
+  OLM_PHASE_ANIM_EVENT,
+  type OlmElementState,
+  type OlmHeadDirection,
+  type OlmSide,
+} from '../constants';
 import type { GreatOlmEncounter } from '../GreatOlmEncounter';
 import {
   chatLinesOf,
@@ -574,6 +581,73 @@ describe('Great Olm Flame phase', () => {
     expect(followUps.length).toBeGreaterThan(0);
     // Under 20 ticks is 2 head attacks later at the usual 8-tick spacing.
     expect(Math.min(...followUps)).toBeLessThan(20);
+  });
+
+  it('nulls mid-room Flame Walls on head-FOV boundary rows (y=44 facing side; y=39/49 facing MIDDLE)', () => {
+    // Exhaustive boundary check on canSpawnOlmFlameWallAt:
+    // - South (East RIGHT / West LEFT, FOV 34..44): valid 36..43; y=35 and y=44 fail.
+    // - North (East LEFT / West RIGHT, FOV 44..52): valid 45..50; y=44 and y=51 fail.
+    // - MIDDLE (FOV 39..49): valid 40..48; y=39 and y=49 fail.
+    const validRanges: readonly [OlmSide, OlmHeadDirection, number, number][] = [
+      ['east', 'RIGHT', 36, 43],
+      ['west', 'LEFT', 36, 43],
+      ['east', 'LEFT', 45, 50],
+      ['west', 'RIGHT', 45, 50],
+      ['east', 'MIDDLE', 40, 48],
+      ['west', 'MIDDLE', 40, 48],
+    ];
+    for (const [side, dir, minY, maxY] of validRanges) {
+      for (let y = 34; y <= 52; y++) {
+        expect(canSpawnOlmFlameWallAt([32, y], dir, side), `${side} ${dir} y=${y}`).toBe(y >= minY && y <= maxY);
+      }
+    }
+
+    // Live simulation reproducing RSProx sub-843@1594 (West LEFT on [30, 44]), East LEFT on [35, 44],
+    // and MIDDLE on [33, 39]: whenever the head faces `expectedDir` at tick start while the player
+    // stands on `holdTile`, Flame Wall rolls produce blank attacks with zero walls (re-priming if Olm
+    // randomly turns back to MIDDLE from y=44).
+    for (const { side, primeTile, holdTile, expectedDir, seed } of [
+      {
+        side: 'west' as const,
+        primeTile: [30, 38] as Coordinate,
+        holdTile: [30, 44] as Coordinate,
+        expectedDir: 'LEFT' as const,
+        seed: 103,
+      },
+      {
+        side: 'east' as const,
+        primeTile: [35, 50] as Coordinate,
+        holdTile: [35, 44] as Coordinate,
+        expectedDir: 'LEFT' as const,
+        seed: 104,
+      },
+      {
+        side: 'east' as const,
+        primeTile: [33, 39] as Coordinate,
+        holdTile: [33, 39] as Coordinate,
+        expectedDir: 'MIDDLE' as const,
+        seed: 105,
+      },
+    ]) {
+      const engine = createOlmHazardEngine(
+        { olmAttacks: true, olmSpecials: true, olmStartPhase: 'head', olmSide: side },
+        primeTile,
+        seed,
+      );
+      let readyAttacks = 0;
+      let blanks = 0;
+      for (let t = 1; t <= 480; t++) {
+        const facing = olmState(engine).headDirection === expectedDir;
+        const ready = facing && engine.getState().playerPosition[1] === holdTile[1];
+        engine.advanceTick(facing ? holdTile : primeTile);
+        if (!ready) continue;
+        expect(olmState(engine).flameWalls ?? []).toHaveLength(0);
+        if (headAttackedThisTick(engine)) readyAttacks++;
+        if (isBlankHeadAttack(engine, engine.getLastTickEvents())) blanks++;
+      }
+      expect(readyAttacks, `${side} ${expectedDir} attacks`).toBeGreaterThan(10);
+      expect(blanks, `${side} ${expectedDir} blanks at ${holdTile}`).toBeGreaterThanOrEqual(1);
+    }
   });
 
   it('never shoves the player onto a Flame Wall that starts to block on the same tick', () => {
