@@ -7,6 +7,10 @@ import type { WorldState } from '../../../core/WorldState';
 import { OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { Coordinate } from '../../../types/simulation';
 import { isOlmMainFloorTile, OLM_TARGETED_CRYSTALS_CAST_EVENT, olmMouthTile } from '../constants';
+import {
+  OLM_TARGETED_CRYSTALS_FALL_TRACE,
+  OLM_TARGETED_CRYSTALS_THROUGH_FALLS,
+} from './fixtures/olmCrystalPhaseCapture';
 import { FACED_FLOOR_INDEX_RANGES } from './fixtures/olmSpecialsCapture';
 import {
   advanceToTick,
@@ -335,7 +339,21 @@ describe('Great Olm Crystal phase', () => {
     expect(detonated).toBe(castTick + 11);
   });
 
-  it('stops a Targeted Falling Crystals stream at a P1/P2 head fall', () => {
+  it('runs a Targeted Falling Crystals stream through a P1/P2 head fall to its 11th drop', () => {
+    // Live kills: every cast running at a fall dropped and shattered all 11, on the usual cadence.
+    for (const { timing, fallOffset, dropOffsets, shatterOffsets } of OLM_TARGETED_CRYSTALS_THROUGH_FALLS) {
+      const cadence = Array.from({ length: 11 }, (_, i) => (timing === 'later' ? 2 : 1) + 2 * i);
+      expect(dropOffsets).toEqual(cadence);
+      expect(shatterOffsets).toEqual(cadence.map((o) => o + 2));
+      expect(dropOffsets.filter((o) => o >= fallOffset).length).toBeGreaterThan(0);
+    }
+    const trace = OLM_TARGETED_CRYSTALS_FALL_TRACE;
+    expect(trace.dropTiles).toHaveLength(11);
+    // A drop on the fall tick itself, and a landing after the fall that hit.
+    expect(trace.dropTiles[(trace.fallOffset - 2) / 2]).toEqual(trace.hit.tile);
+    expect(trace.hit.offset).toBe(trace.fallOffset + 2);
+    expect(trace.lastShatterOffset).toBe(24);
+
     const stand: Coordinate = [37, 40];
     const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal', olmMageHandDead: true }, stand, 17);
     engine.setEquipment(LANCE_GEAR);
@@ -347,15 +365,34 @@ describe('Great Olm Crystal phase', () => {
     engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
     let fallTick = -1;
     const drops: number[] = [];
-    while (engine.currentTick < cast + 24) {
+    const shatters: number[] = [];
+    const hits: number[] = [];
+    // The transition's ambient crystals: the same fall from the ceiling, but `1357` with a shadow.
+    const ambient: number[] = [];
+    while (engine.currentTick < cast + 26) {
       const tick = stepTick(engine, stand);
+      const events = engine.getLastTickEvents();
       if (fallTick < 0 && !engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)) fallTick = tick;
-      for (const _ of projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.targetedCrystal)) drops.push(tick);
+      for (const p of projectilesOf(events, OLM_SPOTANIMS.targetedCrystal)) {
+        expect(tileOf(p.target)).toEqual(stand);
+        drops.push(tick);
+      }
+      for (const _ of graphicsOf(events, OLM_SPOTANIMS.targetedCrystalShatter)) shatters.push(tick);
+      if (projectilesOf(events, OLM_SPOTANIMS.fallingCrystal).some((p) => p.startDelayCycles === 0)) ambient.push(tick);
+      for (const h of engine.getState().damageHistory) {
+        if (h.tick === tick && h.source === 'OlmTargetedCrystal') hits.push(tick);
+      }
     }
-    expect(fallTick).toBeGreaterThan(cast + 2);
-    expect(fallTick).toBeLessThan(cast + 22);
     const cadence = Array.from({ length: 11 }, (_, i) => cast + 2 + 2 * i);
-    expect(drops).toEqual(cadence.filter((tick) => tick < fallTick));
+    // The fall lands on a drop tick, as in each of the later timing's live cases, and that drop still comes.
+    expect(cadence.slice(1, -1)).toContain(fallTick);
+    expect(drops).toEqual(cadence);
+    expect(shatters).toEqual(cadence.map((tick) => tick + 2));
+    // The player never moved, so every landing hits, those after the fall included.
+    expect(hits).toEqual(cadence.map((tick) => tick + 2));
+    expect(hits.filter((tick) => tick > fallTick).length).toBeGreaterThan(0);
+    // The transition's waves still start at fall + 6 while the stream runs.
+    expect(ambient[0]).toBe(fallTick + 6);
   });
 
   it('stops a Targeted Falling Crystals stream and clears Crystal Bombs at a phase jump', () => {

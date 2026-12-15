@@ -724,8 +724,14 @@ small recurring gains, separate from the pre-final head damage restoration in it
       Phase at scale 9, 2 and 3 at scale 15, and 4 and 5 in `sub-820` (raid scale 54, four players in
       the Olm room). The rule above scale 7 is not settled (the Wiki's "up to three at most; two for
       smaller groups" is outdated). The simulator implements scale 1.
-    - *Targeted Falling Crystals through a head fall*: no capture has a cast running when the head
-      fell; the simulator stops the remaining drops at a P1/P2 fall (those already dropped land).
+    - *Targeted Falling Crystals through a head fall* (settled): a stream runs on through a P1/P2
+      head fall to its 11th drop. Observed in live kills, 5 casts (7 recorded views) were running
+      when the head fell, at cast + 6, + 10, + 14, + 16 and + 22, across both delayed-action timings.
+      All 11 drops of each fell and shattered on the usual cadence, the last at cast + 22 (+ 21) with
+      its shatter at + 24 (+ 23). That makes 31 drops on or after the fall tick across the views. In
+      the later timing a fall comes on a drop tick, and that drop still falls. The simulator does the
+      same. A phase jump, a restart and victory clear the stream with every other hazard (policy;
+      victory: item 19).
     - *Trimmed cache*: spotanims `40`, `246`, `1352` and `1353`, LOC `29766` and sounds `324` and
       `3120` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.

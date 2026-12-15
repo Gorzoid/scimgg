@@ -87,3 +87,51 @@ export const OLM_TARGETED_CRYSTALS_CASTS: readonly OlmTargetedCrystalsCapture[] 
   {"capture":"sub-3282","tick":7112,"idle":3,"mouth":[38,46],"dropOffsets":[2,4,6,8,10,12,14,16,18,20,22]},
   {"capture":"sub-3285","tick":16574,"idle":2,"mouth":[27,42],"dropOffsets":[1,3,5,7,9,11,13,15,17,19,21]},
 ];
+
+/**
+ * Observed in live kills: every Targeted Falling Crystals cast still running when the head fell at a P1/P2
+ * transition (5 casts, 7 recorded views). `fallOffset` is the head's fall seq `7348`, in ticks after the
+ * cast; `timing` is Olm's delayed-action timing at the time. Every one dropped and shattered all 11.
+ */
+export interface OlmTargetedCrystalsThroughFall {
+  readonly timing: 'later' | 'earlier';
+  readonly fallOffset: number;
+  readonly views: number;
+  readonly dropOffsets: readonly number[];
+  readonly shatterOffsets: readonly number[];
+}
+
+// biome-ignore format: one observed case per line keeps the fixture reviewable
+export const OLM_TARGETED_CRYSTALS_THROUGH_FALLS: readonly OlmTargetedCrystalsThroughFall[] = [
+  {"timing":"later","fallOffset":6,"views":1,"dropOffsets":[2,4,6,8,10,12,14,16,18,20,22],"shatterOffsets":[4,6,8,10,12,14,16,18,20,22,24]},
+  {"timing":"earlier","fallOffset":10,"views":2,"dropOffsets":[1,3,5,7,9,11,13,15,17,19,21],"shatterOffsets":[3,5,7,9,11,13,15,17,19,21,23]},
+  {"timing":"earlier","fallOffset":14,"views":1,"dropOffsets":[1,3,5,7,9,11,13,15,17,19,21],"shatterOffsets":[3,5,7,9,11,13,15,17,19,21,23]},
+  {"timing":"later","fallOffset":16,"views":1,"dropOffsets":[2,4,6,8,10,12,14,16,18,20,22],"shatterOffsets":[4,6,8,10,12,14,16,18,20,22,24]},
+  {"timing":"later","fallOffset":22,"views":2,"dropOffsets":[2,4,6,8,10,12,14,16,18,20,22],"shatterOffsets":[4,6,8,10,12,14,16,18,20,22,24]},
+];
+
+/**
+ * The fall at cast + 6 above, in full (observed in a live kill; tiles local to region 12889). The drops
+ * followed the target, another player, across the west side of the room; the recording player, who stepped
+ * onto the cast + 6 drop's tile on that tick and stayed, was hit by it on landing.
+ */
+export const OLM_TARGETED_CRYSTALS_FALL_TRACE = {
+  fallOffset: 6,
+  /** Every drop's tile, in order, at cast + 2, + 4, ... + 22. */
+  dropTiles: [
+    [28, 51],
+    [28, 49],
+    [29, 50],
+    [28, 50],
+    [28, 46],
+    [28, 44],
+    [28, 40],
+    [28, 38],
+    [32, 36],
+    [31, 35],
+    [29, 36],
+  ] as readonly Coordinate[],
+  /** The hit on the player standing on the cast + 6 drop's tile at the start of its landing tick. */
+  hit: { offset: 8, damage: 15, tile: [29, 50] as Coordinate },
+  lastShatterOffset: 24,
+} as const;

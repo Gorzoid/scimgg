@@ -2851,9 +2851,8 @@ export class GreatOlmEncounter implements Encounter {
     this.pendingAcidSplashes = [];
     // A Deep Burn still in flight is dropped as the spits are (policy: no recording has one).
     this.deepBurnLandTick = null;
-    // The rest of a Targeted Falling Crystals stream stops; crystals already dropped land.
-    this.targetedCrystalsRemaining = 0;
-    this.nextTargetedCrystalTick = Number.POSITIVE_INFINITY;
+    // A Targeted Falling Crystals stream runs on to its 11th drop (live kills: every cast running at a
+    // fall), so it is not cleared here.
     this.queuedDebugSpheres = [];
     this.pendingHeadHeals = [];
     this.lifeSiphons = [];
