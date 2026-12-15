@@ -8,7 +8,7 @@ import {
   setResolvedArenaConfig,
 } from '../../core/constants';
 import { ENGINE_RUN_BOOTSTRAP_VERSION } from '../../core/engineRunConfig';
-import { isEncounterVisualEvent } from '../../core/events/encounterVisual';
+import { type EncounterVisualEvent, isEncounterVisualEvent } from '../../core/events/encounterVisual';
 import { type GameEvent, isCoreEvent } from '../../core/events/types';
 import { VENOM_THRESHOLD } from '../../core/poison';
 import type { ReplayFrame } from '../../core/ReplayRecorder';
@@ -303,12 +303,18 @@ function runScenario(scenario: Scenario): ScenarioRun {
 }
 
 /**
- * Records a run, then rebuilds it through the production takeover path (`reconstructReplayPrefix`: the run config, then the recorded inputs through frame `handoff`) and plays the rest live from the same script. Returns both runs' per-tick records.
+ * Records a run, then rebuilds it through the production takeover path (`reconstructReplayPrefix`: the run config, then the recorded inputs through frame `handoff`) and plays the rest live from the same script. Returns both runs' per-tick records, and the encounter cues (`encounter_visual` events) of every tick the taken-over run played live.
  */
 function runThroughTakeover(
   scenario: Scenario,
   handoff: number,
-): { recorded: string[]; takenOver: string[]; takenOverState: SimulationState } {
+): {
+  recorded: string[];
+  takenOver: string[];
+  takenOverState: SimulationState;
+  recordedCues: string[];
+  takenOverCues: string[];
+} {
   interface Step {
     readonly input: Coordinate;
     readonly actions: EngineAction[];
@@ -352,16 +358,21 @@ function runThroughTakeover(
     });
   };
 
+  const cues = (engine: SimulationEngine): string =>
+    canonical(engine.getLastTickEvents().filter((event) => isEncounterVisualEvent(event)));
+
   const live = build(scenario);
   const runConfig = live.getRunConfig();
   const frames: Pick<ReplayFrame, 'input' | 'actions' | 'events' | 'state'>[] = [
     { input: live.getState().playerPosition, actions: [], events: [], state: live.getState() },
   ];
   const recorded: string[] = [record(live)];
+  const recordedCues: string[] = [cues(live)];
   for (let tick = 1; tick <= scenario.ticks; tick++) {
     const { input, actions } = play(live, tick);
     frames.push({ input, actions, events: [], state: live.getState() });
     recorded.push(record(live));
+    recordedCues.push(cues(live));
   }
 
   const rebuilt = reconstructReplayPrefix(runConfig, frames as ReplayFrame[], handoff, null);
@@ -371,11 +382,14 @@ function runThroughTakeover(
   // The rebuilt engine already stands on the handoff tick: it must match the recording there.
   const takenOver: string[] = recorded.slice(0, handoff);
   takenOver.push(record(rebuilt));
+  // Cues before the first live tick come from the recording itself.
+  const takenOverCues: string[] = recordedCues.slice(0, handoff + 1);
   for (let tick = handoff + 1; tick <= scenario.ticks; tick++) {
     play(rebuilt, tick);
     takenOver.push(record(rebuilt));
+    takenOverCues.push(cues(rebuilt));
   }
-  return { recorded, takenOver, takenOverState: rebuilt.getState() };
+  return { recorded, takenOver, takenOverState: rebuilt.getState(), recordedCues, takenOverCues };
 }
 
 // ---- Baselines ----
@@ -1465,6 +1479,40 @@ describe('taking over a run mid object click', () => {
     // altar's approach tile without using it.
     expect(at(14)).toEqual({ player: [55, 50], boss: [54, 45], objectClick: null });
     expect(at(18)).toMatchObject({ player: [55, 57], objectClick: null });
+  });
+});
+
+describe('taking over a Great Olm Crystal phase run', () => {
+  const crystalPhase = SCENARIOS.find((scenario) => scenario.id === 'great_olm/crystal-phase')!;
+  const cueTicks = (cues: readonly string[], test: (event: EncounterVisualEvent) => boolean): number[] =>
+    cues.flatMap((json, tick) => ((JSON.parse(json) as EncounterVisualEvent[]).some(test) ? [tick] : []));
+  const lobs = (event: EncounterVisualEvent) =>
+    event.projectiles.some((p) => p.spotAnimId === OLM_SPOTANIMS.crystalBombProjectile && p.startDelayCycles > 0);
+  const detonations = (event: EncounterVisualEvent) =>
+    event.graphics.some((g) => g.spotAnimId === OLM_SPOTANIMS.crystalBombExplode);
+  const drops = (event: EncounterVisualEvent) =>
+    event.projectiles.some((p) => p.spotAnimId === OLM_SPOTANIMS.targetedCrystal);
+
+  it.each([
+    // The scenario's first Crystal Bomb is lobbed on tick 47 and shows as its LOC from tick 51.
+    { handoff: 49, between: 'a Crystal Bomb lob and its landing' },
+    // Its Targeted Falling Crystals drop on ticks 129, 131 ... 149.
+    { handoff: 134, between: 'two Targeted Falling Crystals drops' },
+  ])('continues the recorded fight from a handoff between $between', ({ handoff }) => {
+    const { recorded, takenOver, recordedCues, takenOverCues } = runThroughTakeover(crystalPhase, handoff);
+    if (handoff === 49) {
+      const bombs = (record: string) => JSON.parse(record).encounter.crystalBombs ?? [];
+      expect(cueTicks(recordedCues, lobs)[0]).toBe(47);
+      expect(bombs(recorded[handoff]), 'the bomb is in flight at the handoff').toEqual([]);
+      expect(bombs(recorded[handoff + 2]), 'and shown two ticks later').toHaveLength(1);
+      expect(cueTicks(recordedCues, detonations)[0]).toBe(58);
+    } else {
+      const dropTicks = cueTicks(recordedCues, drops);
+      expect(dropTicks.filter((tick) => tick < handoff).length).toBeGreaterThan(0);
+      expect(dropTicks.filter((tick) => tick > handoff).length).toBeGreaterThan(0);
+    }
+    expect(takenOver).toEqual(recorded);
+    expect(takenOverCues).toEqual(recordedCues);
   });
 });
 
