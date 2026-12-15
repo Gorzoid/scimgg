@@ -336,6 +336,21 @@ differ.
 A floor click on an approach tile is an ordinary walk: same route, no hold, no `onLocInteraction`.
 General Graardor's altar and door use this.
 
+## NPCs the player can use
+
+An encounter claims an NPC option that is not an attack (Duke's Feed, the Great Olm's Douse) by
+accepting the `npcInteraction` input in `acceptsInput`. The click replaces the attack, Take or object
+use the player had in hand and is recorded like any other action.
+
+- **Reach.** `getNpcInteractionReach(targetId)` says how near the player must be: a range and a
+  melee reach, through the attack's obstruction test. The default is cardinal contact; the Douse
+  widens it to a spell's range or a diagonal tile. While out of reach the engine walks the player
+  toward the NPC; within a widened reach the player stands still.
+- **Facing.** The player faces the NPC every tick the interaction is pending and on the tick it
+  resolves, as for an attack ([movement and facing](./movement-and-facing.md)).
+- **Arrival.** On the tick the player is in reach after moving, the engine clears the interaction and
+  calls `onNpcInteraction`. What the option does is the encounter's.
+
 ## Winning the fight
 
 `getOutcome()` is the encounter's: `active`, then `resolving` from the decisive tick, then
