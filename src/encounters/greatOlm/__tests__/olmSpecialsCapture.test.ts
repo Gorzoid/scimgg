@@ -28,7 +28,11 @@ import {
 } from '../constants';
 import { olmFacedFloorIndexRange, pickStratifiedFloorTiles } from '../floorTargeting';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
-import { OLM_CRYSTAL_BOMB_CASTS, OLM_TARGETED_CRYSTALS_CASTS } from './fixtures/olmCrystalPhaseCapture';
+import {
+  OLM_CRYSTAL_BOMB_CASTS,
+  OLM_TARGETED_CRYSTAL_AURAS_DISPLACED,
+  OLM_TARGETED_CRYSTALS_CASTS,
+} from './fixtures/olmCrystalPhaseCapture';
 import {
   type CapturedBolt,
   CLAW_SPECIAL_SEQ_TICKS,
@@ -984,6 +988,14 @@ describe('Great Olm Crystal phase against the RSProx captures', () => {
       expect(cast.dropOffsets).toHaveLength(11);
       if (cast.idle === null) continue;
       expect(cast.dropOffsets).toEqual(lateDropOffsets.map((o) => o - (cast.idle === 3 ? 0 : 1)));
+    }
+    // The red aura's nominal pulses, with another graphic on the player taking a pulse's place; the
+    // simulator sends all 12 (great-olm-policy.md).
+    const pulses = Array.from({ length: 12 }, (_, i) => 2 * i);
+    for (const { capture, tick: castTick, auraOffsets, displacedBy } of OLM_TARGETED_CRYSTAL_AURAS_DISPLACED) {
+      expect(OLM_TARGETED_CRYSTALS_CASTS.some((c) => c.capture === capture && c.tick === castTick)).toBe(true);
+      expect([...auraOffsets, ...displacedBy.offsets].sort((a, b) => a - b)).toEqual(pulses);
+      expect(displacedBy.spotAnimId).not.toBe(OLM_SPOTANIMS.targetedCrystalAura);
     }
 
     const engine = makeEngine(17, { olmElement: 'crystal' });

@@ -607,7 +607,10 @@ function tileGraphic(spotAnimId: number, x: number, y: number, delayCycles = 0, 
   return { spotAnimId, target: { kind: 'tile', position: [x, y] }, delayCycles, height };
 }
 
-/** Targeted Falling Crystals' red aura `246` on the target (RSProx). */
+/**
+ * Targeted Falling Crystals' red aura `246` on the target (RSProx), at each of its nominal pulses. The game
+ * sends another graphic on the player instead of a pulse; the simulator sends every pulse (great-olm-policy.md).
+ */
 function targetedCrystalAura(actorId: string): EncounterGraphicCue {
   return {
     spotAnimId: OLM_SPOTANIMS.targetedCrystalAura,

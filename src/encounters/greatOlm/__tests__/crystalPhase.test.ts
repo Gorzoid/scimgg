@@ -86,6 +86,7 @@ describe('Great Olm Crystal phase', () => {
 
     const dropOffsets = Array.from({ length: 11 }, (_, i) => 2 + 2 * i);
     expect(drops.map(([offset]) => offset)).toEqual(dropOffsets);
+    // Every nominal aura pulse, by policy: the game sends another graphic on the player instead of one.
     expect(auras).toEqual([0, ...dropOffsets]);
     for (const [, drop] of drops) {
       // RSProx: sd 0, ed 60, sh 1000, eh 0, slope 10, progress 64, from above a tile next to the target.
