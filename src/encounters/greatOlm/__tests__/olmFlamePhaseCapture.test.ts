@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TimedSound } from '../../../audio/EventAudioPlayer';
 import { olmAudioRules } from '../../../audio/olmAudioRules';
 import { getArenaConfig } from '../../../core/constants';
+import { exactBearing } from '../../../core/coordinates';
 import { isEncounterVisualEvent, type NpcProjectileCue } from '../../../core/events/encounterVisual';
 import type { GameEvent } from '../../../core/events/types';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
@@ -206,9 +207,13 @@ describe('Great Olm Flame phase against the scale-1 captures', () => {
         const projectiles = events.filter(isEncounterVisualEvent).flatMap((ev) => ev.projectiles);
         expect(projectiles.map(asCaptured)).toEqual(spell.projectile ? [spell.projectile] : []);
       }
-      // On the click's tick, from the captured tile, a diagonal one included: no step.
+      // On the click's tick, from the captured tile, a diagonal one included: no step; facing the Fire, as
+      // the captured face target on it that tick.
       expect(lineTick).toBe(clickTick);
       expect(engine.getState().playerPosition).toEqual(douse.playerTile);
+      expect(engine.getState().playerFacingAngle).toBe(
+        exactBearing(douse.fire[0] - douse.playerTile[0], douse.fire[1] - douse.playerTile[1]),
+      );
       // Line + 1: the tile is open, the Fire still stands; line + 2: the Fire is gone.
       engine.advanceTick(engine.getState().playerPosition);
       expect(isWalkable(douse.fire)).toBe(true);

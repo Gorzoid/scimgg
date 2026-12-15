@@ -268,6 +268,12 @@ export type EncounterLocInteraction = { readonly kind: 'locInteraction'; readonl
 export interface NpcInteractionReach {
   readonly range: number;
   readonly meleeReach: MeleeReach;
+  /**
+   * The player faces the NPC every tick the interaction is pending, after moving, and on the tick it
+   * resolves, as while attacking it (`facePlayerTowardNpc`); afterwards the facing stays until the
+   * player moves or acts. Absent, the player faces their steps, as for Duke's Feed.
+   */
+  readonly facesTarget?: true;
 }
 
 /** Standing beside the NPC, as for a melee attack: every interaction an encounter does not widen. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerActor } from '../../../core/actors/PlayerActor';
-import { chebyshevDistance } from '../../../core/coordinates';
+import { chebyshevDistance, exactBearing } from '../../../core/coordinates';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
@@ -14,7 +14,7 @@ import {
   WATERING_CAN_EMPTY_ITEM_ID,
 } from '../../../data/itemIds';
 import { RUNE } from '../../../data/spellRunes';
-import { OLM_FIRE_WALL_NPC_ID } from '../../../npcs/olm/constants';
+import { OLM_FIRE_WALL_NPC_ID, OLM_RIGHT_CLAW_ACTOR_ID } from '../../../npcs/olm/constants';
 import type { Coordinate } from '../../../types/simulation';
 import { OLM_DOUSE_ITEM_METHOD, OLM_FIRE_DOUSED_EVENT } from '../constants';
 import { findDouseMethod } from '../douse';
@@ -265,5 +265,97 @@ describe('Great Olm Douse in the room', () => {
       expect(chatLinesOf(engine.getLastTickEvents())).toEqual([]);
       expect(fireStands(engine, fireId)).toBe(true);
     }
+  });
+});
+
+/** The facing toward the Fire on `fire` from where the player stands. */
+const towardFire = (engine: SimulationEngine, [x, y]: Coordinate): number => {
+  const [px, py] = engine.getState().playerPosition;
+  return exactBearing(x - px, y - py);
+};
+const facing = (engine: SimulationEngine): number => engine.getState().playerFacingAngle;
+
+// RSProx (8 of 8 douses): the click sets the player's face target on the Fire on the tick it douses,
+// and it is reset the next tick; live kills: 50 of 50 douses and failures turn the player to the Fire.
+describe('Great Olm Douse faces the Fire, as an attack does', () => {
+  it('turns toward the Fire it casts at from range, without a step', () => {
+    // Walked north to [32, 47], so facing north; the Fire [32, 39] is south.
+    const engine = wallWithPlayerAt([32, 40], [32, 47], WATER_STRIKE_RUNES);
+    expect(facing(engine)).toBe(1024);
+    douse(engine, [32, 39]);
+    expect(engine.getState().playerPosition).toEqual([32, 47]);
+    expect(facing(engine)).toBe(0);
+  });
+
+  it('turns toward a diagonal Fire it uses a watering can on', () => {
+    const engine = wallWithPlayerAt([32, 44], [32, 44], [WATERING_CAN_8], 'arceuus');
+    playerOf(engine).facing = 0;
+    douse(engine, [33, 45]);
+    expect(dousedThisTick(engine)).toHaveLength(1);
+    expect(facing(engine)).toBe(1280);
+  });
+
+  it('faces the Fire every tick it walks to it, rather than its steps, and on a failure', () => {
+    // Watering can-less, spell-less: walks from [32, 49] beside the Fire [33, 45], south-south-east.
+    const engine = wallWithPlayerAt([32, 44], [32, 49], WATER_STRIKE_RUNES, 'arceuus');
+    engine.applyAction({ type: 'npcInteraction', targetId: fireAt(engine, [33, 45]) });
+    const steps: [Coordinate, number][] = [];
+    for (let t = 0; t < 6; t++) {
+      const from = engine.getState().playerPosition;
+      engine.advanceTick(from);
+      const [x, y] = engine.getState().playerPosition;
+      steps.push([[x, y], exactBearing(x - from[0], y - from[1])]);
+      expect(facing(engine)).toBe(towardFire(engine, [33, 45]));
+      if (chatLinesOf(engine.getLastTickEvents()).some((line) => line.text === DOUSE_FAILED_LINE)) break;
+    }
+    expect(chebyshevDistance(engine.getState().playerPosition, [33, 45])).toBe(1);
+    // Not merely the steps' direction: on some tick the two differ.
+    expect(steps.some(([at, stepBearing]) => stepBearing !== exactBearing(33 - at[0], 45 - at[1]))).toBe(true);
+  });
+
+  it('keeps the facing after the douse until the player moves, then faces their steps', () => {
+    const engine = wallWithPlayerAt([32, 40], [32, 47], WATER_STRIKE_RUNES);
+    douse(engine, [31, 39]);
+    const towardIt = facing(engine);
+    expect(towardIt).toBe(towardFire(engine, [31, 39]));
+    engine.advanceTick([32, 47]);
+    expect(facing(engine)).toBe(towardIt);
+    engine.advanceTick([33, 47]);
+    expect(facing(engine)).toBe(1536);
+  });
+
+  it('drops an attack for good, and neither waits for nor resets the attack timer', () => {
+    const engine = createOlmHazardEngine({ olmSpecials: false }, [35, 44], 32);
+    carryItems(engine, WATER_STRIKE_RUNES);
+    engine.setEquipment({ weapon: 22323 });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
+    const nextAttack = () => engine.getState().playerNextAttackTick;
+    // Attack until an attack lands on a tick the Fires stand, then douse on the very next tick.
+    let attackedOn = -1;
+    for (let t = 0; t < 16 && attackedOn < 0; t++) {
+      const before = nextAttack();
+      engine.advanceTick([35, 44]);
+      const fires = engine.getState().npcs.filter((npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID);
+      if (nextAttack() !== before && fires.length > 0) attackedOn = engine.currentTick;
+    }
+    expect(attackedOn).toBeGreaterThan(0);
+    const timer = nextAttack();
+    expect(timer).toBeGreaterThan(attackedOn + 1);
+    const { tick } = douse(engine, [35, 45]);
+    // Douses a tick after the attack, inside its attack delay, and leaves the timer as it was.
+    expect(tick).toBe(attackedOn + 1);
+    expect(dousedThisTick(engine)).toHaveLength(1);
+    expect(nextAttack()).toBe(timer);
+    expect(engine.getState().attackTarget).toBeNull();
+    // No attack resumes on its own (RSProx: 6 of 6 later attacks came on a new Attack click).
+    while (engine.currentTick < timer + 2) {
+      engine.advanceTick([35, 44]);
+      expect(nextAttack()).toBe(timer);
+    }
+    // Clicked again, it attacks at once: the douse added no delay.
+    engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
+    engine.advanceTick([35, 44]);
+    expect(nextAttack()).toBeGreaterThan(timer);
   });
 });

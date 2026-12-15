@@ -115,6 +115,7 @@ import {
   playerAttackRefusalMessage,
   registerPlayerAttackIntent,
 } from './combat/player/playerAttackIntent';
+import { facePlayerTowardNpc } from './combat/player/playerFacing';
 import { tickSoulreaperDecay } from './combat/player/soulreaper';
 import {
   activateInstantSpecial,
@@ -1756,13 +1757,13 @@ export class SimulationEngine {
       npcMovements,
       setProtectionPrayer,
     );
-    if (
-      interactionNpc &&
-      !this.walkTargetDiscarded &&
-      this.isInNpcInteractionReach(player.position, interactionNpc, this.npcInteractionReach(interactionNpc))
-    ) {
-      player.pendingNpcInteraction = undefined;
-      this.encounter.onNpcInteraction?.({ kind: 'npcInteraction', targetId: interactionNpc.id }, postPlayerMoveCtx);
+    if (interactionNpc && !this.walkTargetDiscarded) {
+      const reach = this.npcInteractionReach(interactionNpc);
+      if (reach.facesTarget) facePlayerTowardNpc(player, interactionNpc);
+      if (this.isInNpcInteractionReach(player.position, interactionNpc, reach)) {
+        player.pendingNpcInteraction = undefined;
+        this.encounter.onNpcInteraction?.({ kind: 'npcInteraction', targetId: interactionNpc.id }, postPlayerMoveCtx);
+      }
     }
     // An object is used on the tick the player stands on one of its approach tiles after moving:
     // the arrival tick, or the next tick for a click made while already standing there.
