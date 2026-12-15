@@ -268,12 +268,6 @@ export type EncounterLocInteraction = { readonly kind: 'locInteraction'; readonl
 export interface NpcInteractionReach {
   readonly range: number;
   readonly meleeReach: MeleeReach;
-  /**
-   * The player faces the NPC every tick the interaction is pending, after moving, and on the tick it
-   * resolves, as while attacking it (`facePlayerTowardNpc`); afterwards the facing stays until the
-   * player moves or acts. Absent, the player faces their steps, as for Duke's Feed.
-   */
-  readonly facesTarget?: true;
 }
 
 /** Standing beside the NPC, as for a melee attack: every interaction an encounter does not widen. */
@@ -999,6 +993,8 @@ export interface Encounter {
    * How near the player must be to a claimed NPC interaction's target, asked each tick the
    * interaction is pending: the player stands still while in reach and otherwise walks toward the
    * NPC. Absent, or `undefined` for a target, is cardinal contact ({@link DEFAULT_NPC_INTERACTION_REACH}).
+   * Whatever the reach, the player faces the NPC while the interaction is pending and on the tick it
+   * resolves, as while attacking it (`SimulationEngine`).
    */
   getNpcInteractionReach?(targetId: ActorId, ctx: EncounterEngineContext): NpcInteractionReach | undefined;
   /** Resolve a claimed non-combat interaction once the player is in its reach ({@link getNpcInteractionReach}). */

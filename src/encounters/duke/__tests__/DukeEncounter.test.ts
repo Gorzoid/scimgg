@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ELYSIAN_SPIRIT_SHIELD_ID } from '../../../core/combat/elysian';
 import { planFirstPartyPlayerAttack } from '../../../core/combat/player/firstPartyPlayerAttack';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
+import { exactBearing } from '../../../core/coordinates';
 import { ReplayRecorder } from '../../../core/ReplayRecorder';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import { ARDER_MUSCA_POISON_ITEM_ID } from '../../../data/itemIds';
@@ -1855,6 +1856,44 @@ describe('Awakened Duke', () => {
       expect(orbVisuals(warned)).toEqual({ orbTile: null, orbBursts: [], orbWarnings: [warning] });
       expect(audioCues(warned)).not.toContainEqual(expect.objectContaining({ cue: 'orbSpawn' }));
     }
+  });
+
+  // An NPC option makes the Warden the player's face target, as an attack does: observed for the Great
+  // Olm's Douse (great-olm-facts-spec.md) and the engine's rule for every NPC interaction.
+  it('faces the Warden every tick it walks to Feed him, on the Feed tick and after', () => {
+    const engine = createDukeRun();
+    const inventory = createEmptyInventory();
+    inventory[0] = { id: ARDER_MUSCA_POISON_ITEM_ID };
+    engine.setInventory(inventory);
+    const away: Coordinate = [26, 47];
+    advanceTo(engine, 4, away);
+    expect(engine.getState().playerPosition).toEqual(away);
+    const towardWarden = () => {
+      const [x, y] = engine.getState().playerPosition;
+      const { position, size } = engine.getState().npcs[0];
+      return exactBearing(position[0] + size / 2 - (x + 0.5), position[1] + size / 2 - (y + 0.5));
+    };
+    const stepBearings: number[] = [];
+    engine.applyAction({ type: 'npcInteraction', targetId: WARDEN_ID });
+    let fedOn = -1;
+    for (let t = 0; t < 10 && fedOn < 0; t++) {
+      const from = engine.getState().playerPosition;
+      engine.advanceTick(from);
+      const [x, y] = engine.getState().playerPosition;
+      if (x !== from[0] || y !== from[1]) stepBearings.push(exactBearing(x - from[0], y - from[1]));
+      expect(engine.getState().playerFacingAngle).toBe(towardWarden());
+      const fed = engine
+        .getLastTickEvents()
+        .some((event) => event.type === 'hitsplat_spawned' && event.hitsplatType === 'poison');
+      if (fed) fedOn = engine.currentTick;
+    }
+    expect(fedOn).toBeGreaterThan(0);
+    expect(stepBearings.length).toBeGreaterThan(0);
+    // Facing the Warden, not the last step.
+    expect(engine.getState().playerFacingAngle).not.toBe(stepBearings.at(-1));
+    const fedFacing = engine.getState().playerFacingAngle;
+    engine.advanceTick(engine.getState().playerPosition);
+    expect(engine.getState().playerFacingAngle).toBe(fedFacing);
   });
 
   // duke-awakened-packet-data-2.txt:420 and -1(incomplete).txt:1361: the wake tick's message. "Duke is

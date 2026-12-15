@@ -1758,9 +1758,13 @@ export class SimulationEngine {
       setProtectionPrayer,
     );
     if (interactionNpc && !this.walkTargetDiscarded) {
-      const reach = this.npcInteractionReach(interactionNpc);
-      if (reach.facesTarget) facePlayerTowardNpc(player, interactionNpc);
-      if (this.isInNpcInteractionReach(player.position, interactionNpc, reach)) {
+      // An NPC option sets the player's face target, as an attack does (`facePlayerTowardNpc`): every
+      // tick the interaction waits, over the steps just taken, and on the tick it resolves. Nothing
+      // re-faces the NPC after that, so the facing holds until the player moves or acts. Observed for
+      // the Great Olm's Douse (RSProx and live kills; great-olm-facts-spec.md) and taken as the game's
+      // rule for every NPC interaction.
+      facePlayerTowardNpc(player, interactionNpc);
+      if (this.isInNpcInteractionReach(player.position, interactionNpc, this.npcInteractionReach(interactionNpc))) {
         player.pendingNpcInteraction = undefined;
         this.encounter.onNpcInteraction?.({ kind: 'npcInteraction', targetId: interactionNpc.id }, postPlayerMoveCtx);
       }

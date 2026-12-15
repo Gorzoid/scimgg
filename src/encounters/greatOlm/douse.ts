@@ -177,11 +177,10 @@ export function findDouseMethod(player: PlayerActor): DouseMethod | null {
 
 /**
  * Where a Douse resolves from: a spell's range with line of sight (the Fires do not block it), or
- * beside the Fire, a diagonal tile included, for a water vessel and for a failure. Every way, the
- * player faces the Fire as if attacking it (`facesTarget`; great-olm-facts-spec.md, Douse).
+ * beside the Fire, a diagonal tile included, for a water vessel and for a failure.
  */
 export function douseReach(player: PlayerActor): NpcInteractionReach {
   return findDouseSpell(player)
-    ? { range: DEFAULT_SPELL_ATTACK_RANGE, meleeReach: 'diagonal', facesTarget: true }
-    : { range: 1, meleeReach: 'diagonal', facesTarget: true };
+    ? { range: DEFAULT_SPELL_ATTACK_RANGE, meleeReach: 'diagonal' }
+    : { range: 1, meleeReach: 'diagonal' };
 }
