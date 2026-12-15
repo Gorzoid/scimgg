@@ -1274,4 +1274,71 @@ describe('OlmSceneCompositor Douse', () => {
       compositor.dispose();
     }
   });
+
+  it.each([
+    { fire: [32, 41] as Coordinate },
+    { fire: [32, 39] as Coordinate },
+    { fire: [33, 41] as Coordinate },
+    { fire: [31, 39] as Coordinate },
+  ])('turns the cast graphic and the projectile of a douse of $fire toward it', async ({ fire }) => {
+    const player: Coordinate = [32, 40];
+    const engine = createOlmHazardEngine({}, player, 32);
+    carryItems(engine, WATER_STRIKE_RUNES, 'standard');
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    const fireNpc = () =>
+      engine
+        .getState()
+        .npcs.find(
+          (npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID && npc.position[0] === fire[0] && npc.position[1] === fire[1],
+        );
+    for (let tick = 0; tick < 8 && !fireNpc(); tick++) engine.advanceTick(player);
+    const target = fireNpc();
+    if (!target) throw new Error(`No Fire on ${fire}`);
+
+    const compositor = new OlmSceneCompositor();
+    compositor.setEncounterRenderConfig(getEncounterRenderConfig('great_olm'));
+    vi.spyOn(compositor['spotAnimRenderer'], 'loadById').mockImplementation((_loader, id) =>
+      installSyntheticSpotAnims(compositor, [id]),
+    );
+    await compositor.loadSpotAnims({} as SpotAnimModelLoader);
+    // Each drawn frame's horizontal facing of the model's front (its local -Z), as a unit vector.
+    const facings = new Map<number, [number, number][]>();
+    try {
+      engine.applyAction({ type: 'npcInteraction', targetId: target.id });
+      for (let step = 0; step < 4; step++) {
+        engine.advanceTick(player);
+        const events = engine.getLastTickEvents();
+        const tick = engine.getState().currentTick;
+        for (let cycle = 0; cycle < 30; cycle++) {
+          const queue = compositor.build(
+            { ...makeRenderContext(engine.getState(), tick + cycle / 30), events },
+            DUMMY_PROJECTION,
+            { width: 800, height: 600, dpr: 1 },
+          );
+          for (const command of queue.commands) {
+            const effect = command.kind === 'mesh3d' && /^effect-(\d+)-f\d+$/.exec(command.meshId);
+            if (!effect || command.kind !== 'mesh3d') continue;
+            const m = command.modelMatrix;
+            const length = Math.hypot(m[8], m[9]);
+            const id = Number(effect[1]);
+            facings.set(id, [...(facings.get(id) ?? []), [-m[8] / length, -m[9] / length]]);
+          }
+        }
+      }
+    } finally {
+      compositor.dispose();
+    }
+    const dx = fire[0] - player[0];
+    const dy = fire[1] - player[1];
+    const toward: [number, number] = [dx / Math.hypot(dx, dy), dy / Math.hypot(dx, dy)];
+    const castFacings = facings.get(93) ?? [];
+    const flightFacings = facings.get(94) ?? [];
+    expect(castFacings.length).toBeGreaterThan(0);
+    expect(flightFacings.length).toBeGreaterThan(0);
+    // The player has turned to the Fire by the cast, so its graphic faces it from the first frame.
+    for (const facing of [...castFacings, ...flightFacings]) {
+      expect(facing[0]).toBeCloseTo(toward[0], 6);
+      expect(facing[1]).toBeCloseTo(toward[1], 6);
+    }
+  });
 });

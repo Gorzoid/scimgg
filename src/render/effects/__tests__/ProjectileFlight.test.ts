@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_REPLAY_PROJECTILE_STEPS, ReplaySafetyError } from '../../../core/replaySafety';
 import type { RenderQueue } from '../../core/commands';
 import { ProjectileFlight, type ProjectileFlightConfig, type ProjectileFlightFrame } from '../ProjectileFlight';
-import { advanceProjectileMotion } from '../projectileMotion';
+import { advanceProjectileMotion, createProjectileMotion } from '../projectileMotion';
 import { ReplayProjectileWork } from '../replayProjectileWork';
 import { SpotAnimRenderer } from '../SpotAnimRenderer';
 
@@ -60,6 +60,49 @@ describe('ProjectileFlight', () => {
     new ProjectileFlight(config).update(renderer, frame);
 
     expect(renderer['activeInstances'].get('flight')?.projectile).toBe(true);
+  });
+
+  it.each([
+    { heading: 'east', delta: [1, 0] },
+    { heading: 'west', delta: [-1, 0] },
+    { heading: 'north', delta: [0, 1] },
+    { heading: 'south', delta: [0, -1] },
+    { heading: 'north-east', delta: [1, 1] },
+    { heading: 'south-west', delta: [-1, -1] },
+    { heading: 'north-west', delta: [-1, 1] },
+    { heading: 'south-east', delta: [1, -1] },
+  ] as const)('points its model along the flight to the $heading, from the first frame', ({ delta }) => {
+    const renderer = rendererFixture();
+    const flight = new ProjectileFlight(config);
+    const from = { ...frame.source, worldX: 20, worldY: 20 };
+    const to = { ...frame.target, worldX: 20 + 5 * delta[0], worldY: 20 + 5 * delta[1] };
+    const horizon = config.endCycleExclusive - config.startCycle;
+    const launched = createProjectileMotion({ source: from, target: to, startOffset: 64, slope: 16 }, horizon);
+    // The model's front is its local -Z (an OSRS model faces south unturned): the matrix's third column, negated.
+    const front = () => {
+      const transform = renderer['activeInstances'].get('flight')?.transform;
+      if (transform?.kind !== 'static') throw new Error('No drawn flight');
+      const m = new Float32Array(16);
+      renderer['fillModelMatrix'](m, transform.value);
+      const length = Math.hypot(m[8], m[9], m[10]);
+      return [-m[8] / length, -m[9] / length, -m[10] / length];
+    };
+    const along = ({ x, y, z }: { x: number; y: number; z: number }) => {
+      const length = Math.hypot(x, y, z);
+      return [x / length, y / length, z / length];
+    };
+
+    const horizontal = Math.hypot(delta[0], delta[1]);
+    for (const elapsed of [0, 20]) {
+      flight.update(renderer, { cycle: config.startCycle + elapsed, source: from, target: to });
+      const [x, y, z] = front();
+      expect(x / Math.hypot(x, y)).toBeCloseTo(delta[0] / horizontal, 5);
+      expect(y / Math.hypot(x, y)).toBeCloseTo(delta[1] / horizontal, 5);
+      // Pitched along its velocity: on the first frame, climbing at the slope's 16/128 of a half-turn.
+      const expected = along(advanceProjectileMotion(launched, elapsed).velocity);
+      expect(z).toBeCloseTo(expected[2], 5);
+      if (elapsed === 0) expect(Math.atan2(z, Math.hypot(x, y))).toBeCloseTo((16 * Math.PI) / 128, 5);
+    }
   });
 
   it('preserves caller style overrides above flight defaults', () => {

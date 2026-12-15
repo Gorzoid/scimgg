@@ -107,6 +107,7 @@ export class ColosseumSceneCompositor extends SceneCompositor {
     { readonly orb: ColosseumHeldOrb; readonly request: OneShotSpotAnimRequest }
   >();
   private heldOrbPlayerPosition: readonly [number, number] = [0, 0];
+  private heldOrbPlayerFacingAngle = 0;
   /** The jump tick the seated Sol's instance was built for (null: none yet), or undefined while he is not drawn. */
   private seatedJumpTick: number | null | undefined;
 
@@ -221,12 +222,13 @@ export class ColosseumSceneCompositor extends SceneCompositor {
     playerVisualPosition: [number, number],
     _npcPosition: Coordinate,
     _npcFacingAngle: number,
-    _playerFacingAngle: number,
+    playerFacingAngle: number,
     _mechanicsConfig: SimulationState['mechanicsConfig'],
     is2D: boolean,
   ): void {
     if (is2D) return;
     this.heldOrbPlayerPosition = playerVisualPosition;
+    this.heldOrbPlayerFacingAngle = playerFacingAngle;
     this.renderHeldOrbs();
   }
 
@@ -258,7 +260,10 @@ export class ColosseumSceneCompositor extends SceneCompositor {
         };
         this.heldOrbRequests.set(id, held);
       }
-      if (this.resolveAttachedActor(orb.actorId, state, this.heldOrbPlayerPosition) === null)
+      if (
+        this.resolveAttachedActor(orb.actorId, state, this.heldOrbPlayerPosition, this.heldOrbPlayerFacingAngle) ===
+        null
+      )
         this.spotAnimRenderer.despawn(id);
       else updateOneShotSpotAnim(this.spotAnimRenderer, held.request, this.displayedCycle);
     }
@@ -275,7 +280,9 @@ export class ColosseumSceneCompositor extends SceneCompositor {
     const lift = orb.height / 128;
     return () => {
       const state = this.heldOrbState;
-      const actor = state && this.resolveAttachedActor(orb.actorId, state, this.heldOrbPlayerPosition);
+      const actor =
+        state &&
+        this.resolveAttachedActor(orb.actorId, state, this.heldOrbPlayerPosition, this.heldOrbPlayerFacingAngle);
       if (!actor) return null;
       transform.position[0] = actor.position[0];
       transform.position[1] = actor.position[1];
