@@ -399,7 +399,13 @@ describe('Great Olm Crystal phase', () => {
     engine.setEquipment(LANCE_GEAR);
     engine.setSelectedAttackStyleIndex(0);
     engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
-    while (olmState(engine).transitionTicks === 0) stepTick(engine, [37, 40]);
+    // A generous limit for a lance against the Left Claw alone; the claw's HP shows how far it got.
+    const fightLimit = 400;
+    for (let t = 0; t < fightLimit && olmState(engine).transitionTicks === 0; t++) stepTick(engine, [37, 40]);
+    if (olmState(engine).transitionTicks === 0) {
+      const claw = engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID);
+      throw new Error(`No head fall within ${fightLimit} ticks (Left Claw HP ${claw?.hp ?? 'gone'})`);
+    }
     engine.setAttackTarget(null);
     // The fall comes on the last transition tick above the 34 to the rise; lob the bomb the tick before.
     const fallTick = engine.currentTick + olmState(engine).transitionTicks - 34;
@@ -476,24 +482,30 @@ describe('Great Olm Crystal phase', () => {
     expect(ambient[0]).toBe(fallTick + 6);
   });
 
-  it('stops a Targeted Falling Crystals stream and clears Crystal Bombs at a phase jump', () => {
+  it('stops a Targeted Falling Crystals stream, its crystal in flight included, and clears Crystal Bombs at a phase jump', () => {
     const stand: Coordinate = [35, 44];
     const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal' }, stand, 17);
     const cast = advanceToTargetedCrystalsCast(engine, stand);
     advanceToTick(engine, cast + 2, stand);
+    // The first crystal is falling: it would land, and hit the still player, at cast + 4.
     expect(projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.targetedCrystal)).toHaveLength(1);
+    const jumpTick = engine.currentTick;
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
     expect(engine.executeEncounterCommand({ encounter: 'great_olm', type: 'jump-phase', phase: 2 })).toBe(true);
-    const after = { casts: 0, drops: 0, bombsShown: 0, detonations: 0 };
+    const after = { casts: 0, drops: 0, shatters: 0, hits: 0, bombsShown: 0, detonations: 0 };
     for (let t = 0; t < 24; t++) {
       stepTick(engine, stand);
       const events = engine.getLastTickEvents();
       if (chatLinesOf(events).some((l) => l.text === 'The Great Olm sounds a cry...')) after.casts++;
       after.drops += projectilesOf(events, OLM_SPOTANIMS.targetedCrystal).length;
+      after.shatters += graphicsOf(events, OLM_SPOTANIMS.targetedCrystalShatter).length;
       after.bombsShown += (olmState(engine).crystalBombs ?? []).length;
       after.detonations += graphicsOf(events, OLM_SPOTANIMS.crystalBombExplode).length;
     }
-    expect(after).toEqual({ casts: 0, drops: 0, bombsShown: 0, detonations: 0 });
+    after.hits = engine
+      .getState()
+      .damageHistory.filter((h) => h.tick > jumpTick && h.source === 'OlmTargetedCrystal').length;
+    expect(after).toEqual({ casts: 0, drops: 0, shatters: 0, hits: 0, bombsShown: 0, detonations: 0 });
   });
 
   it('skips Targeted Falling Crystals drops while Special Attacks is off and keeps their cadence', () => {

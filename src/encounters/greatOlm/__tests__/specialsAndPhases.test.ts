@@ -284,15 +284,16 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(hits.map((h) => h.tick)).toEqual([castTick + 4]);
   });
 
-  it('clears every hazard on victory, a falling crystal in flight included, and spawns no more', () => {
+  it('clears every hazard on victory, a falling crystal in flight and a landed bomb included, and spawns no more', () => {
     const engine = makeEngine({ olmStartPhase: 'head', olmAttacks: true }, [33, 44], 83);
+    // Lobbed first, so both have landed (by cast + 5 at the longest flight) when the head dies.
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
     // The first crystal wave comes with the head's first action, on tick 4.
     for (let t = 1; t <= 3; t++) engine.advanceTick([33, 44]);
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-life-siphon' });
-    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-bomb' });
     engine.advanceTick([33, 44]);
     engine.advanceTick([33, 44]);
     const before = olmState(engine);
@@ -300,13 +301,16 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(before.crystalBursts).toHaveLength(1);
     expect(before.lightningBolts.length).toBeGreaterThan(0);
     expect(before.portals).toHaveLength(1);
+    expect(before.crystalBombs, 'both Head Phase bombs have landed; they would detonate on tick 11').toHaveLength(2);
 
     engine.setBossHp(0);
+    let defeatedAt = -1;
     for (let t = 0; t < 12; t++) {
       engine.advanceTick([33, 44]);
-      if (engine.getEncounterOutcome().phase !== 'victory') continue;
       const state = olmState(engine);
-      expect(state.isComplete).toBe(true);
+      if (!state.isComplete) continue;
+      // From the death on, through the closeout to the win and past it.
+      if (defeatedAt < 0) defeatedAt = engine.getState().currentTick;
       expect(
         [
           state.crystalBursts,
@@ -320,6 +324,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       ).toEqual([[], [], [], [], [], []]);
       expect(graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.crystalBombExplode)).toEqual([]);
     }
+    expect(defeatedAt, 'the head died on the next tick').toBe(6);
     expect(engine.getEncounterOutcome().phase).toBe('victory');
   });
 
