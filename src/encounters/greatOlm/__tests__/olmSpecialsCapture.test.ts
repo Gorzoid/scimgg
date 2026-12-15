@@ -30,6 +30,7 @@ import { olmFacedFloorIndexRange, pickStratifiedFloorTiles } from '../floorTarge
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import {
   OLM_CRYSTAL_BOMB_CASTS,
+  OLM_TARGETED_CRYSTAL_AURA_ALONGSIDE,
   OLM_TARGETED_CRYSTAL_AURAS_DISPLACED,
   OLM_TARGETED_CRYSTALS_CASTS,
 } from './fixtures/olmCrystalPhaseCapture';
@@ -996,6 +997,12 @@ describe('Great Olm Crystal phase against the RSProx captures', () => {
       expect(OLM_TARGETED_CRYSTALS_CASTS.some((c) => c.capture === capture && c.tick === castTick)).toBe(true);
       expect([...auraOffsets, ...displacedBy.offsets].sort((a, b) => a - b)).toEqual(pulses);
       expect(displacedBy.spotAnimId).not.toBe(OLM_SPOTANIMS.targetedCrystalAura);
+    }
+    // But a live cast kept every pulse with another graphic starting alongside the aura.
+    const alongside = OLM_TARGETED_CRYSTAL_AURA_ALONGSIDE;
+    expect(alongside.auraOffsets).toEqual(pulses);
+    for (const offset of [...alongside.startedTogether, ...alongside.startedWhileRunning]) {
+      expect(alongside.auraOffsets).toContain(offset);
     }
 
     const engine = makeEngine(17, { olmElement: 'crystal' });

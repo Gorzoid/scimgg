@@ -93,8 +93,9 @@ export const OLM_TARGETED_CRYSTALS_CASTS: readonly OlmTargetedCrystalsCapture[] 
 
 /**
  * The red aura `246` of two RSProx casts above, whose target had another graphic sent on a pulse tick:
- * that graphic went instead of the aura (the player's own casting graphic `2125` in `sub-3282`, the
- * portal swap `1359` in `sub-3285`). Offsets are ticks after the cast; the nominal pulses are 0, 2 ... 22.
+ * in these casts that graphic went instead of the aura (the player's own casting graphic `2125` in
+ * `sub-3282`, the portal swap `1359` in `sub-3285`). Offsets are ticks after the cast; the nominal pulses
+ * are 0, 2 ... 22.
  */
 export const OLM_TARGETED_CRYSTAL_AURAS_DISPLACED: readonly {
   readonly capture: string;
@@ -115,6 +116,18 @@ export const OLM_TARGETED_CRYSTAL_AURAS_DISPLACED: readonly {
     displacedBy: { spotAnimId: 1359, offsets: [0] },
   },
 ];
+
+/**
+ * Observed in a live kill: a cast whose aura started on all 12 nominal pulses although another player
+ * graphic, `1923` (height 96), started on the target on the same cycle as the aura at cast + 10 and + 14,
+ * and was still running when the aura started at + 6 and + 20. Not every graphic displaces a pulse.
+ */
+export const OLM_TARGETED_CRYSTAL_AURA_ALONGSIDE = {
+  otherSpotAnimId: 1923,
+  auraOffsets: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22],
+  startedTogether: [10, 14],
+  startedWhileRunning: [6, 20],
+} as const;
 
 /**
  * Observed in live kills: every Crystal Bomb lob (392, recorded views, not deduplicated), by Chebyshev
