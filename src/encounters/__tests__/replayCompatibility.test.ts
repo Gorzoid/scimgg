@@ -13,6 +13,7 @@ import { VENOM_THRESHOLD } from '../../core/poison';
 import type { ReplayFrame } from '../../core/ReplayRecorder';
 import type { EngineAction, SimulationEngine } from '../../core/SimulationEngine';
 import { BOOK_OF_THE_DEAD_ITEM_ID } from '../../core/thralls/thrallData';
+import { WorldState } from '../../core/WorldState';
 import { ARDER_MUSCA_POISON_ITEM_ID } from '../../data/itemIds';
 import { RUNE } from '../../data/spellRunes';
 import { DUKE_NPC_ID, WARDEN_ID } from '../../npcs/duke/duke';
@@ -33,6 +34,9 @@ import {
 } from '../../types/simulation';
 import { DEFAULT_SPELLBOOK, type SpellbookType } from '../../types/spellbook';
 import { VARDORVIS_AUDIO_EVENT, VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
+import { GRAARDOR_ACTOR_ID } from '../bandos/BandosEncounter';
+import { BANDOS_ALTAR_KEY, BANDOS_DOOR_KEY, BANDOS_PLAYER_START } from '../bandos/constants';
+import { BANDOS_APPEARANCE_KEY } from '../bandos/controls';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
 import { OLM_FIRE_DOUSED_EVENT } from '../greatOlm/constants';
 import { LEVIATHAN_STUN_TICKS } from '../leviathan/constants';
@@ -76,7 +80,29 @@ const FIXTURE_PATH = 'src/encounters/__tests__/fixtures/replayCompatibilityDiges
 interface ScriptStep {
   /** A ground click: drops the attack target and walks there, as a click on a tile does. */
   readonly walk?: Coordinate;
+  /**
+   * A click on a usable object, as the viewport records it (`handleLocInteraction`): the walk click,
+   * the attack clear and the object, with the walk input held on the object's approach tile.
+   */
+  readonly object?: string;
   readonly actions?: readonly EngineAction[];
+}
+
+/** The object the player is walking to use, if any. */
+function pendingObjectClick(engine: SimulationEngine): string | null {
+  const world: unknown = Reflect.get(engine, 'worldState');
+  if (!(world instanceof WorldState)) throw new Error('Expected world');
+  return world.getPlayer()?.pendingLocInteraction ?? null;
+}
+
+/** Applies a scripted object click as the viewport does, returning the walk input it marks. */
+function clickObject(engine: SimulationEngine, key: string, apply: (action: EngineAction) => void): Coordinate {
+  const destination = engine.getLocInteractionDestination(key);
+  if (!destination) throw new Error(`no destination for ${key}`);
+  apply({ type: 'ctrlClick', ctrlKey: false });
+  apply({ type: 'attackTarget', targetId: null });
+  apply({ type: 'locInteraction', key });
+  return destination;
 }
 
 interface Scenario {
@@ -146,7 +172,7 @@ function fnv1a(input: string): string {
  * The gameplay a tick produced, and nothing presentational: facing, animation, projectiles and
  * events are left out, so a visual change never asks for a replay bump.
  */
-function tickRecord(state: SimulationState, hits: readonly DamageHistoryEntry[]): unknown {
+function tickRecord(state: SimulationState, hits: readonly DamageHistoryEntry[]): Record<string, unknown> {
   return {
     tick: state.currentTick,
     player: {
@@ -246,8 +272,12 @@ function runScenario(scenario: Scenario): ScenarioRun {
       engine.applyAction({ type: 'attackTarget', targetId: null });
       walkTarget = step.walk;
     }
+    if (step?.object) walkTarget = clickObject(engine, step.object, (action) => engine.applyAction(action));
     for (const action of step?.actions ?? []) {
-      if (action.type === 'attackTarget' || action.type === 'npcInteraction') walkTarget = null;
+      // An attack, a talk or an object click replaces the ground walk; the engine routes each itself.
+      if (action.type === 'attackTarget' || action.type === 'npcInteraction' || action.type === 'locInteraction') {
+        walkTarget = null;
+      }
       engine.applyAction(action);
     }
     const before = engine.currentTick;
@@ -296,8 +326,12 @@ function runThroughTakeover(
       apply({ type: 'attackTarget', targetId: null });
       walkTarget = script.walk;
     }
+    if (script?.object) walkTarget = clickObject(engine, script.object, apply);
     for (const action of script?.actions ?? []) {
-      if (action.type === 'attackTarget' || action.type === 'npcInteraction') walkTarget = null;
+      // An attack, a talk or an object click replaces the ground walk; the engine routes each itself.
+      if (action.type === 'attackTarget' || action.type === 'npcInteraction' || action.type === 'locInteraction') {
+        walkTarget = null;
+      }
       apply(action);
     }
     const input = walkTarget ?? engine.getState().playerPosition;
@@ -307,12 +341,14 @@ function runThroughTakeover(
   };
   const record = (engine: SimulationEngine): string => {
     const state = engine.getState();
-    return canonical(
-      tickRecord(
+    return canonical({
+      ...tickRecord(
         state,
         state.damageHistory.filter((hit) => hit.tick === state.currentTick),
       ),
-    );
+      // Not in the snapshot, and what decides whether an NPC over the player is held.
+      objectClick: pendingObjectClick(engine),
+    });
   };
 
   const live = build(scenario);
@@ -329,15 +365,8 @@ function runThroughTakeover(
 
   const rebuilt = reconstructReplayPrefix(runConfig, frames as ReplayFrame[], handoff, null);
   if (!rebuilt) throw new Error(`${scenario.id}: the recorded run could not be taken over`);
-  // The takeover continues the recorded walk, as the UI's click target would.
-  walkTarget = null;
-  for (let index = 1; index <= handoff; index++) {
-    const walk = frames[index].actions.some((action) => action.type === 'ctrlClick');
-    if (walk) walkTarget = scenario.script[index]?.walk ?? walkTarget;
-    if (frames[index].actions.some((action) => action.type === 'attackTarget' && action.targetId !== null)) {
-      walkTarget = null;
-    }
-  }
+  // The takeover continues from the handoff frame's walk input, as production does (`useReplay.ts`).
+  walkTarget = rebuilt.didLastTickDiscardWalkTarget() ? null : frames[handoff].input;
   // The rebuilt engine already stands on the handoff tick: it must match the recording there.
   const takenOver: string[] = recorded.slice(0, handoff);
   takenOver.push(record(rebuilt));
@@ -408,6 +437,7 @@ const SARADOMIN_BREW_3 = 6687;
 const PRAYER_POTION_4 = 2434;
 const PRAYER_POTION_3 = 139;
 const ANGLERFISH = 13441;
+const COOKED_KARAMBWAN = 3144;
 const ANTI_VENOM_PLUS_4 = 12913;
 const ANTI_VENOM_PLUS_3 = 12915;
 const RING_OF_RECOIL = 2550;
@@ -417,6 +447,7 @@ const SCYTHE_OF_VITUR = 22325;
 const attack = (targetId: string): EngineAction => ({ type: 'attackTarget', targetId });
 const protect = (prayer: PrayerType | null): EngineAction => ({ type: 'protectionPrayer', prayer });
 const use = (inventoryIndex: number): EngineAction => ({ type: 'itemAction', inventoryIndex });
+const clickLoc = (key: string): EngineAction => ({ type: 'locInteraction', key });
 
 function dealtTo(run: ScenarioRun, target: string | RegExp): DamageHistoryEntry[] {
   return run.hits.filter(
@@ -1198,6 +1229,48 @@ const SCENARIOS: readonly Scenario[] = [
       expect(taken(run).filter((hit) => hit.source === 'OlmDeepBurn').length).toBeGreaterThanOrEqual(2);
     },
   },
+  {
+    // One altar-door lap from an in-room respawn (Graardor appears on tick 10): shots, both object
+    // clicks, a ground walk, and then a door click left to finish, with the sergeants attacking.
+    id: 'bandos/altar-door-lap',
+    kind: 'bandos',
+    mechanics: { infiniteHealth: true, [BANDOS_APPEARANCE_KEY]: 'spawn' },
+    seeds: { encounterSeed: 0x6a0d0001 },
+    combatSeed: 0x6b0d0001,
+    startPosition: BANDOS_PLAYER_START,
+    equipment: { weapon: BOW_OF_FAERDHINEN },
+    ticks: 50,
+    script: {
+      11: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      12: { actions: [clickLoc(BANDOS_ALTAR_KEY)] },
+      15: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      16: { actions: [clickLoc(BANDOS_ALTAR_KEY)] },
+      23: { actions: [protect(PrayerType.ProtectRange), attack(GRAARDOR_ACTOR_ID)] },
+      24: { actions: [clickLoc(BANDOS_DOOR_KEY)] },
+      27: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      28: { walk: [54, 45] },
+      31: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      33: { actions: [clickLoc(BANDOS_DOOR_KEY)] },
+    },
+    verify(run) {
+      expectExchange(run, GRAARDOR_ACTOR_ID);
+      const tiles = run.states.map((state) => state.playerPosition.join(','));
+      // One of the altar's approach tiles, the ground walk's tile, and the door's approach tile. The
+      // bow has no cache stats here, so its shots are taken from beside him and the row is not kept.
+      expect(tiles.some((tile) => ['53,57', '54,57', '55,57'].includes(tile))).toBe(true);
+      expect(tiles).toContain('54,45');
+      expect(last(run).playerPosition).toEqual([48, 42]);
+      // Both objects were reached: each says so once.
+      const reached = run.events.flat().filter((event) => isCoreEvent(event, 'game_message'));
+      expect(reached.length, 'the altar and the door were both reached').toBeGreaterThanOrEqual(2);
+      expect(last(run).encounter.kind).toBe('bandos');
+      expect(
+        last(run)
+          .npcs.map((npc) => npc.id)
+          .sort(),
+      ).toEqual([GRAARDOR_ACTOR_ID, 'bandos-grimspike', 'bandos-steelwill', 'bandos-strongstack']);
+    },
+  },
 ];
 
 let arena = getArenaConfig();
@@ -1304,6 +1377,43 @@ describe('taking over a run with a thrall out', () => {
       ),
       'the rebuilt thrall landed a credited hit after the handoff',
     ).toBe(true);
+  });
+});
+
+describe('taking over a run mid object click', () => {
+  const lap = SCENARIOS.find((scenario) => scenario.id === 'bandos/altar-door-lap')!;
+  // Graardor appears on tick 10. The player shoots him on 11 and clicks the altar on 12, walking
+  // north under him; the handoff is on 12, and a karambwan eaten on 14 calls the click off.
+  const midClick: Scenario = {
+    ...lap,
+    ticks: 24,
+    inventory: [COOKED_KARAMBWAN],
+    script: {
+      11: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      12: { object: BANDOS_ALTAR_KEY },
+      14: { actions: [use(0)] },
+    },
+  };
+
+  it('continues the walk, the hold and its cancellation as the recorded run did', () => {
+    const { recorded, takenOver } = runThroughTakeover(midClick, 12);
+    expect(takenOver).toEqual(recorded);
+
+    const at = (tick: number) => {
+      const record = JSON.parse(takenOver[tick]);
+      const boss = record.npcs.find((npc: { id: string }) => npc.id === GRAARDOR_ACTOR_ID);
+      return { player: record.player.position, boss: boss?.position, objectClick: record.objectClick };
+    };
+    // Under his four tiles at the handoff and on the first live tick, and he stays put: the hold.
+    expect([11, 12, 13].map(at)).toEqual([
+      { player: [55, 44], boss: [55, 45], objectClick: null },
+      { player: [55, 46], boss: [55, 45], objectClick: BANDOS_ALTAR_KEY },
+      { player: [55, 48], boss: [55, 45], objectClick: BANDOS_ALTAR_KEY },
+    ]);
+    // The eat calls the click off, so he steps off the player that tick; the walk goes on to the
+    // altar's approach tile without using it.
+    expect(at(14)).toEqual({ player: [55, 50], boss: [54, 45], objectClick: null });
+    expect(at(18)).toMatchObject({ player: [55, 57], objectClick: null });
   });
 });
 

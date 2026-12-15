@@ -138,6 +138,8 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   // The fight from the opening, then a run started at the enrage for the tornado and the pathfinder.
   [LEVIATHAN_KIND]: [...fightAndDeath(LEVIATHAN_KIND), 'leviathan enrage start'],
   great_olm: [...fightAndDeath('great_olm'), 'great_olm commands'],
+  // The respawn preset: Graardor appears after the lead-in and the sergeants attack within the fight.
+  bandos: fightAndDeath('bandos'),
 };
 
 const recorder = new ArchiveReadRecorder();

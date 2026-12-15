@@ -157,6 +157,12 @@ squares: `getEncounterRenderConfig`
 squares from the descriptor, and every scene made by kind receives its config unless its caller
 passes one.
 
+**The map level.** `mapLevel` (0 to 3, default 0) is the cache level the arena is on. The
+collision bake, the scene's height grid under actors, the ground a projectile or cue resolves, and
+the minimap read that level; an encounter on an upper floor also lists it in its render config's
+`locRender.levels` so the level's own locs are drawn. General Graardor's room is on level 2, 480
+units above level 0.
+
 **The origin is the arena's south-west square.** Every arena offset has `dx >= 0` and `dy >= 0`,
 and some arena square sits in the origin's column and some in its row, so the arena's tiles all
 lie in `0 <= x < width`, `0 <= y < height`. Scenery-only squares may lie anywhere, the origin
@@ -298,6 +304,54 @@ which an action lock would drop. It is read at the start of the tick and again j
 moves, after the hazards, NPC band, player hit queue and timers, so a stun an NPC applies in its turn
 blocks that same tick's walk and attack; the inputs already run that tick stand. It is not read while
 an action lock holds. Zulrah's tail uses it.
+
+## Scenery objects the player can use
+
+An encounter that needs the player to click a door, an altar or a lever declares it rather than
+faking a walk. `getLocInteractionTargets()` returns each usable object as an
+`EncounterLocInteractionTarget`: a key, the loc id, its south-west tile and footprint, the name and
+option the menu shows, and the tiles it can be used from. The same list goes on the descriptor
+(`locInteractions`), which is what the viewport reads; `encounterModules.test.ts` fails if the two
+differ.
+
+- **Input.** A left click on the object, or its entry in the right-click menu, queues the
+  `locInteraction` engine action (after the walk click that drops whatever the player was doing,
+  as a Take is queued). It is recorded in replays like any other action. The click box is the
+  object's footprint lifted to the ground it stands on, so it works on any map level.
+- **Route.** While the interaction is pending the engine walks the player with
+  `findPathToAnyTile`: the player's own breadth-first search, ended by the first approach tile it
+  reaches. The destination the viewport marks is `getLocInteractionDestination(key)`; the engine
+  re-routes each tick and never follows a clicked tile.
+- **Hold.** A pending object click is a red-X interaction
+  ([NPC combat movement](./npc-combat-movement.md)): the NPC the player last interacted with, if it
+  is targeting the player and has them under its footprint, does not step off.
+- **Arrival.** On the tick the player stands on an approach tile after moving, the engine clears
+  the interaction and calls `onLocInteraction`. What the object does is the encounter's.
+- **Ending it early.** A walk, attack, talk or Take click, or a click on another object, replaces
+  it. Any inventory item click (eat, drink, wield, drop), whether or not the item then does
+  anything, calls it off and the walk the client asked for goes on; unequipping from the equipment
+  tab does not ([osrs-docs](https://osrs-docs.com/docs/mechanics/entity-interactions/), community research).
+  An object clicked later in the same tick stands. A stun, teleport or action lock ends it.
+
+A floor click on an approach tile is an ordinary walk: same route, no hold, no `onLocInteraction`.
+General Graardor's altar and door use this.
+
+## Winning the fight
+
+`getOutcome()` is the encounter's: `active`, then `resolving` from the decisive tick, then
+`victory` at `completionTick`, which stops the engine and opens the victory screen. Its
+`completionActorIds` are the NPCs whose damage the victory stats count, and its `decisiveTick` is
+the kill time. Only an `encounter-owned` run sets it; `onNpcDefeated` is not called once the player
+is dead, so a death on the deciding tick loses the attempt.
+
+A fight won only when several NPCs are all dead uses
+[`AllDefeatedVictory`](../../src/core/encounters/outcome.ts): the encounter names the primary NPC,
+a callback listing the other NPCs the run requires (read at each defeat, and including any not yet
+spawned) and the delay (at least one tick); it forwards `onNpcDefeated` to `recordDefeat`, calls `advance(tick)` from
+`processPostTick`, returns `getOutcome()`, and calls `reset()` with the run. It decides once, on
+whichever required defeat comes last. Which NPCs count, and that none respawns within the run, stay
+the encounter's (General Graardor: [policy 11](../encounters/bandos-policy.md#11-victory)). The
+single-boss encounters still write their own outcome.
 
 ## Practice controls
 
