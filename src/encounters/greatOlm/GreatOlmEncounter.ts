@@ -32,6 +32,7 @@ import type {
   EncounterRunStartContext,
   EnvironmentalDamage,
   HookResult,
+  NpcInteractionReach,
 } from '../../core/encounters/types';
 import {
   type EncounterClipCue,
@@ -69,7 +70,7 @@ import {
   OLM_SEQS,
   OLM_SPOTANIMS,
 } from '../../npcs/olm/constants';
-import { actorVisualTarget } from '../../npcs/projectileCue';
+import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue';
 import { COMBAT_SKILLS } from '../../types/playerState';
 import { type Coordinate, type MechanicsConfig, PrayerType } from '../../types/simulation';
 import type { GreatOlmEncounterCommand } from './commands';
@@ -90,6 +91,7 @@ import {
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
   OLM_CYCLE_STEP,
+  OLM_DOUSE_ITEM_METHOD,
   OLM_ELEMENT_CHAT_COLORS,
   OLM_ELEMENTS,
   OLM_ENTRANCE_Y,
@@ -121,6 +123,7 @@ import {
   type PrayerSphereType,
 } from './constants';
 import { buildGreatOlmControls, OLM_ELEMENT_KEY, OLM_SIDE_KEY, OLM_START_PHASE_KEY } from './controls';
+import { DOUSE_ITEM_ANIMATION_ID, type DouseMethod, douseReach, findDouseMethod } from './douse';
 import { OLM_FLOOR_INDEX_MAX, olmFacedFloorIndexRange, pickStratifiedFloorTiles } from './floorTargeting';
 import {
   chooseHeadAttack,
@@ -510,6 +513,55 @@ interface PartAnimState {
 }
 
 const createVisualBatch = (): VisualBatch => ({ animations: [], projectiles: [], graphics: [] });
+
+/** A Douse with nothing that will do (live kills: 20 of 20 failures, each after walking beside the Fire). */
+const DOUSE_FAILED_LINE = "The magical fire doesn't seem likely to be affected by anything you're carrying.";
+
+/** Douse projectiles fly from cycle 51 to 60 and impacts land at 60, whatever the distance (`douse.ts`). */
+const DOUSE_PROJECTILE_START_CYCLES = 51;
+const DOUSE_IMPACT_CYCLES = 60;
+
+/**
+ * A Douse as the player is seen to do it: the method's seq (and a spell's cast graphic at height 92),
+ * then a spell's projectile and its impact on the Fire's tile.
+ */
+function emitDouseVisuals(tickEvents: TickEvents, player: PlayerActor, fire: Coordinate, method: DouseMethod): void {
+  if (method.kind === 'item') {
+    tickEvents.emit({ type: 'spell_self_cast', animationId: DOUSE_ITEM_ANIMATION_ID, spotAnimId: -1 });
+    return;
+  }
+  const { spell } = method;
+  tickEvents.emit({ type: 'spell_self_cast', animationId: spell.castAnimationId, spotAnimId: -1 });
+  const fireCenter: Coordinate = [fire[0] + 0.5, fire[1] + 0.5];
+  const projectiles: NpcProjectileCue[] =
+    spell.projectileId < 0
+      ? []
+      : [
+          {
+            spotAnimId: spell.projectileId,
+            sourcePosition: spell.projectileFromTarget ? fireCenter : npcProjectileSource(player),
+            target: { kind: 'tile', position: [...fire] },
+            startDelayCycles: DOUSE_PROJECTILE_START_CYCLES,
+            endDelayCycles: DOUSE_IMPACT_CYCLES,
+            slope: 16,
+            startOffset: 64,
+            startHeight: 172,
+            endHeight: spell.projectileEndHeight,
+          },
+        ];
+  const graphics: EncounterGraphicCue[] = [
+    tileGraphic(spell.impactSpotAnimId, fire[0], fire[1], DOUSE_IMPACT_CYCLES, spell.impactHeight),
+  ];
+  if (spell.castSpotAnimId >= 0) {
+    graphics.unshift({
+      spotAnimId: spell.castSpotAnimId,
+      target: { kind: 'attached', actorId: player.id },
+      delayCycles: 0,
+      height: 92,
+    });
+  }
+  emitEncounterVisual(tickEvents, { animations: [], projectiles, graphics });
+}
 
 function tileGraphic(spotAnimId: number, x: number, y: number, delayCycles = 0, height = 0): EncounterGraphicCue {
   return { spotAnimId, target: { kind: 'tile', position: [x, y] }, delayCycles, height };
@@ -1039,16 +1091,32 @@ export class GreatOlmEncounter implements Encounter {
     return input.kind === 'npcInteraction' && this.isDousableFire(input.targetId, ctx.world);
   }
 
+  /** A Douse resolves from a spell's range when the player can cast one, else from beside the Fire. */
+  getNpcInteractionReach(targetId: ActorId, ctx: EncounterEngineContext): NpcInteractionReach | undefined {
+    const player = ctx.world.getPlayer();
+    return player && this.isDousableFire(targetId, ctx.world) ? douseReach(player) : undefined;
+  }
+
   /**
-   * Douse on a Fire, checked again on arrival: "You douse the flame." (a spam line) and the splash sound
-   * on its tile at once, the tile open a tick later and the Fire gone the tick after (RSProx `sub-3285`).
-   * The game's Douse needs a water or ice spell's runes or a watering can and works from range; the
-   * simulator resolves it as the engine's ordinary NPC interaction and checks neither (policy; open
-   * question 31).
+   * Douse on a Fire, once the player is in its reach (`douse.ts`): the lowest-level water or ice spell of
+   * their spellbook they can cast, else the first water vessel they carry, which it uses up. "You douse
+   * the flame." (a spam line), the method's cast, projectile and impact, and the splash sound on the
+   * Fire's tile at once; the tile opens a tick later and the Fire goes the tick after (RSProx
+   * `sub-3285`). With neither, the game line that nothing carried will do and no douse. Runes are
+   * checked, not spent, and nothing gives XP (policy).
    */
   onNpcInteraction({ targetId }: EncounterNpcInteraction, ctx: EncounterContext): void {
+    const player = ctx.world.getPlayer();
     const fireNpc = ctx.world.getNpc(targetId);
-    if (!ctx.world.getPlayer()?.alive || !fireNpc || !this.isDousableFire(targetId, ctx.world)) return;
+    if (!player?.alive || !fireNpc || !this.isDousableFire(targetId, ctx.world)) return;
+
+    const method = findDouseMethod(player);
+    if (!method) {
+      emitGameMessage(ctx.tickEvents, DOUSE_FAILED_LINE);
+      return;
+    }
+    if (method.kind === 'item' && method.leaves !== null)
+      ctx.replacePlayerInventoryItem(method.slotIndex, method.leaves);
 
     const tile: Coordinate = [...fireNpc.position];
     this.pendingDouses.push({
@@ -1057,7 +1125,12 @@ export class GreatOlmEncounter implements Encounter {
       unblockTick: ctx.tick + FIRE_DOUSE_UNBLOCK_TICKS,
       despawnTick: ctx.tick + FIRE_DOUSE_DESPAWN_TICKS,
     });
-    ctx.tickEvents.emit({ type: OLM_FIRE_DOUSED_EVENT, position: [...tile] });
+    emitDouseVisuals(ctx.tickEvents, player, tile, method);
+    ctx.tickEvents.emit({
+      type: OLM_FIRE_DOUSED_EVENT,
+      position: [...tile],
+      method: method.kind === 'spell' ? method.spell.name : OLM_DOUSE_ITEM_METHOD,
+    });
     ctx.tickEvents.emit({ type: 'game_message', kind: 'spam', segments: [{ text: 'You douse the flame.' }] });
   }
 

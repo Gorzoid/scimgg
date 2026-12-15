@@ -5,7 +5,7 @@ import type { SimulationEngine } from '../../../core/SimulationEngine';
 import { OLM_FIRE_WALL_NPC_ID } from '../../../npcs/olm/constants';
 import type { Coordinate } from '../../../types/simulation';
 import type { OlmSide } from '../constants';
-import { createOlmHazardEngine, restoreArenaGlobalsAfterEach } from './olmTestHelpers';
+import { carryItems, createOlmHazardEngine, restoreArenaGlobalsAfterEach, WATER_STRIKE_RUNES } from './olmTestHelpers';
 
 restoreArenaGlobalsAfterEach();
 
@@ -77,6 +77,7 @@ describe('Great Olm arena pathing', () => {
     engine.advanceTick([32, 44]);
     const fireId = fire();
     if (!fireId) throw new Error('No Fire on [32, 45]');
+    carryItems(engine, WATER_STRIKE_RUNES);
     engine.applyAction({ type: 'npcInteraction', targetId: fireId });
     engine.advanceTick([32, 44]);
     engine.advanceTick([32, 44]);

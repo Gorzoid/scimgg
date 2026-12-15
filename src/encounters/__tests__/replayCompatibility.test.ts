@@ -14,7 +14,7 @@ import type { ReplayFrame } from '../../core/ReplayRecorder';
 import type { EngineAction, SimulationEngine } from '../../core/SimulationEngine';
 import { BOOK_OF_THE_DEAD_ITEM_ID } from '../../core/thralls/thrallData';
 import { WorldState } from '../../core/WorldState';
-import { ARDER_MUSCA_POISON_ITEM_ID } from '../../data/itemIds';
+import { ARDER_MUSCA_POISON_ITEM_ID, WATERING_CAN_DOSE_ITEM_IDS, WATERING_CAN_EMPTY_ITEM_ID } from '../../data/itemIds';
 import { RUNE } from '../../data/spellRunes';
 import { DUKE_NPC_ID, WARDEN_ID } from '../../npcs/duke/duke';
 import { LEVIATHAN_ID } from '../../npcs/leviathan/leviathan';
@@ -1194,8 +1194,8 @@ const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
-    // Douses a Fire of the tick-31 Flame Wall to walk out through its tile before the scorch, then takes
-    // the tick-57 Deep Burn's first pulses.
+    // Douses a Fire of the tick-31 Flame Wall with a watering can to walk out through its tile before the
+    // scorch, then takes the tick-57 Deep Burn's first pulses.
     id: 'great_olm/flame-wall-and-douse',
     kind: 'great_olm',
     mechanics: {
@@ -1210,6 +1210,8 @@ const SCENARIOS: readonly Scenario[] = [
     combatSeed: 0x0133,
     startPosition: [33, 44],
     equipment: { weapon: DRAGON_HUNTER_LANCE },
+    // Watering can(1): the douse leaves the empty can.
+    inventory: [WATERING_CAN_DOSE_ITEM_IDS[0]],
     ticks: 70,
     script: {
       1: { actions: [protect(PrayerType.ProtectMagic)] },
@@ -1221,6 +1223,7 @@ const SCENARIOS: readonly Scenario[] = [
         run.events.some((events) => events.some((event) => event.type === OLM_FIRE_DOUSED_EVENT)),
         'a Fire doused',
       ).toBe(true);
+      expect(last(run).inventory[0], 'the can used up').toEqual({ id: WATERING_CAN_EMPTY_ITEM_ID });
       expect(
         run.states.map((state) => state.playerPosition.join(',')),
         'out through the doused tile',

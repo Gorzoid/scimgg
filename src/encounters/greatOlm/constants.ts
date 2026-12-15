@@ -31,8 +31,13 @@ export const OLM_EXIT_CRYSTAL_EVENT = 'olm_exit_crystal';
 export const OLM_MAGIC_SPLASH_EVENT = 'olm_magic_splash';
 /** A P1/P2 transition's crystal wave launching (its sound, from `position`). */
 export const OLM_TRANSITION_WAVE_EVENT = 'olm_transition_wave';
-/** A Fire (7558) doused at `position` (its splash sound on that tile). */
+/**
+ * A Fire (7558) doused at `position`, with `method`: the spell's name, or {@link OLM_DOUSE_ITEM_METHOD}
+ * for a water vessel (the splash sound on that tile and the method's own sounds).
+ */
 export const OLM_FIRE_DOUSED_EVENT = 'olm_fire_doused';
+/** `OLM_FIRE_DOUSED_EVENT.method` for a douse with a water vessel rather than a spell. */
+export const OLM_DOUSE_ITEM_METHOD = 'item';
 /** Where a transition wave's launch sound plays from (recordings: every one of 600). */
 export const OLM_TRANSITION_WAVE_SOUND_ORIGIN: Coordinate = [33, 43];
 /**

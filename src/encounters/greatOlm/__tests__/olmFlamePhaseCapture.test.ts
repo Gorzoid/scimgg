@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TimedSound } from '../../../audio/EventAudioPlayer';
 import { olmAudioRules } from '../../../audio/olmAudioRules';
 import { getArenaConfig } from '../../../core/constants';
-import type { NpcProjectileCue } from '../../../core/events/encounterVisual';
+import { isEncounterVisualEvent, type NpcProjectileCue } from '../../../core/events/encounterVisual';
 import type { GameEvent } from '../../../core/events/types';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import { OLM_FIRE_WALL_NPC_ID, OLM_SEQS, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
@@ -29,12 +29,15 @@ import {
   FLAME_WALL_SOUND,
 } from './fixtures/olmFlamePhaseCapture';
 import {
+  carryItems,
   chatLinesOf,
   createOlmHazardEngine,
   graphicsOf,
+  ICE_BLITZ_RUNES,
   olmState,
   projectilesOf,
   restoreArenaGlobalsAfterEach,
+  WATER_STRIKE_RUNES,
 } from './olmTestHelpers';
 
 restoreArenaGlobalsAfterEach();
@@ -149,12 +152,16 @@ describe('Great Olm Flame phase against the scale-1 captures', () => {
       }
     });
 
-    it('douses with the captured line and splash, the tile open a tick later and the Fire gone the tick after', () => {
+    it(`douses with ${cast.douse.spell.name} from the captured tile: line, cast, splash, the tile open a tick later and the Fire gone the tick after`, () => {
       const { douse } = cast;
+      const { spell } = douse;
       expect([douse.openOffset - douse.lineOffset, douse.despawnOffset - douse.lineOffset]).toEqual([1, 2]);
       expect(douse.lineOffset - douse.clickOffset).toBeLessThanOrEqual(1);
 
       const engine = createOlmHazardEngine({ olmSide: cast.side, olmSpecials: false }, douse.playerTile, 1);
+      // The proxy logs no inventory: the spell's runes, on its book.
+      if (spell.name === 'Water Strike') carryItems(engine, WATER_STRIKE_RUNES);
+      else carryItems(engine, ICE_BLITZ_RUNES, 'ancient');
       engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
       for (let t = 0; t < 4; t++) engine.advanceTick(douse.playerTile);
       const fire = engine
@@ -170,16 +177,38 @@ describe('Great Olm Flame phase against the scale-1 captures', () => {
         if (!chatLinesOf(events).some((line) => line.text === DOUSE_LINE)) continue;
         lineTick = engine.currentTick;
         expect(events.filter((ev) => ev.type === 'game_message')).toMatchObject([{ kind: 'spam' }]);
-        expect(events.filter((ev) => ev.type === OLM_FIRE_DOUSED_EVENT)).toMatchObject([{ position: douse.fire }]);
-        expect(soundsOf(events)).toEqual([{ ...DOUSE_SOUND, position: douse.fire, channel: 'area' }]);
+        expect(events.filter((ev) => ev.type === OLM_FIRE_DOUSED_EVENT)).toMatchObject([
+          { position: douse.fire, method: spell.name },
+        ]);
+        const onFire = { delayCycles: 60, position: douse.fire, range: 10, channel: 'area' };
+        expect(soundsOf(events)).toEqual([
+          { ...DOUSE_SOUND, position: douse.fire, channel: 'area' },
+          { id: spell.castSound, delayCycles: 0, position: null, range: null, channel: 'sfx' },
+          { id: spell.impactSound, ...onFire },
+        ]);
+        expect(graphicsOf(events, spell.castSpotAnimId)).toEqual([
+          {
+            spotAnimId: spell.castSpotAnimId,
+            target: { kind: 'attached', actorId: 'player' },
+            delayCycles: 0,
+            height: 92,
+          },
+        ]);
+        const [impactId, impactHeight] = spell.impact;
+        expect(graphicsOf(events, impactId)).toEqual([
+          {
+            spotAnimId: impactId,
+            target: { kind: 'tile', position: douse.fire },
+            delayCycles: 60,
+            height: impactHeight,
+          },
+        ]);
+        const projectiles = events.filter(isEncounterVisualEvent).flatMap((ev) => ev.projectiles);
+        expect(projectiles.map(asCaptured)).toEqual(spell.projectile ? [spell.projectile] : []);
       }
-      // On the click's tick, as captured; from a diagonal tile the simulator steps beside the Fire first
-      // (fixture header).
+      // On the click's tick, from the captured tile, a diagonal one included: no step.
       expect(lineTick).toBe(clickTick);
-      const diagonal = douse.playerTile[0] !== douse.fire[0] && douse.playerTile[1] !== douse.fire[1];
-      const at = engine.getState().playerPosition;
-      expect(sameTile(at, douse.playerTile)).toBe(!diagonal);
-      expect(Math.abs(at[0] - douse.fire[0]) + Math.abs(at[1] - douse.fire[1])).toBe(1);
+      expect(engine.getState().playerPosition).toEqual(douse.playerTile);
       // Line + 1: the tile is open, the Fire still stands; line + 2: the Fire is gone.
       engine.advanceTick(engine.getState().playerPosition);
       expect(isWalkable(douse.fire)).toBe(true);

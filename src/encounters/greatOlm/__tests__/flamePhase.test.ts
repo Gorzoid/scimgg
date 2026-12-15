@@ -23,6 +23,7 @@ import {
 } from '../constants';
 import type { GreatOlmEncounter } from '../GreatOlmEncounter';
 import {
+  carryItems,
   chatLinesOf,
   createOlmHazardEngine,
   graphicsOf,
@@ -31,6 +32,7 @@ import {
   olmState,
   projectilesOf,
   restoreArenaGlobalsAfterEach,
+  WATER_STRIKE_RUNES,
 } from './olmTestHelpers';
 
 restoreArenaGlobalsAfterEach();
@@ -55,6 +57,7 @@ describe('Great Olm Flame phase', () => {
   it('resolves Flame Wall + Fire 7558 Douse via npcInteraction', () => {
     // Flame Wall spawns Fire NPCs (7558) at cast + 4; Douse routes through npcInteraction (not Attack).
     const flameEngine = createOlmHazardEngine({}, [32, 44], 32);
+    carryItems(flameEngine, WATER_STRIKE_RUNES);
     flameEngine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
     for (let i = 0; i < 4; i++) flameEngine.advanceTick([32, 44]);
     const fireNpcs = flameEngine.getState().npcs.filter((n) => n.id.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX));
@@ -71,16 +74,20 @@ describe('Great Olm Flame phase', () => {
     expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(true);
 
     // RSProx `sub-3285`: the spam line and splash sound 1876 on the douse tick, the tile open a tick
-    // later and the Fire gone the tick after. The Fire has no graphic of its own; the game's impact on
-    // its tile is the douse spell's, which the simulator omits (open question 31).
+    // later and the Fire gone the tick after. The Fire has no graphic of its own: what shows is the
+    // douse spell's, here Water Strike's (`sub-3282`; olmFlamePhaseCapture.test.ts).
     flameEngine.applyAction({ type: 'npcInteraction', targetId: adjacentFire.id });
     flameEngine.advanceTick([32, 44]);
     const douseEvents = flameEngine.getLastTickEvents();
     expect(douseEvents.filter((ev) => ev.type === 'game_message')).toMatchObject([
       { kind: 'spam', segments: [{ text: 'You douse the flame.' }] },
     ]);
-    expect(douseEvents.filter((ev) => ev.type === OLM_FIRE_DOUSED_EVENT)).toMatchObject([{ position: [32, 45] }]);
-    expect(douseEvents.filter(isEncounterVisualEvent).flatMap((ev) => ev.graphics)).toEqual([]);
+    expect(douseEvents.filter((ev) => ev.type === OLM_FIRE_DOUSED_EVENT)).toMatchObject([
+      { position: [32, 45], method: 'Water Strike' },
+    ]);
+    expect(douseEvents.filter(isEncounterVisualEvent).flatMap((ev) => ev.graphics.map((g) => g.spotAnimId))).toEqual([
+      93, 95,
+    ]);
     expect(flameEngine.getState().npcs.some((n) => n.id === adjacentFire.id)).toBe(true);
     // A second Douse on the same Fire does nothing.
     expect(flameEngine.acceptsEncounterInput({ kind: 'npcInteraction', targetId: adjacentFire.id })).toBe(false);
@@ -682,6 +689,7 @@ describe('Great Olm Flame phase', () => {
      */
     function flameStateUnderway() {
       const engine = createOlmHazardEngine({ olmSpecials: false, olmStartPhase: 'head' }, STAND, 32);
+      carryItems(engine, WATER_STRIKE_RUNES);
       const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
       engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
       Reflect.set(encounter, 'deepBurnLandTick', engine.currentTick + 1);

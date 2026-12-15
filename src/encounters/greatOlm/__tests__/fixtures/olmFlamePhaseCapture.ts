@@ -13,9 +13,9 @@
  *   late one, its wall blocking from `T + 2`, its Fires from `T + 4` and both gone at `T + 11`; both
  *   `sub-3285` casts are in the early one, a tick sooner each. The simulator keeps the late one.
  * - Every douse was from a tile next to the Fire, two of the three diagonally, with no step, the line
- *   on the tick the proxy logged the click or the next. The simulator douses on the click's tick too,
- *   but first steps a player on a diagonal beside the Fire, and needs no water or ice spell runes or
- *   watering can.
+ *   on the tick the proxy logged the click or the next: a Water Strike on the standard spellbook
+ *   (`sub-3282`) and an Ice Blitz on the Ancient (`sub-3285`, both). The proxy logs no inventory, so
+ *   the runes are not in the captures; the simulator douses from the same tiles with the spell's runes.
  * - `sub-3285@16938`: the head died at `T + 4`, ending the raid, and the walls and Fires stood until
  *   `T + 10`; the simulator clears them at the head's death (Victory Cleanup).
  */
@@ -68,8 +68,41 @@ export interface CapturedFlameWallCast {
     readonly openOffset: number;
     /** The Fire goes. */
     readonly despawnOffset: number;
+    /** The spell cast, and what it played: its graphic on the player (height 92), projectile and impact. */
+    readonly spell: CapturedDouseSpell;
   };
 }
+
+export interface CapturedDouseSpell {
+  readonly name: 'Water Strike' | 'Ice Blitz';
+  readonly castSpotAnimId: number;
+  /** Absent when the packet's projectile id is 65535 (none). */
+  readonly projectile?: CapturedProjectile;
+  /** On the Fire's tile, 60 cycles late, at this height. */
+  readonly impact: readonly [spotAnimId: number, height: number];
+  /** The synth sound on the player, on the douse tick. */
+  readonly castSound: number;
+  /** On the Fire's tile, 60 cycles late, range 10, beside {@link DOUSE_SOUND}. */
+  readonly impactSound: number;
+}
+
+// `sub-3282@7286`.
+const WATER_STRIKE_DOUSE: CapturedDouseSpell = {
+  name: 'Water Strike',
+  castSpotAnimId: 93,
+  projectile: [[28, 47], [29, 48], 51, 60, 16, 172, 124],
+  impact: [95, 32],
+  castSound: 211,
+  impactSound: 212,
+};
+// `sub-3285@16864` and `@16942`: no projectile.
+const ICE_BLITZ_DOUSE: CapturedDouseSpell = {
+  name: 'Ice Blitz',
+  castSpotAnimId: 366,
+  impact: [363, 0],
+  castSound: 171,
+  impactSound: 169,
+};
 
 /** On `T`, once a cast, from the mouth. */
 export const FLAME_WALL_SOUND = { id: 3750, delayCycles: 12, range: 13 } as const;
@@ -112,7 +145,7 @@ export const FLAME_WALL_CASTS: readonly CapturedFlameWallCast[] = [
     fireOffset: 4,
     expiryOffset: 11,
     fireTiles: [[28,46],[28,48],[29,46],[29,48],[30,46],[30,48],[31,46],[31,48],[32,46],[32,48],[33,46],[33,48],[34,46],[34,48],[35,46],[35,48],[36,46],[36,48],[37,46],[37,48]],
-    douse: { fire: [29,48], playerTile: [28,47], clickOffset: 5, lineOffset: 6, openOffset: 7, despawnOffset: 8 },
+    douse: { fire: [29,48], playerTile: [28,47], clickOffset: 5, lineOffset: 6, openOffset: 7, despawnOffset: 8, spell: WATER_STRIKE_DOUSE },
   },
   {
     source: 'sub-3285@16858',
@@ -148,7 +181,7 @@ export const FLAME_WALL_CASTS: readonly CapturedFlameWallCast[] = [
     fireOffset: 3,
     expiryOffset: 10,
     fireTiles: [[28,49],[28,51],[29,49],[29,51],[30,49],[30,51],[31,49],[31,51],[32,49],[32,51],[33,49],[33,51],[34,49],[34,51],[35,49],[35,51],[36,49],[36,51],[37,49],[37,51]],
-    douse: { fire: [34,49], playerTile: [35,50], clickOffset: 6, lineOffset: 6, openOffset: 7, despawnOffset: 8 },
+    douse: { fire: [34,49], playerTile: [35,50], clickOffset: 6, lineOffset: 6, openOffset: 7, despawnOffset: 8, spell: ICE_BLITZ_DOUSE },
   },
   {
     source: 'sub-3285@16938',
@@ -184,7 +217,7 @@ export const FLAME_WALL_CASTS: readonly CapturedFlameWallCast[] = [
     fireOffset: 3,
     expiryOffset: 10,
     fireTiles: [[28,45],[28,47],[29,45],[29,47],[30,45],[30,47],[31,45],[31,47],[32,45],[32,47],[33,45],[33,47],[34,45],[34,47],[35,45],[35,47],[36,45],[36,47],[37,45],[37,47]],
-    douse: { fire: [33,45], playerTile: [33,46], clickOffset: 4, lineOffset: 4, openOffset: 5, despawnOffset: 6 },
+    douse: { fire: [33,45], playerTile: [33,46], clickOffset: 4, lineOffset: 4, openOffset: 5, despawnOffset: 6, spell: ICE_BLITZ_DOUSE },
   },
 ];
 

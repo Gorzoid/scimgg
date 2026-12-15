@@ -4,6 +4,7 @@ import {
   OLM_AUTO_HEAL_END_EVENT,
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
+  OLM_DOUSE_ITEM_METHOD,
   OLM_EXIT_CRYSTAL_EVENT,
   OLM_FIRE_DOUSED_EVENT,
   OLM_LIFE_SIPHON_HIT_EVENT,
@@ -20,6 +21,27 @@ const OLM_SPHERE_PROJECTILES = new Set<number>([
   OLM_SPOTANIMS.rangeSphere,
   OLM_SPOTANIMS.meleeSphere,
 ]);
+
+/**
+ * A Douse's sounds beside the splash, by `OLM_FIRE_DOUSED_EVENT.method`: the cast on the player and the
+ * impact on the Fire's tile, 60 cycles late (range 10). Observed for Water Strike, Bolt and Wave and Ice
+ * Rush and Blitz (`sub-3282`, `sub-3285`, `sub-3389`, live kills), and for a watering can (2401, 10 cycles
+ * late; live kills, 8 of 8), which every water vessel shares (policy). Ice Burst and Barrage take their
+ * combat cast and impact (`coreAudioRules`), as Rush and Blitz douse with theirs; Water Blast and Surge,
+ * never seen douse, play the splash alone.
+ */
+const DOUSE_SOUNDS: Readonly<
+  Record<string, { readonly cast?: number; readonly castDelayCycles?: number; readonly impact?: number }>
+> = {
+  'Water Strike': { cast: 211, impact: 212 },
+  'Water Bolt': { cast: 209, impact: 210 },
+  'Water Wave': { cast: 213, impact: 214 },
+  'Ice Rush': { cast: 171, impact: 173 },
+  'Ice Burst': { cast: 171, impact: 170 },
+  'Ice Blitz': { cast: 171, impact: 169 },
+  'Ice Barrage': { cast: 171, impact: 168 },
+  [OLM_DOUSE_ITEM_METHOD]: { cast: 2401, castDelayCycles: 10 },
+};
 
 /** Sound `id` from the event's `position`, heard within `range` tiles (unplaced without a position). */
 function areaSoundRule(type: string, id: number, range: number): SoundRule {
@@ -200,17 +222,22 @@ export const olmAudioRules: Record<string, SoundRule> = {
     },
     preloadIds: [3405],
   },
-  // A doused Fire's splash on its tile, 60 cycles late (RSProx `sub-3285`; every recorded douse).
+  // A doused Fire's splash on its tile, 60 cycles late (RSProx `sub-3285`; every recorded douse), with the
+  // method's own sounds (DOUSE_SOUNDS).
   [OLM_FIRE_DOUSED_EVENT]: {
     resolve: (event) => {
       if (event.type !== OLM_FIRE_DOUSED_EVENT) return silent;
       const position = coordinateFrom(event.position);
-      return play({
-        id: 1876,
-        delayCycles: 60,
-        ...(position ? { position, range: 10, channel: 'area' as const } : {}),
-      });
+      const onFire = position ? { position, range: 10, channel: 'area' as const } : {};
+      const method = typeof event.method === 'string' ? DOUSE_SOUNDS[event.method] : undefined;
+      const sounds: TimedSound[] = [{ id: 1876, delayCycles: 60, ...onFire }];
+      if (method?.cast !== undefined) sounds.push({ id: method.cast, delayCycles: method.castDelayCycles ?? 0 });
+      if (method?.impact !== undefined) sounds.push({ id: method.impact, delayCycles: 60, ...onFire });
+      return play(sounds);
     },
-    preloadIds: [1876],
+    preloadIds: [
+      1876,
+      ...Object.values(DOUSE_SOUNDS).flatMap((sounds) => [sounds.cast, sounds.impact].filter((id) => id !== undefined)),
+    ],
   },
 };

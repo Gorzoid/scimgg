@@ -9,6 +9,7 @@ import {
 } from '../../../core/events/encounterVisual';
 import type { GameEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
+import { RUNE } from '../../../data/spellRunes';
 import { OLM_SEQS } from '../../../npcs/olm/constants';
 import type { ObjType } from '../../../rs/config/objtype/ObjType';
 import type { ObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
@@ -25,7 +26,9 @@ import {
   PARAM_RANGED_STRENGTH_AMMO,
   PARAM_RANGED_STRENGTH_WORN,
 } from '../../../types/equipmentStats';
+import { createEmptyInventory } from '../../../types/inventory';
 import type { Coordinate, MechanicsConfig } from '../../../types/simulation';
+import type { SpellbookType } from '../../../types/spellbook';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 
 const ITEM_PARAMS: Record<number, ReadonlyArray<readonly [number, number]>> = {
@@ -212,6 +215,27 @@ export function createOlmHazardEngine(
     },
     seed,
   );
+}
+
+/** Water Strike's runes: on the standard spellbook a Douse casts it from range (`douse.ts`). */
+export const WATER_STRIKE_RUNES = [RUNE.air, RUNE.water, RUNE.mind] as const;
+/** Ice Rush's runes. */
+export const ICE_RUSH_RUNES = [RUNE.water, RUNE.chaos, RUNE.death] as const;
+/** Ice Blitz's and Ice Barrage's runes, without Ice Rush's chaos. */
+export const ICE_BLITZ_RUNES = [RUNE.water, RUNE.blood, RUNE.death] as const;
+
+/** Fills the inventory with `itemIds` from slot 0, the rest empty, and puts the player on `spellbook`. */
+export function carryItems(
+  engine: SimulationEngine,
+  itemIds: readonly number[],
+  spellbook: SpellbookType = 'standard',
+): void {
+  const inventory = createEmptyInventory();
+  itemIds.forEach((id, index) => {
+    inventory[index] = { id };
+  });
+  engine.setInventory(inventory);
+  engine.setCombatSupplies({ ...engine.getCombatSupplies(), spellbook });
 }
 
 /** A Dragon hunter lance set, to kill claws and heads quickly. */

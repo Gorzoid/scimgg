@@ -416,8 +416,9 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=31,great_olm=5': '224eca1c',
   },
   'great_olm/flame-wall-and-douse': {
-    // A Flame Wall (cast 31) with a Fire doused (36) to walk out through its tile, then a Deep Burn (57).
-    'engine=31,great_olm=5': 'e0163796',
+    // A Flame Wall (cast 31) with a Fire doused (36) by a watering can to walk out through its tile, then a
+    // Deep Burn (57).
+    'engine=31,great_olm=5': 'd7cd3184',
   },
   'leviathan/volley-and-debris': {
     // Restarted at 1 for the encounter's first release on main, where no earlier pair was ever published:
