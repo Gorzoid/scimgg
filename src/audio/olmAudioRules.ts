@@ -91,7 +91,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
           pushLaunchOnce({
             id: 3749,
             delayCycles: 12,
-            position: proj.sourcePosition,
+            position: mouthTileOf(proj),
             range: 13,
             channel: 'area',
           });
@@ -99,7 +99,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
           pushLaunchOnce({
             id: 1784,
             delayCycles: 12,
-            position: proj.sourcePosition,
+            position: mouthTileOf(proj),
             range: 15,
             channel: 'area',
           });
@@ -107,7 +107,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
           pushLaunchOnce({
             id: 1784,
             delayCycles: 10,
-            position: proj.sourcePosition,
+            position: mouthTileOf(proj),
             range: 15,
             channel: 'area',
           });
@@ -116,7 +116,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
           pushLaunchOnce({
             id: 1784,
             delayCycles: 12,
-            position: proj.sourcePosition,
+            position: mouthTileOf(proj),
             range: proj.target.kind === 'tile' ? 15 : 13,
             channel: 'area',
           });
@@ -124,14 +124,14 @@ export const olmAudioRules: Record<string, SoundRule> = {
           pushLaunchOnce({
             id: 1784,
             delayCycles: 12,
-            position: proj.sourcePosition,
+            position: mouthTileOf(proj),
             range: 15,
             channel: 'area',
           });
         } else if (proj.spotAnimId === OLM_SPOTANIMS.burnProjectile) {
           pushLaunchOnce({
             id: 585,
-            position: proj.sourcePosition,
+            position: mouthTileOf(proj),
             range: 13,
             channel: 'area',
           });
@@ -164,7 +164,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
           pushLaunchOnce({
             id: 3750,
             delayCycles: 12,
-            position: proj.sourcePosition,
+            position: mouthTileOf(proj),
             range: 13,
             channel: 'area',
           });

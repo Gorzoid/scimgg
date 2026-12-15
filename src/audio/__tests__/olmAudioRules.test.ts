@@ -232,11 +232,52 @@ describe('olmAudioRules', () => {
       return result.kind === 'play' ? result.sound : null;
     };
     expect(sounds(spit({ kind: 'tile', position: [33, 44] }))).toEqual([
-      { id: 1784, delayCycles: 12, position: [38.5, 44.5], range: 15, channel: 'area' },
+      { id: 1784, delayCycles: 12, position: [38, 44], range: 15, channel: 'area' },
     ]);
     expect(sounds(spit({ kind: 'actor', actorId: 'player', size: 1, position: [33, 44] }))).toEqual([
-      { id: 1784, delayCycles: 12, position: [38.5, 44.5], range: 13, channel: 'area' },
+      { id: 1784, delayCycles: 12, position: [38, 44], range: 13, channel: 'area' },
     ]);
+  });
+
+  it("plays every head launch sound from the mouth tile, not the projectile's tile center", () => {
+    const resolve = olmAudioRules.encounter_visual.resolve;
+    if (typeof resolve !== 'function') throw new Error('expected a resolver');
+    const launch = (spotAnimId: number): EncounterVisualEvent => ({
+      type: 'encounter_visual',
+      eventId: 1,
+      tick: 1,
+      animations: [],
+      graphics: [],
+      projectiles: [
+        {
+          spotAnimId,
+          sourcePosition: [38.5, 44.5],
+          target: { kind: 'tile', position: [33, 44] },
+          startDelayCycles: 32,
+          endDelayCycles: 96,
+          slope: 5,
+          startOffset: 0,
+          startHeight: 340,
+          endHeight: 0,
+        },
+      ],
+    });
+    for (const spotAnimId of [
+      OLM_SPOTANIMS.magicAuto,
+      OLM_SPOTANIMS.rangeAuto,
+      OLM_SPOTANIMS.magicSphere,
+      OLM_SPOTANIMS.rangeSphere,
+      OLM_SPOTANIMS.meleeSphere,
+      OLM_SPOTANIMS.acidSpit,
+      OLM_SPOTANIMS.healSpit,
+      OLM_SPOTANIMS.burnProjectile,
+      OLM_SPOTANIMS.fireWallTravel1,
+      OLM_SPOTANIMS.crystalBombProjectile,
+    ]) {
+      const result = resolve(launch(spotAnimId));
+      const [first] = result.kind === 'play' ? [result.sound].flat() : [];
+      expect(typeof first === 'object' ? first.position : null, `spotanim ${spotAnimId}`).toEqual([38, 44]);
+    }
   });
 
   it('plays the acid splash 3308 on each landed Acid Spray pool, heard within 3 tiles', () => {
