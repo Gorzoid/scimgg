@@ -119,8 +119,9 @@ export const OLM_TARGETED_CRYSTAL_AURAS_DISPLACED: readonly {
 /**
  * Observed in live kills: every Crystal Bomb lob (392, recorded views, not deduplicated), by Chebyshev
  * distance from the mouth tile. All 392 flights were `46 + 10 * distance` cycles. For each delayed-action
- * timing: the lobs seen through to their detonation (LOC `29766` shown, then removed with `40`; 388 in all,
- * leaving out 3 cut by a scene reload and 1 never shown) and the tick after the cast their LOC appeared.
+ * timing: the lobs seen through to their detonation (LOC `29766` shown, then removed with `40`: 383) and the
+ * tick after the cast their LOC appeared. Left out: 3 that exploded but whose LOC a scene reload cut, 5 whose
+ * LOC went with no `40` as the head's death ended the fight, and 1 never shown, its cast also cut short by it.
  * The cast detonated at + 11 in the later timing and + 10 in the other, so a bomb's fuse is what is left
  * after its flight: 6 to 9 ticks. The RSProx captures above have no lob at distance 1.
  */
@@ -140,10 +141,10 @@ export const OLM_CRYSTAL_BOMB_LIVE_LOBS: readonly OlmCrystalBombLiveLobs[] = [
   {"distance":4,"endDelayCycles":86,"lobs":40,"later":{"completed":9,"landOffset":3},"earlier":{"completed":31,"landOffset":2}},
   {"distance":5,"endDelayCycles":96,"lobs":42,"later":{"completed":16,"landOffset":4},"earlier":{"completed":26,"landOffset":3}},
   {"distance":6,"endDelayCycles":106,"lobs":43,"later":{"completed":14,"landOffset":4},"earlier":{"completed":29,"landOffset":3}},
-  {"distance":7,"endDelayCycles":116,"lobs":51,"later":{"completed":12,"landOffset":4},"earlier":{"completed":39,"landOffset":3}},
+  {"distance":7,"endDelayCycles":116,"lobs":51,"later":{"completed":12,"landOffset":4},"earlier":{"completed":38,"landOffset":3}},
   {"distance":8,"endDelayCycles":126,"lobs":54,"later":{"completed":18,"landOffset":5},"earlier":{"completed":36,"landOffset":4}},
-  {"distance":9,"endDelayCycles":136,"lobs":42,"later":{"completed":14,"landOffset":5},"earlier":{"completed":27,"landOffset":4}},
-  {"distance":10,"endDelayCycles":146,"lobs":37,"later":{"completed":13,"landOffset":5},"earlier":{"completed":22,"landOffset":4}},
+  {"distance":9,"endDelayCycles":136,"lobs":42,"later":{"completed":14,"landOffset":5},"earlier":{"completed":25,"landOffset":4}},
+  {"distance":10,"endDelayCycles":146,"lobs":37,"later":{"completed":13,"landOffset":5},"earlier":{"completed":20,"landOffset":4}},
 ];
 
 /**

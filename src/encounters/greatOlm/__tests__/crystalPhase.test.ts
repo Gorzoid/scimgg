@@ -221,8 +221,8 @@ describe('Great Olm Crystal phase', () => {
       fuses.set(11 - later.landOffset, (fuses.get(11 - later.landOffset) ?? 0) + later.completed + earlier.completed);
     }
     expect([...fuses].sort(([a], [b]) => a - b)).toEqual([
-      [6, 130],
-      [7, 136],
+      [6, 126],
+      [7, 135],
       [8, 106],
       [9, 16],
     ]);
