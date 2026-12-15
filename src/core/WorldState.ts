@@ -68,6 +68,8 @@ export interface PendingHit {
   /** Tick the damage resolves on the target — may be several ticks after launchTick */
   impactTick: number;
   rolledDamage: number;
+  /** See `AttackResolution.maxDamage`. */
+  readonly maxDamage?: number;
   readonly damageCapAtCalculation?: number;
   accuracySucceeded: boolean;
   /**
@@ -192,6 +194,9 @@ export class WorldState {
     if (!actor) return;
     this.actors.delete(id);
     this.occupancy.remove(actor);
+    // A later NPC registered under the same id is a different NPC the player has not interacted with.
+    const player = this.getPlayer();
+    if (player?.lastInteractedNpcId === id) player.lastInteractedNpcId = undefined;
   }
 
   getPlayer(): PlayerActor | null {

@@ -34,6 +34,14 @@ export interface SpotAnimStyle {
    * and render center are unchanged. Not applied to skeletal spotanims, whose poses outgrow the bake.
    */
   cullOutsideView?: boolean;
+  /**
+   * Draw over the player rather than inside it (`Mesh3DCommand.drawOverActor`), still hidden by the
+   * rest of the scene. For a small effect riding the player that the body would otherwise hide:
+   * Deep Burn's flame (`1351`), a quarter-scale model at chest height, sits inside the torso, and
+   * its cache model's render priority (11) outranks the player's (10). Only the player is drawn
+   * this way; an NPC's depth is already written, so this does not lift an effect over an NPC.
+   */
+  drawOverActor?: true;
 }
 
 export type SpotAnimFrameProgressResolver = (currentTick: number, interpolatedTick: number) => number;

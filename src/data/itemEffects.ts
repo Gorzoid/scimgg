@@ -1,4 +1,4 @@
-import type { CombatSkill, PlayerStats, TimedEffectType } from '../types/playerState';
+import type { CombatSkill, PlayerStats, RestorableStat, TimedEffectType } from '../types/playerState';
 import { DIVINE_POTION_DURATION_TICKS } from '../types/playerState';
 import { HALIBUT_ITEM_ID } from './itemIds';
 import type { PrayerRestoreFormula } from './prayerRestoration';
@@ -50,7 +50,8 @@ export type EffectOp =
   | { op: 'overheal_formula'; scaleStat: keyof PlayerStats; percent: number; flat: number }
   | { op: 'delayed_heal'; amount: number; delayTicks: number; group?: string }
   | { op: 'boost_formula'; stat: keyof PlayerStats; scaleStat: keyof PlayerStats; percent: number; flat: number }
-  | { op: 'drain_formula'; stat: keyof PlayerStats; percent: number; flat: number }
+  /** Lowers a skill level from its current value, never below 1 (`drainStat`). */
+  | { op: 'drain_formula'; stat: RestorableStat; percent: number; flat: number }
   | { readonly op: 'restore_prayer_formula'; readonly formula: PrayerRestoreFormula }
   | { readonly op: 'restore_all_stats'; readonly formula: StatRestoreFormula }
   | { op: 'restore_run'; amount: number }
@@ -78,7 +79,10 @@ export type EffectOp =
       readonly pulseIntervalTicks: number;
       readonly selfDamageHits: number;
       readonly selfDamagePerHit: number;
+      /** Ticks from the drink to the first shock, and between shocks. */
       readonly selfDamageIntervalTicks: number;
+      /** Ticks from a shock to its hit. */
+      readonly selfDamageHitDelayTicks: number;
       readonly expiryHeal: number;
     }
   | { op: 'self_damage'; amount: number }
@@ -238,11 +242,17 @@ const OVERLOAD_REBOOST_INTERVAL_TICKS = 25;
 const OVERLOAD_SELF_DAMAGE_HITS = 5;
 const OVERLOAD_SELF_DAMAGE_PER_HIT = 10;
 /**
- * 2-tick interval between self-damage hits: corroborated by sibling variant
- * https://oldschool.runescape.wiki/w/Blighted_overload?oldid=15288134 ("every 2 ticks") and
- * user-verified in-game for Overload (+).
+ * The player is shocked every 2 ticks from the drink (T + 2, 4, 6, 8, 10) and each shock's hit lands
+ * a tick later (T + 3, 5, 7, 9, 11), none on the drink tick: all 21 recorded drinks of Overload (+)
+ * in `src/core/__tests__/fixtures/overloadCapture.ts`. The 2-tick spacing matches
+ * https://oldschool.runescape.wiki/w/Blighted_overload?oldid=15288134 ("every 2 ticks").
  */
 const OVERLOAD_SELF_DAMAGE_INTERVAL_TICKS = 2;
+const OVERLOAD_SELF_DAMAGE_HIT_DELAY_TICKS = 1;
+/** The shock the player plays on each of those ticks (seq `human_killerwatt_electricshock`), recorded as above. */
+export const OVERLOAD_SHOCK_SEQ_ID = 3170;
+/** Its graphic (spotanim `skeleton_killerwatt_electricshock`), recorded as above. */
+export const OVERLOAD_SHOCK_SPOTANIM_ID = 560;
 /** Restores 50 Hitpoints on natural expiry (https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137). */
 const OVERLOAD_EXPIRY_HEAL = 50;
 
@@ -353,8 +363,7 @@ export const ITEM_ACTIONS: Readonly<Record<number, ItemActionDef>> = {
   // - Boost formula floor(base * 0.16) + 6, 5-minute duration (500 ticks), 15s (25 ticks) reboost,
   //   5×10 HP self-damage, and 50 HP expiry heal: https://oldschool.runescape.wiki/w/Overload_(+)?oldid=15188137
   // - 51 HP minimum to drink: https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317
-  // - 2-tick hit spacing: corroborated by https://oldschool.runescape.wiki/w/Blighted_overload?oldid=15288134
-  //   ("every 2 ticks") and user-verified in-game for Overload (+).
+  // - Shock and hit ticks: OVERLOAD_SELF_DAMAGE_INTERVAL_TICKS above.
   ...withMinHpToUse(
     doseChain([20996, 20995, 20994, 20993], 229, 'potion', 3, () => [
       {
@@ -366,6 +375,7 @@ export const ITEM_ACTIONS: Readonly<Record<number, ItemActionDef>> = {
         selfDamageHits: OVERLOAD_SELF_DAMAGE_HITS,
         selfDamagePerHit: OVERLOAD_SELF_DAMAGE_PER_HIT,
         selfDamageIntervalTicks: OVERLOAD_SELF_DAMAGE_INTERVAL_TICKS,
+        selfDamageHitDelayTicks: OVERLOAD_SELF_DAMAGE_HIT_DELAY_TICKS,
         expiryHeal: OVERLOAD_EXPIRY_HEAL,
       },
     ]),

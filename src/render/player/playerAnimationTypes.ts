@@ -64,7 +64,7 @@ export interface PlayerIntroSignal {
  */
 export interface PlayerBlockSignal {
   type: 'block';
-  /** A stumble played in the flinch's place, under the same priority rule (a push). */
+  /** A stumble (a push's) or a graphic's sequence played in the flinch's place, under the same priority rule. */
   overrideSequence?: AnimationSequence;
 }
 

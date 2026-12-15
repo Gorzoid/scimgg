@@ -15,6 +15,9 @@ import {
 } from '../../../npcs/olm/constants';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
+import { restoreArenaGlobalsAfterEach } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 describe('OlmSceneObjectController', () => {
   it('renders active animated LOCs on the active wall and empty pockets on the opposite wall', () => {

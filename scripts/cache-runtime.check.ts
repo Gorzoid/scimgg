@@ -35,15 +35,18 @@ import { CUSTOMIZABLE_GEAR_SLOTS, getAmmoCatalog, getGearCatalog } from '../src/
 import { findEquipmentCatalogItem } from '../src/data/equipmentCatalog';
 import { getItemAction, ITEM_ACTIONS, type ItemActionOption } from '../src/data/itemEffects';
 import { collectItemIconIds } from '../src/data/itemIconIds';
+import { WATERING_CAN_DOSE_ITEM_IDS } from '../src/data/itemIds';
 import { EQUIPMENT_PRESETS } from '../src/data/playerPresets';
 import { getAutocastableSpells } from '../src/data/spellCatalog';
-import { DEATH_CHARGE_SPELL, getSpellRuneRequirement } from '../src/data/spellRunes';
+import { DEATH_CHARGE_SPELL, getSpellRuneRequirement, RUNE } from '../src/data/spellRunes';
 import { getMeleeSweep, getWeaponCombatVisuals } from '../src/data/weaponCombatVisuals';
 import { DUKE_KIND, isRetiredEncounterKind, LEVIATHAN_KIND, VARDORVIS_KIND } from '../src/encounters/catalog';
 import { DUKE_BILE_POOL_LOC_ID } from '../src/encounters/duke/constants';
 import { ENRAGE_HP } from '../src/encounters/duke/controls';
 import {
-  canSpawnOlmFlameWallAt,
+  hasOlmFlameWallRoom,
+  OLM_DOUSE_ITEM_METHOD,
+  OLM_FIRE_DOUSED_EVENT,
   OLM_FLAME_WALL_MAX_CORRIDOR_Y,
   OLM_FLAME_WALL_MIN_CORRIDOR_Y,
 } from '../src/encounters/greatOlm/constants';
@@ -57,7 +60,7 @@ import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/regist
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
-import { OLM_CRYSTAL_BOMB_LOC_ID } from '../src/npcs/olm/constants';
+import { OLM_CRYSTAL_BOMB_LOC_ID, OLM_FIRE_WALL_NPC_ID } from '../src/npcs/olm/constants';
 import type { AnimationSequence } from '../src/render/core/animation';
 import type { RenderQueue } from '../src/render/core/commands';
 import { sharedModelTextureIndex } from '../src/render/core/modelTextures';
@@ -138,7 +141,9 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   zulrah: fightAndDeath('zulrah'),
   // The fight from the opening, then a run started at the enrage for the tornado and the pathfinder.
   [LEVIATHAN_KIND]: [...fightAndDeath(LEVIATHAN_KIND), 'leviathan enrage start'],
-  great_olm: [...fightAndDeath('great_olm'), 'great_olm commands'],
+  great_olm: [...fightAndDeath('great_olm'), 'great_olm commands', 'great_olm douse'],
+  // The respawn preset: Graardor appears after the lead-in and the sergeants attack within the fight.
+  bandos: fightAndDeath('bandos'),
 };
 
 const recorder = new ArchiveReadRecorder();
@@ -442,6 +447,7 @@ it('serves every archive the production runtime reads from the trimmed cache', a
 
     await runEncounterStartups();
     await runDuke();
+    await runOlmDouse();
     await runLeviathanEnrage();
     await runItemActions();
     await runEquipment();
@@ -1344,7 +1350,7 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
       outcome: 'flame wall fire NPCs spawned',
       produced: archetypeAdded('olm_fire_wall'),
       requires: {
-        met: (session) => canSpawnOlmFlameWallAt(session.engine.getState().playerPosition),
+        met: (session) => hasOlmFlameWallRoom(session.engine.getState().playerPosition),
         evidence: `player on rows ${OLM_FLAME_WALL_MIN_CORRIDOR_Y}-${OLM_FLAME_WALL_MAX_CORRIDOR_Y}, where a Flame Wall fits`,
       },
     },
@@ -1502,6 +1508,68 @@ async function runDuke(): Promise<void> {
       engine.setBossHp(0);
       play(session, 20);
       scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight resolved after Duke died');
+    } finally {
+      scene.dispose?.();
+    }
+  });
+}
+
+/**
+ * Great Olm Fires doused from the start tile, once with Water Strike and once with a watering can: each
+ * method's cast seq, graphics, projectile and sounds, read through the Olm sound rules.
+ */
+async function runOlmDouse(): Promise<void> {
+  await runner.run('encounter dynamics', 'great_olm douse', async (scenario) => {
+    const session = await openArmed('great_olm', {
+      mechanics: { ...fightMechanicsFor('great_olm'), olmAttacks: false },
+    });
+    const { engine, scene, compositor } = session;
+    try {
+      const rules = need(encounterPresentationModuleForKind(session.kind)?.audioRules, 'Great Olm sound rules');
+      compositor.setEventAudioPlayer(new EventAudioPlayer(soundReadingEngine, rules));
+      const [x, y] = engine.getState().playerPosition;
+      scenario.require(
+        hasOlmFlameWallRoom([x, y]),
+        `player on rows ${OLM_FLAME_WALL_MIN_CORRIDOR_Y}-${OLM_FLAME_WALL_MAX_CORRIDOR_Y}`,
+      );
+      const fireOn = (row: number) =>
+        engine
+          .getState()
+          .npcs.find(
+            (npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID && npc.position[0] === x && npc.position[1] === row,
+          );
+      engine.queueEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      for (let tick = 0; tick < 10 && !fireOn(y + 1); tick++) play(session, 1);
+      // The walls stand on the rows either side of the player: one Fire each way.
+      const douse = (row: number, inventory: readonly number[], spellbook: SpellbookType, method: string): boolean => {
+        const fire = fireOn(row);
+        if (!fire) return false;
+        const carried = createEmptyInventory();
+        inventory.forEach((id, slot) => {
+          carried[slot] = { id };
+        });
+        engine.setInventory(carried);
+        engine.setCombatSupplies({ ...engine.getCombatSupplies(), spellbook });
+        // Both Fires go with their wall: the second douse follows the first without playing it out.
+        engine.applyAction({ type: 'npcInteraction', targetId: fire.id });
+        for (let tick = 0; tick < 4; tick++) {
+          play(session, 1);
+          if (session.events.some((event) => event.type === OLM_FIRE_DOUSED_EVENT && event.method === method)) {
+            return true;
+          }
+        }
+        return false;
+      };
+      scenario.require(
+        douse(y + 1, [RUNE.air, RUNE.water, RUNE.mind], 'standard', 'Water Strike'),
+        'a Fire doused with Water Strike',
+      );
+      scenario.require(
+        douse(y - 1, [WATERING_CAN_DOSE_ITEM_IDS[7]], 'arceuus', OLM_DOUSE_ITEM_METHOD),
+        'a Fire doused with a watering can',
+      );
+      play(session, 10);
+      for (const id of [211, 212, 2401, 1876]) scenario.require(playedSounds.has(id), `douse sound ${id} played`);
     } finally {
       scene.dispose?.();
     }

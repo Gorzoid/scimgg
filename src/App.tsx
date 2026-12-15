@@ -1831,7 +1831,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // Spell armed for a manual cast, awaiting a target click. Client-side state in
   // OSRS too: nothing reaches the server until a target is picked.
   const [armedSpell, setArmedSpell] = useState<string | null>(null);
-  const { handleTileClick, handleTakeGroundItem, armSpell, introFadeFading } = useViewportInteraction({
+  const viewportInteraction = useViewportInteraction({
     // Watch's clock runs by itself, so a click never steps it by hand; Solo follows the player's setting.
     autoAdvance: clockAutoAdvances,
     graphicsHeld,
@@ -1857,6 +1857,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     presentationAttempt,
     getPresentationAttempt,
   });
+  const { handleTileClick, handleTakeGroundItem, handleLocInteraction, armSpell, introFadeFading } =
+    viewportInteraction;
   const simulationStateRef = useRef(simulationState);
   simulationStateRef.current = simulationState;
 
@@ -3138,6 +3140,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             handleUseItem,
                             handleDropItem,
                             handleTakeGroundItem,
+                            handleLocInteraction,
                             instantInventoryResetToken,
                             inputPresentation,
                             prayerPresentation,

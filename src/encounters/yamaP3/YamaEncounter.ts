@@ -1,4 +1,4 @@
-import type { NpcActor } from '../../core/actors/NpcActor';
+import { isNpcBound, type NpcActor } from '../../core/actors/NpcActor';
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
 import { getArenaBounds, getDefaultArenaConfig, isWalkableTile } from '../../core/constants';
 import type { EncounterCommand } from '../../core/encounters/commands';
@@ -28,6 +28,7 @@ import {
   type YamaAttackMechanics,
   yamaDefinition,
 } from '../../npcs/yama/yama';
+import { CLIENT_CYCLES_PER_TICK } from '../../render/core/animation';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import type { YamaEncounterCommand } from './commands';
 import {
@@ -161,6 +162,10 @@ export class YamaEncounter implements Encounter {
       // wiki contract rule; their base levels and drain formulas stay unchanged.
       defenceDrainFloor: 145,
     });
+    // Phase-3 Yama is "internally considered bound to prevent moving" (/w/Blue_Moon_spear § Changes,
+    // 29 October 2025), so Break Shackles can release him into the pursuit below. Sensory clouding
+    // already pursues and starts unbound.
+    if (!this.resolvedConfig.pursuit) this.yamaActor.indefinitelyBound = true;
     return [this.yamaActor];
   }
 
@@ -185,13 +190,16 @@ export class YamaEncounter implements Encounter {
   /**
    * "Yama will always attempt to attack with melee (non-stop pursuit), including in phase 3
    * regardless of the player's mainhand weapon" (wiki, Contract of sensory clouding § Contract
-   * details). Off for every other variant, where phase-3 Yama never leaves his spawn tile.
+   * details). Every other variant holds him with an open-ended bind (`createNpcs`) until something
+   * releases it, after which he pursues the same way (capture
+   * yama-bluemoonspear-full-session-packet-data.txt).
+   * A bound Yama is not asked for a route at all, so a hold draws nothing from `pursuitRng`.
    */
   moveNpc(actor: NpcActor, ctx: EncounterContext): NpcMovementRequest[] {
     if (
       actor.id !== YAMA_ACTOR_ID ||
       !canNpcActThisTurn(actor, ctx.tick) ||
-      !this.resolvedConfig.pursuit ||
+      isNpcBound(actor, ctx.tick) ||
       this.state.lifecycle.defeated
     )
       return [];
@@ -340,7 +348,10 @@ export class YamaEncounter implements Encounter {
       type: 'overhead_text',
       anchor: { kind: 'actor', actorId: YAMA_ACTOR_ID },
       overheadText: YAMA_VICTORY_QUOTES[quoteIndex],
-      overheadCycle: YAMA_VICTORY_COMPLETION_DELAY_TICKS,
+      // Deliberately not an NPC's 100-cycle chat (`NPC_OVERHEAD_TEXT_CYCLES`): the line stays up for the
+      // simulator's whole wait before it completes the fight, a presentation choice tied to that delay,
+      // not a captured game timing.
+      durationCycles: YAMA_VICTORY_COMPLETION_DELAY_TICKS * CLIENT_CYCLES_PER_TICK,
     });
 
     if (ownership === 'encounter-owned') {

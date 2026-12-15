@@ -343,9 +343,10 @@ export class SceneCompositor {
     return this.floorHeights.size > 0 ? '-on-floor' : '';
   }
   protected readonly surfaceHeightResolver = new SceneSurfaceHeightResolver();
+  /** The ground under a projectile or cue, on the arena's own level like the height grid actors stand on. */
   protected readonly resolveSurfaceHeight: SurfaceHeightResolver = (worldX, worldY) =>
     this.surfaceHeightResolver.hasTerrain
-      ? this.surfaceHeightResolver.resolve(worldX, worldY)
+      ? this.surfaceHeightResolver.resolve(worldX, worldY, this.encounterRenderConfig?.arenaLevel ?? 0)
       : getTerrainHeightInterpolated(this.terrainHeights, worldX, worldY);
   /** Zero-allocation mirror of the authoritative arena walkable set; the boundary pass probes each arena tile five times per frame. */
   private readonly walkableLookup = new TileKeySetCache();
@@ -668,6 +669,14 @@ export class SceneCompositor {
       ...new Set([...(renderConfig?.spotAnimIds ?? []), ...(deathSpotAnimId === undefined ? [] : [deathSpotAnimId])]),
     ];
     this.locFrameSoundSeqIds = new Set(renderConfig?.locFrameSoundSeqIds);
+    // From the declared types alone, not the loaded models: 2D draws no models.
+    this.uiOverlayRenderer.setNpcHeadBarTypes(
+      new Map(
+        (renderConfig?.preloadNpcTypes ?? []).flatMap((type) =>
+          type.headBarType === undefined ? [] : [[type.npcTypeId, type.headBarType] as const],
+        ),
+      ),
+    );
     this.npcInstanceManager.setPrimaryNpcRenderConfig(renderConfig?.primaryNpc ?? null);
     this.setSceneObjectController(renderConfig?.createSceneObjectController?.() ?? null);
   }
@@ -1232,11 +1241,17 @@ export class SceneCompositor {
     actorId: string,
     state: Pick<SimulationState, 'npcs'>,
     playerVisualPosition: readonly [number, number],
+    playerFacingAngle: number,
   ): SpotAnimTransform | null {
     if (actorId === PLAYER_ACTOR_ID) {
       const x = playerVisualPosition[0] + 0.5;
       const y = playerVisualPosition[1] + 0.5;
-      return { position: [x, y, -getTerrainHeightInterpolated(this.terrainHeights, x, y) / 128] };
+      // Turned with the drawn player, as the combat path's own graphics are (PlayerGraphicController):
+      // a cast graphic modelled in front of the hands would otherwise always sit south of them.
+      return {
+        position: [x, y, -getTerrainHeightInterpolated(this.terrainHeights, x, y) / 128],
+        yaw2048: playerFacingAngle,
+      };
     }
     if (!state.npcs.some((npc) => npc.id === actorId && isNpcStandingAt(npc, this.primaryCycle))) return null;
     const matrix = this.npcInstanceManager.getModelMatrix(this.actorRenderIdOf(actorId));
@@ -1442,10 +1457,13 @@ export class SceneCompositor {
 
     // A jump keeps a live instance but drops in-flight corpses, so without this a seek past an
     // NPC's death restarts its clip from frame 0 (re-arming the clip's frame sounds) or loses the
-    // corpse entirely. Its age since `despawnTick` puts it back on the right frame.
+    // corpse entirely. Its age since `despawnTick` puts it back on the right frame. A boss is no
+    // different (one dead while its adds fight on leaves the outcome active); only the authored
+    // primary NPC is timed from the outcome, below. `reconstructDyingInstance` skips a boss whose
+    // type has no death clip opted in.
     const presentationTick = simulationState.currentTick + this.npcInterpFraction;
     for (const npc of remappedNpcs) {
-      if (npc.alive || npc.role === 'boss' || npc.despawnTick === undefined) continue;
+      if (npc.alive || npc.despawnTick === undefined || (primaryNpc && npc.id === PRIMARY_NPC_ACTOR_ID)) continue;
       this.npcInstanceManager.reconstructDyingInstance(
         npc,
         Math.max(0, presentationTick - npc.despawnTick) * OSRS_TICK_MS,
@@ -2163,6 +2181,10 @@ export class SceneCompositor {
       if (!history && event.type === 'hit_applied' && eventRecord.targetId === 'player') {
         this.playerAnimController?.triggerBlock();
       }
+      if (!history && isCoreEvent(event, 'player_graphic_applied') && event.sequenceId !== undefined) {
+        const graphicSeq = this.loadFrameBasedSeqById(event.sequenceId);
+        if (graphicSeq) this.playerAnimController?.triggerGraphicSequence(graphicSeq);
+      }
       const spellAnimId = eventRecord.animationId;
       const spellSpotAnimId = eventRecord.spotAnimId;
       if (
@@ -2501,7 +2523,8 @@ export class SceneCompositor {
         {
           cycle: this.primaryCycle,
           resolveActor: this.createActorVisualPositionResolver(visualPosition),
-          resolveAttachment: (actorId) => this.resolveAttachedActor(actorId, simulationState, visualPosition),
+          resolveAttachment: (actorId) =>
+            this.resolveAttachedActor(actorId, simulationState, visualPosition, stepFacingAngle),
           retainEffect: this.snapshotEffectFilter(simulationState),
           terrainHeights: this.terrainHeights,
           resolveSurfaceHeight: this.resolveSurfaceHeight,
@@ -2763,11 +2786,31 @@ export class SceneCompositor {
           options.playerOverheadNumbers,
         )
       : null;
-    // Timed as the ghost's speech: the displayed whole tick, mapped onto the lines' ticks.
-    if (ctx.playerSpeech && !hideLocalPlayer2D) {
-      const { lines, tickOffset } = ctx.playerSpeech;
-      const speech = speechLineAt(lines, simulationState.currentTick + tickOffset);
-      this.uiOverlayRenderer.buildPlayerSpeech(queue, projection, simulationState, visualPosition, speech, numbersTop);
+    // Timed as the ghost's speech: the displayed whole tick, mapped onto the lines' ticks. Training's line
+    // takes the spot over the head; without one the player's own overhead chat shows there.
+    if (!hideLocalPlayer2D) {
+      const speech = ctx.playerSpeech
+        ? speechLineAt(ctx.playerSpeech.lines, simulationState.currentTick + ctx.playerSpeech.tickOffset)
+        : null;
+      if (speech) {
+        this.uiOverlayRenderer.buildPlayerSpeech(
+          queue,
+          projection,
+          simulationState,
+          visualPosition,
+          speech,
+          numbersTop,
+        );
+      } else {
+        this.uiOverlayRenderer.buildPlayerOverheadText(
+          queue,
+          projection,
+          simulationState,
+          visualPosition,
+          interpolatedTick ?? currentTick,
+          numbersTop,
+        );
+      }
     }
     this.uiOverlayRenderer.buildNpcHitsplats(
       queue,
@@ -2924,13 +2967,15 @@ export class SceneCompositor {
     const { minX, maxX, minY, maxY } = getMapSquareBlockTileBounds(renderedBlock);
     // Actors stand only in the arena, so the shared height grid covers its squares; scenery squares
     // keep their heights in their own terrain contexts. One arena square keeps its grid as it is.
+    // Actors stand on the arena's own level (`EncounterDescriptor.mapLevel`), level 0 unless declared.
+    const arenaLevel = this.encounterRenderConfig?.arenaLevel ?? 0;
     const arenaHeights = composeTerrainHeights(
       this.arenaBlock.flatMap(({ dx, dy, tileOffsetX, tileOffsetY }) => {
-        const heights = loadedSquares.get(`${centerMapX + dx},${centerMapY + dy}`)?.tileHeights[0];
+        const heights = loadedSquares.get(`${centerMapX + dx},${centerMapY + dy}`)?.tileHeights[arenaLevel];
         return heights ? [{ tileOffsetX, tileOffsetY, heights }] : [];
       }),
     );
-    this.prepareCenterTerrain(arenaHeights ?? centerMapData.tileHeights[0], {
+    this.prepareCenterTerrain(arenaHeights ?? centerMapData.tileHeights[arenaLevel] ?? centerMapData.tileHeights[0], {
       minX,
       maxX,
       minY,

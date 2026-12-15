@@ -278,7 +278,7 @@ interface MechanicsToggleRowProps {
   /** When this control takes effect, where that is later than now (`MechanicsToggleInfo`). */
   note?: string;
   checked: boolean;
-  dependent: boolean;
+  disabled: boolean;
   isModified: boolean;
   hideReset: boolean;
   onReset: () => void;
@@ -290,14 +290,14 @@ const MechanicsToggleRow: React.FC<MechanicsToggleRowProps> = ({
   info,
   note,
   checked,
-  dependent,
+  disabled,
   isModified,
   hideReset,
   onReset,
   onToggle,
 }) => {
   const regionRef = useRef<HTMLDivElement>(null);
-  const checkbox = <OsrsCheckbox checked={checked} onChange={onToggle} label={label} />;
+  const checkbox = <OsrsCheckbox checked={checked} disabled={disabled} onChange={onToggle} label={label} />;
   return (
     <SettingRow
       // Encounter mechanics: in the encounter panel, outside the sidebars search covers.
@@ -305,7 +305,6 @@ const MechanicsToggleRow: React.FC<MechanicsToggleRowProps> = ({
       isModified={isModified}
       hideReset={hideReset}
       onReset={onReset}
-      className={dependent ? 'setting-row--dependent' : undefined}
     >
       {info || note ? (
         // Beside the checkbox, never inside it: OsrsCheckbox renders a <button>, and the mark is
@@ -427,7 +426,7 @@ export const MechanicsSettings: React.FC<MechanicsSettingsProps> = ({
           info={info}
           note={note}
           checked={currentValue === true}
-          dependent={dependsOn != null}
+          disabled={gatedByParent}
           isModified={isModified}
           // Without a default, omit reset entirely rather than reserving an empty gutter.
           hideReset={defaultConfig == null}

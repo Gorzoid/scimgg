@@ -1,7 +1,16 @@
 import { getCanonicalEquipmentItemId, getEquipmentCatalog } from './equipmentCatalog';
 import { isVerifiedEquipmentPiece } from './equipmentSupport';
 import { ITEM_ACTIONS } from './itemEffects';
-import { ARDER_MUSCA_POISON_ITEM_ID, HALIBUT_ITEM_ID } from './itemIds';
+import {
+  ARDER_MUSCA_POISON_ITEM_ID,
+  EMPTY_GOURD_VIAL_ITEM_ID,
+  GRICOLLERS_CAN_ITEM_ID,
+  HALIBUT_ITEM_ID,
+  VIAL_OF_WATER_ITEM_ID,
+  WATER_FILLED_GOURD_VIAL_ITEM_ID,
+  WATERING_CAN_DOSE_ITEM_IDS,
+  WATERING_CAN_EMPTY_ITEM_ID,
+} from './itemIds';
 import { RUNE_POUCH_ITEMS, SUPPORTED_RUNES } from './runePouch';
 
 export type InventoryItemCategory = 'food' | 'potions' | 'runes' | 'gear' | 'other';
@@ -158,6 +167,19 @@ const RUNE_POUCH_CATALOG_ITEMS: readonly InventoryCatalogItem[] = [
   ...SUPPORTED_RUNES.map(({ id, name, verified }) => ({ id, name, verified, category: 'runes' as const })),
 ];
 
+/**
+ * The water a Great Olm Fire's Douse can use, and the empty vessels a douse leaves, so a loadout can
+ * carry them (`encounters/greatOlm/douse.ts`). Names are the game's (RuneLite gameval `ItemID`).
+ */
+const WATER_VESSEL_CATALOG_ITEMS: readonly InventoryCatalogItem[] = [
+  { id: WATERING_CAN_EMPTY_ITEM_ID, name: 'Watering can' },
+  ...WATERING_CAN_DOSE_ITEM_IDS.map((id, index) => ({ id, name: `Watering can(${index + 1})` })),
+  { id: GRICOLLERS_CAN_ITEM_ID, name: "Gricoller's can" },
+  { id: VIAL_OF_WATER_ITEM_ID, name: 'Vial of water' },
+  { id: WATER_FILLED_GOURD_VIAL_ITEM_ID, name: 'Water-filled gourd vial' },
+  { id: EMPTY_GOURD_VIAL_ITEM_ID, name: 'Empty gourd vial' },
+].map((item) => ({ ...item, category: 'other' as const, verified: true }));
+
 interface InventoryCatalog {
   readonly items: readonly InventoryCatalogItem[];
   readonly byId: ReadonlyMap<number, InventoryCatalogItem>;
@@ -167,8 +189,9 @@ let catalog: InventoryCatalog | null = null;
 
 /**
  * What an inventory slot may hold: the consumables the engine actually simulates, the
- * rune pouches and their runes, plus the whole equipment catalog, because a real loadout
- * carries all three — food, potions and runes alongside the gear switches a preset brings.
+ * rune pouches and their runes, the water vessels a Great Olm Douse uses, plus the whole
+ * equipment catalog, because a real loadout carries all of them — food, potions and runes
+ * alongside the gear switches a preset brings.
  * Consumables are added first so a shared id keeps the consumable's name.
  */
 function buildCatalog(): InventoryCatalog {
@@ -191,6 +214,9 @@ function buildCatalog(): InventoryCatalog {
     if (!byId.has(item.id)) {
       byId.set(item.id, item);
     }
+  }
+  for (const item of WATER_VESSEL_CATALOG_ITEMS) {
+    if (!byId.has(item.id)) byId.set(item.id, item);
   }
   byId.set(ARDER_MUSCA_POISON_ITEM_ID, {
     id: ARDER_MUSCA_POISON_ITEM_ID,

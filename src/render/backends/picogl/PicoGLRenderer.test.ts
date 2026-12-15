@@ -829,6 +829,73 @@ describe('PicoGLRenderer', () => {
       expect([colorWrite, depthWrite, depthFunction]).toEqual([true, true, mockGL.GREATER]);
     });
 
+    it("draws an effect over the sorted player after the player's color and before its depth, opaque parts first", () => {
+      // Queued ahead of the player, as the scene may queue them: the pass, not the queue, orders them.
+      const [scenery, overTranslucent, overOpaque, player, effect] = createPositionedCommands([
+        [0, 0, -5],
+        [0, 0, -5],
+        [0, 0, -5],
+        [0, 0, -5],
+        [0, 0, -5],
+      ]);
+      const commands = [
+        { ...scenery, depth: 'readwrite' as const },
+        { ...overTranslucent, blend: 'normal' as const, drawOverActor: true as const },
+        { ...overOpaque, depth: 'readwrite' as const, drawOverActor: true as const },
+        { ...player, depth: 'sorted' as const },
+        effect,
+      ];
+      let colorWrite = true;
+      let depthWrite = true;
+      let depthTest = false;
+      let blending = false;
+      let discardAlpha = -1;
+      const draws: {
+        count: number;
+        colorWrite: boolean;
+        depthWrite: boolean;
+        depthTest: boolean;
+        blending: boolean;
+        discardAlpha: number;
+      }[] = [];
+      vi.mocked(mockGL.colorMask).mockImplementation((red) => {
+        colorWrite = red;
+      });
+      vi.mocked(mockGL.depthMask).mockImplementation((enabled) => {
+        depthWrite = enabled;
+      });
+      vi.mocked(mockGL.enable).mockImplementation((capability) => {
+        if (capability === mockGL.DEPTH_TEST) depthTest = true;
+        if (capability === mockGL.BLEND) blending = true;
+      });
+      vi.mocked(mockGL.disable).mockImplementation((capability) => {
+        if (capability === mockGL.DEPTH_TEST) depthTest = false;
+        if (capability === mockGL.BLEND) blending = false;
+      });
+      vi.mocked(mockGL.uniform1f).mockImplementation((location, value) => {
+        if (isMockUniformLocation(location) && location.name === 'u_discardAlpha') discardAlpha = value;
+      });
+      vi.mocked(mockGL.drawArrays).mockImplementation((_mode, _first, count) => {
+        draws.push({ count, colorWrite, depthWrite, depthTest, blending, discardAlpha });
+      });
+
+      renderCommands(commands);
+
+      const opaque = { colorWrite: true, depthTest: true, blending: false, discardAlpha: 0 };
+      const translucent = { colorWrite: true, depthWrite: false, depthTest: true, blending: true, discardAlpha: 1 };
+      expect(draws).toEqual([
+        { count: 3, ...opaque, depthWrite: true },
+        // The player's color, without its depth.
+        { count: 12, ...opaque, depthWrite: false },
+        // The effect over it: its opaque part writing depth, then its translucent part blended.
+        { count: 9, ...opaque, depthWrite: true },
+        { count: 6, ...translucent },
+        // The player's depth, which the effect never sees.
+        { count: 12, colorWrite: false, depthWrite: true, depthTest: true, blending: false, discardAlpha: 0 },
+        { count: 15, ...translucent },
+      ]);
+    });
+
     it('keeps several depth pre-pass commands after the rest, far to near among themselves', () => {
       const commands = createPositionedCommands([
         [0, 0, -9],

@@ -4,7 +4,6 @@ import type { EncounterGraphicCue } from '../../core/events/encounterVisual';
 import {
   buildOlmArenaConfig,
   isInOlmFov,
-  isOlmMainFloorTile,
   OLM_ARENA_RECT,
   OLM_EAST_ALCOVE,
   OLM_ENTRANCE_Y,
@@ -52,6 +51,8 @@ const CLIENT_TICKS_PER_GAME_TICK = GAME_TICK_MS / CLIENT_TICK_MS;
 /** Sub-model 0 of LOC 29881 is Olm's animated head (sub-model 1 is the static cave wall). */
 const OLM_BODY_SUBMODEL_INDEX = 0;
 const FLOOR_STYLE: SpotAnimStyle = { depthBias: FLOOR_EFFECT_DEPTH_BIAS };
+/** Deep Burn's flame on the player, which would sit hidden inside the torso (`SpotAnimStyle.drawOverActor`). */
+const OVER_WEARER_STYLE: SpotAnimStyle = { drawOverActor: true };
 /** The head's autos (and a missed one's splash), which still land after its death. */
 const OLM_AUTO_SPOT_ANIM_IDS: ReadonlySet<number> = new Set([
   OLM_SPOTANIMS.magicAuto,
@@ -190,7 +191,8 @@ export class OlmSceneCompositor extends SceneCompositor {
   }
 
   protected override encounterGraphicStyle(cue: EncounterGraphicCue): SpotAnimStyle | undefined {
-    return cue.target.kind === 'tile' ? FLOOR_STYLE : undefined;
+    if (cue.target.kind === 'tile') return FLOOR_STYLE;
+    return cue.target.kind === 'attached' && cue.spotAnimId === OLM_SPOTANIMS.burnSpot ? OVER_WEARER_STYLE : undefined;
   }
 
   protected override getNpcHitTestEntries(): Array<{ actorId: string; hitTestData: NpcHitTestData }> {
@@ -365,12 +367,13 @@ export class OlmSceneCompositor extends SceneCompositor {
 
     if (is2D) {
       const toCoord = (p: { readonly x: number; readonly y: number }): Coordinate => [p.x, p.y];
+      // Every arena tile on the corridor row scorches at expiry, the active Shadow alcove included.
       const flameCorridorTiles: Coordinate[] = [];
-      for (const fw of state.flameWalls ?? []) {
-        for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
-          if (isOlmMainFloorTile(x, fw.corridorY)) {
-            flameCorridorTiles.push([x, fw.corridorY]);
-          }
+      const flameWalls = state.flameWalls ?? [];
+      const arenaTiles = flameWalls.length > 0 ? buildOlmArenaConfig(state.side).walkableTiles : null;
+      for (const fw of flameWalls) {
+        for (let x = OLM_WEST_ALCOVE[0]; x <= OLM_EAST_ALCOVE[0]; x++) {
+          if (arenaTiles?.has(`${x},${fw.corridorY}`)) flameCorridorTiles.push([x, fw.corridorY]);
         }
       }
       // Painted in this order (2D draws same-z commands in queue order): the Flame corridor's wide tint

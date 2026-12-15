@@ -9,6 +9,7 @@ import { spotAnimPartArrays } from '../../../test/helpers/spotAnimResidentParts'
 import { perfFlags } from '../../../util/PerfFlags';
 import {
   isResidentMesh3DCommand,
+  type Mesh3DCommand,
   type NpcMesh3DCommand,
   type RenderCommand,
   type RenderQueue,
@@ -779,6 +780,43 @@ describe('SpotAnimRenderer shared baked geometry', () => {
     renderer.tick(0, 9 / 30);
     expect(renderer.getActiveInstanceCount()).toBe(0);
     expect(renderer.getFrameStates()).toEqual([]);
+  });
+
+  it.each([
+    true,
+    false,
+  ])('marks every part of a drawOverActor effect, resident and translucent, and then no other (skip-sort=%s)', (skipSort) => {
+    perfFlags.skipTransparentSort = skipSort;
+    const { renderer } = priorityFixture(MIXED_FACES, true);
+    const draw = (style?: SpotAnimStyle) => {
+      renderer.upsert({
+        instanceId: 'burn',
+        spotAnimId: 9004,
+        lifecycle: { kind: 'manual' },
+        transform: { kind: 'static', value: { position: [0, 0, 0] } },
+        frameProgress: 0,
+        style,
+      });
+      const queue = createQueue();
+      renderer.render(queue);
+      return queue.commands.filter((command): command is Mesh3DCommand => command.kind === 'mesh3d');
+    };
+    const shape = (commands: Mesh3DCommand[]) =>
+      commands.map((command) => ({
+        resident: isResidentMesh3DCommand(command),
+        translucent: command.blend === 'normal',
+        drawOverActor: command.drawOverActor,
+      }));
+
+    expect(shape(draw({ drawOverActor: true }))).toEqual([
+      { resident: true, translucent: false, drawOverActor: true },
+      { resident: false, translucent: true, drawOverActor: true },
+    ]);
+    // The pooled commands, reused for an ordinary effect, lose the mark.
+    expect(shape(draw())).toEqual([
+      { resident: true, translucent: false, drawOverActor: undefined },
+      { resident: false, translucent: true, drawOverActor: undefined },
+    ]);
   });
 
   it('lets a restarted renderer reuse the first bake and its resident source', () => {

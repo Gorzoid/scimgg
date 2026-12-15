@@ -236,6 +236,19 @@
   flex: 1 1 auto;
 }
 
+/* Keep disabled labels on the opaque text layer; fade only the checkbox artwork. */
+.mechanics-settings .osrs-checkbox:disabled {
+  opacity: 1;
+}
+
+.mechanics-settings .osrs-checkbox:disabled .osrs-checkbox__label {
+  color: var(--color-text-muted);
+}
+
+.mechanics-settings .osrs-checkbox:disabled .osrs-checkbox__box {
+  opacity: 0.5;
+}
+
 /* Wraps a toggle and its `?` mark, and is the region that opens the hint. Never growing is the
    load-bearing part: SettingRow stretches its first child, and gives bare `.osrs-checkbox` an
    exemption so the row does not run the label out to its edge. Wrapping the checkbox moves it

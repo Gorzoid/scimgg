@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent, WeaponMotion } from '../../../core/events/types';
+import type { AnimationSequence } from '../animation';
 import type { ReplayEffectSourceFrame } from '../replayEffectContext';
-import { describePlayerPrimaries, describePlayerPrimaryEvents, playerAttackSequenceIds } from '../replayPrimaryCues';
+import {
+  describePlayerPrimaries,
+  describePlayerPrimaryEvents,
+  playerAttackSequenceIds,
+  playerPrimarySpec,
+} from '../replayPrimaryCues';
 
 function swing(weaponId: number, attackKind: 'melee_crush' | 'range_arrow', weaponMotion?: WeaponMotion) {
   const event = {
@@ -71,6 +77,33 @@ describe('player forced-move cues', () => {
 
   it('starts nothing for a forced move without a sequence', () => {
     const events = [{ type: 'player_forced_move', eventId: 1, tick: 10, from: [0, 0], to: [1, 0] }] as GameEvent[];
+    expect(describePlayerPrimaryEvents(events, {})).toEqual([]);
+  });
+});
+
+describe('player graphic cues', () => {
+  const shock = { type: 'player_graphic_applied', eventId: 1, tick: 10, spotAnimId: 560, sequenceId: 3170 } as const;
+
+  it("plays a graphic's sequence, gated as a flinch is, and before the same tick's attack", () => {
+    const attack = {
+      type: 'attack_started',
+      eventId: 2,
+      tick: 10,
+      sourceId: 'player',
+      targetId: 'boss',
+      style: 'range',
+      attackKind: 'range_arrow',
+      weaponId: 34681,
+    } as const;
+    const cues = describePlayerPrimaryEvents([shock, attack] as GameEvent[], { weapon: 34681 });
+    expect(cues.map((cue) => cue.kind)).toEqual(['graphic', 'attack']);
+    expect(cues[0]).toEqual({ tick: 10, kind: 'graphic', sequenceIds: [3170] });
+    const sequence = { forcedPriority: 5, frameLengths: [10, 10] } as AnimationSequence;
+    expect(playerPrimarySpec(sequence, 'graphic')).toMatchObject({ priority: 5, duration: 20, replaces: false });
+  });
+
+  it('starts nothing for a graphic without a sequence', () => {
+    const events = [{ type: 'player_graphic_applied', eventId: 1, tick: 10, spotAnimId: 436 }] as GameEvent[];
     expect(describePlayerPrimaryEvents(events, {})).toEqual([]);
   });
 });

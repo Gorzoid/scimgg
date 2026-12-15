@@ -465,7 +465,9 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     after the head's fall seq in all 22 recorded kills (on the death tick or one later, so `K + 2` in
     13 and `K + 3` in 8). The simulator now does the same (the fall seq with the head's queued death
     processing, the exit 2 ticks later). The game lets the hazards in flight play out (fresh shatters
-    after the death in 22/22 full views); the simulator clears them at the death, the fight being over.
+    after the death in 22/22 full views; in RSProx `sub-3285` a Flame Wall's walls and Fires stood 6
+    ticks past the head's death, to their expiry); the simulator clears them at the death, the fight
+    being over.
 
 20. **Lightning lockout and Redemption (provisional)**: the lightning hit's protection-prayer
     lockout goes through the engine's shared lockout, which also clears and refuses Redemption. No
@@ -535,7 +537,7 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **Elemental phase attacks**: Acid (`1354`, Acid Drip/Spray), Flame (Flame Wall `1347`/`1348`,
       Deep Burn `1349`/`1351`), and Crystal (Crystal Bomb `1357` -> LOC `29766` -> `40`, Targeted
       Falling Crystals `1352` -> `1353` with the aura `246` and launch sound `324`) are implemented;
-      the Crystal phase's remaining unknowns are open question 33.
+      the Crystal phase's remaining unknowns are open question 34.
     - **Armour-dependent block sounds (shared, pending a decision)**: 298 of 355 isolated
       zero-damage head autos played an equipment-specific block sound, not `511`
       (`LkQFdwRQ@3433`: `2843`; `NnQw7JNV@3937`: `2767`). With no shield, an Oathplate chest gave
@@ -599,22 +601,33 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
       must be re-trimmed (`fetch-cache`) before they show and play in a build.
 
-31. **Douse requirement and range**: in the game the Fire's `Douse` option casts a water or ice spell
-    the player has the runes for (RSProx `sub-3285`) or uses a watering can, and otherwise fails with
-    "The magical fire doesn't seem likely to be affected by anything you're carrying." (the watering
-    can and the failure line observed in live kills). It works at range, on the click's tick with no
-    approach: observed in live group raids from 1 to 8 tiles with a spell (8 tiles in 3 of 20
-    recorded douses) and 1 or 2 with a watering can. The four solo douses in RSProx (`sub-3282`,
-    `sub-3285` twice, the Challenge Mode `sub-3389`) were all from 1 tile, two of them from a diagonal
-    tile. Whether the
-    range, line of sight or another rule limits it is not known. The simulator walks the player to an
-    edge-adjacent tile and douses on arrival, whatever the player carries
-    ([policy](./great-olm-policy.md)). Which spells qualify and how the spell's cast, its animation and
-    its runes fit in are unsettled; checking the inventory needs player state the encounter does not
-    read today. The game also shows the spell itself, which the simulator does not: in `sub-3282@7286`
-    a Water Strike douse plays the cast (seq `9144`, graphic `93`), projectile `94` to the Fire, its
-    impact `95` (delay 60, height 32) on the Fire's tile and sound `212` (delay 60, range 10) beside
-    `1876`; the simulator sends only `1876` and the chat line.
+31. **Douse (partly settled)**: what a Douse uses, from where, and what a failure does are settled
+    from RSProx and live kills ([facts](./great-olm-facts-spec.md), Flame Wall, Douse) and modeled
+    ([policy](./great-olm-policy.md), Flame Wall). Still open:
+    - *Spell or vessel first*: no recording has a player carrying both a castable spell and a water
+      vessel; the simulator casts the spell.
+    - *Vial of water*: no source says a Vial of water douses; the simulator takes the maintainer's
+      account of the game (it does, from beside the Fire, and is used up to a Vial). Buckets, jugs and
+      bowls of water are not known either way and do not douse.
+    - *Gricoller's can*: how many of its charges a douse takes; the simulator does not model them. What
+      a Water-filled gourd vial leaves is not stated either (the simulator leaves an Empty gourd vial).
+    - *Range and line of sight*: no spell douse was seen beyond 10 tiles (9 by the recording player, 10
+      by another), and lines through a standing Fire did not stop it; the simulator uses the spell
+      range, 10, with line of sight.
+    - *The failure line*: it came on 2 to 4 consecutive ticks while the interaction stayed on the Fire;
+      the recordings carry no clicks, so a retry every tick cannot be told from repeated clicks. The
+      simulator sends it once a click. On the Ancient book one failure first named the Magic level of
+      each ice spell whose runes the player had ("You need a Magic level of 82 to cast this spell.",
+      then 94's); on the standard book one with Water Wave's runes at too low a level did not. The
+      simulator sends the failure line alone.
+    - *An Ice Barrage on two Fires*: in one live kill a player cast what looks like a real Ice Barrage
+      (seq `10092`, projectile `368` from above the Fire, impact `369` on it and on the Fire beside it),
+      and both Fires went a tick after the rest of their wall, as doused Fires do. Whether a spell can be
+      cast on a Fire, or a Douse can use the autocast spell and its area, is not known; the simulator
+      does neither.
+    - *Humidify*: it douses in the game (Wiki; 5 observed, Lunar) and waits for the Lunar spellbook, which
+      the simulator does not have: once it exists, add Humidify to `DOUSE_SPELLS.lunar`
+      (`src/encounters/greatOlm/douse.ts`; [policy](./great-olm-policy.md), Flame Wall).
 
 32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
     - *Leap and scorch samples*: every leap and scorch sample comes from a group raid: live kills at
@@ -628,19 +641,37 @@ small recurring gains, separate from the pre-final head damage restoration in it
       column, a Shadow alcove included; whether the game does is unverified.
     - *Leap*: the Wiki gives 8–10. Leaps of 5–10 were observed in live kills and 7 and 9 in `sub-820`;
       12 and 16 were also seen, probably with another hit. The simulator uses 5–10.
-    - *Flame Skip*: in live kills every cast was centered on rows `36..50` (both ends repeatedly), so a
-      target on `y <= 35` fails. No cast was ever centered on row 51 or above, which fits the north
-      bound (`y >= 51` fails) but does not prove it.
-    - *Blank flame attacks*: 8 Flame-phase head attacks in live kills had no projectile and no chat
-      line, and only one had a player on `y >= 51`. The failure condition may not be only the edge rows.
-      Three were followed by a special inside the cooldowns a failed Flame Wall would have started (3
-      head attacks shared, 10 its own): the one with a player on row 51 by a Deep Burn 16 ticks later
-      and a Flame Wall 64 ticks later (2 and 8 head attacks at the usual 8-tick spacing), and two others
-      by a Flame Wall 8 ticks later, on the next head attack. A blank attack counts toward the cooldowns
-      as any head attack does. The simulator's Flame Skip therefore starts no cooldown; whether these
-      blanks were failed Flame Walls is not known. A scale-1 solo raid has one too: in `sub-843@1594`
-      (P3, West) the head plays its attack seq `7373` with no projectile, sound or chat while the player
-      moves from `(30, 44)` to `(29, 44)`, a row where a Flame Wall fits, so it is not a Flame Skip.
+    - *Flame Skip and blank flame attacks*: settled for both room-edge bounds (`y <= 35` and `y >= 51`)
+      and side-facing `y = 44`. A Flame Wall requires both wall rows (`corridorY ± 1`) to fit on floor
+      rows `35..51` **and** lie inside the head's current FOV (`isInOlmFov`): facing south (`East RIGHT`
+      / `West LEFT`, FOV `34..44`) requires `corridorY ∈ [36..43]`; facing north (`East LEFT` / `West
+      RIGHT`, FOV `44..52`) requires `corridorY ∈ [45..50]`; facing `MIDDLE` (FOV `39..49`) requires
+      `corridorY ∈ [40..48]`.
+      - *Evidence*: across 5 RSProx raids and 4 public `outside.wiki` co-op raids, `32/32` successful
+        Flame Walls had both wall rows inside head FOV, `7/7` blank Flame-phase head attacks had every
+        in-FOV player failing the check (`6` on `y = 44` facing `LEFT`/`RIGHT` across `74` Flame-active
+        attacks — including the solo RSProx blank `sub-843@1594`, P3 West `7373` `attackLeft` while on
+        `(30, 44)`, and 5 group Mage-Skip blanks on `[28, 44]`/`[37, 44]`/`[36, 44]` in
+        `9dFJU_M23LOngAQsO0PodA@4833`/`@4849`, `WyrlE3PnDDh3BHUxIVThQg@7137`/`@7257`,
+        `jIIXyBbg4WByLo7S_fBFiQ@9049` — plus `1` north-edge blank on `[28, 52]` at
+        `WyrlE3PnDDh3BHUxIVThQg@7697`), and `0/460` Flame-active attacks blanked when all in-FOV
+        players passed it. That explains why group Mage-Skip raids see ~1-in-5 Flame Walls fail with
+        every player on rows `36..50`: the head runner routinely camps `y = 44` while Olm faces `LEFT`
+        or `RIGHT`. Across 264 RuneLogs raids (`784` Flame Walls in `231` Flame-active raids, including
+        `31` mass raids of 5–18 players), rows `35` (`0 / 6,856` player-ticks) and `51` (`0 / 33,439`
+        player-ticks) had zero casts, settling `y >= 51`, and row `44` dropped to `4.99 / 10k` overall
+        and `0 / 5,201` in 5–18p masses.
+      - *No cooldown on a failed Flame Wall*: confirmed in `9dFJU_M23LOngAQsO0PodA` (`4833` blank,
+        `4849` blank 2 attacks later, `4857` real Flame Wall 1 attack later) as well as live kills
+        (a row-51 blank followed by Deep Burn 16 ticks later and Flame Wall 64 ticks later, and three
+        other blanks followed by a Flame Wall on the next head attack). A blank attack still counts
+        toward the head-attack clock as any head attack does.
+      - *Remaining small gap (`MIDDLE` on `y = 39` / `y = 49`)*: the simulator applies the same
+        both-walls-in-FOV rule when facing `MIDDLE` (`y = 39` and `y = 49` null), matching community
+        guides ("one tile in from the side safespot when head is middle") and the solo RuneLogs rate
+        dips on rows `39` (`9.76 / 10k` vs `31.72` on row `40`) and `49` (`8.52 / 10k` vs `21.71` on
+        row `48`); direct packet captures only had `14` Flame-active `MIDDLE` attacks on `39`/`49`
+        (`0` Flame Walls, `0` blanks), too few to see a `MIDDLE` blank directly.
     - *Portals and other hazards on a wall*: a portal can stand on a wall's tiles or in its corridor,
       and a player warped onto a wall tile is pushed out of it. This is a maintainer's recollection of
       the live game, not yet confirmed by a capture. No capture shows it: in live kills no player's warp
@@ -652,24 +683,28 @@ small recurring gains, separate from the pre-final head damage restoration in it
       a wall tile), a forced move with seq `1114`, 5–10 typeless and the leap's chat line, and the walk
       target dropped. A warp onto a wall tile before it blocks (even a tick after the wall's cast) is
       left to the ordinary leap at cast + 2, and a warp into the corridor leaves the player there,
-      scorched at expiry if still on the row. Until this rule the simulator left the player inside the
-      wall, which happened 14 times in 60 simulated fights with a Flame phase (P1 3, P2 3, P3 8); with
-      it, a rerun of those fights pushed the player off the wall at all 30 such landings and never left
-      them on a blocked tile. Acid Spray and Life Siphon tiles are also picked whether or not a wall
-      stands on them; no recording has either cast while a wall stands.
+      scorched at expiry if still on the row. Acid Spray and Life Siphon tiles are also picked whether
+      or not a wall stands on them; no recording has either cast while a wall stands.
     - *A shove onto a wall*: a Crystal Burst erupting on the tick a wall starts to block never shoves
       the player onto that wall in the simulator, so one tick does not move them twice (shoved, then
       leaped); the game's order is unknown ([policy](./great-olm-policy.md)).
     - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
-      the simulator leaps the player into the corridor; no recording shows the game's choice.
-    - *Deep Burn's floor*: the simulator drains Attack, Strength, Defence, Ranged and Magic to no less
-      than 1, where the engine's shared stat drain stops at 0; no recording settles it (`sub-843`'s
-      drains start from far higher levels).
+      the simulator leaps the player into the corridor (or, where overlapping debug walls close that
+      too, onto the nearest open floor tile); no recording shows the game's choice.
     - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1349` and `1351`, and sounds `585`, `740`, `1876`
       and `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.
 
-33. **Crystal phase unknowns**: the timing, geometry, counts and sounds are settled by the RSProx
+33. **Portal damage and tick eating (maintainer's observation)**: the simulator caps the portal's hit
+    to the player's HP at the warp, so eating on the next tick survives it, as a maintainer observed in
+    the game. No recording settles it: in live kills two unpaired warps did more than the player's HP
+    (`d = 8` and `9`, 8 and 14 HP) and neither player ate; both died to a splat equal to their HP, as
+    every lethal splat on a player shows, so they do not tell a capped hit from an uncapped one. The
+    game does not count the portal's hit as NPC damage (varp `4516`: 0 of 7 portal hits in live kills,
+    0 of 8 in RSProx `sub-3282` and `sub-3285`), so it is not one of Olm's attacks. A capture of a warp
+    larger than the player's HP, with food or a brew on the next tick, would settle it.
+
+34. **Crystal phase unknowns**: the timing, geometry, counts and sounds are settled by the RSProx
     captures (great-olm-facts-spec.md); a Crystal Bomb's 6–8 ticks between landing and detonation are
     its flight time, as every bomb of a cast detonates at cast + 11 (+ 10 in the other delayed-action
     timing). Still open:

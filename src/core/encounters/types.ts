@@ -5,6 +5,7 @@ import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
 import type { ActorId, DamageType, EquipmentSlot } from '../actors/types';
 import type { ArenaConfig } from '../arena/ArenaConfig';
+import type { MeleeReach } from '../combat/attackTypes';
 import type {
   AttackResolution,
   DamageAppliedInfo,
@@ -73,7 +74,7 @@ export interface EncounterHookEffect {
   /** Delta applied to player run energy (0-10000 scale). Negative = drain. */
   runEnergyDelta?: number;
   prayerPointsDelta?: number;
-  /** Levels drained from the player's current skill stats (floored at 0). */
+  /** Levels drained from the player's current skill stats (floored at 1, see `drainStat`). */
   playerStatDrains?: Readonly<Partial<Record<RestorableStat, number>>>;
   /** Additional splats emitted at the hook's normal timing (after the triggering damage splat). */
   playerHitsplats?: readonly { amount: number; hitsplatType: HitsplatType }[];
@@ -256,10 +257,54 @@ export interface InterfacePress {
  * encounter-specific state or use replay data as a command-routing API.
  */
 export type EncounterNpcInteraction = { readonly kind: 'npcInteraction'; readonly targetId: ActorId };
+/** A click on one of the encounter's interactable scenery objects, by its {@link EncounterLocInteractionTarget.key}. */
+export type EncounterLocInteraction = { readonly kind: 'locInteraction'; readonly key: string };
+/**
+ * Where an NPC interaction resolves from (`Encounter.getNpcInteractionReach`): within `range` tiles
+ * of the NPC's footprint, through the same obstruction test as an attack (`isInAttackRange` with
+ * walls): line of sight beyond one tile, and at one tile a wall-free cardinal edge, or line of sight
+ * to a diagonal tile too with `meleeReach: 'diagonal'`.
+ */
+export interface NpcInteractionReach {
+  readonly range: number;
+  readonly meleeReach: MeleeReach;
+}
+
+/** Standing beside the NPC, as for a melee attack: every interaction an encounter does not widen. */
+export const DEFAULT_NPC_INTERACTION_REACH: NpcInteractionReach = { range: 1, meleeReach: 'cardinal' };
+
 export type EncounterInput =
   | { readonly kind: 'equipmentSlotClick'; readonly slot: EquipmentClickSlot }
   | ({ readonly kind: 'interfaceClick' } & EncounterInterfaceClick)
-  | EncounterNpcInteraction;
+  | EncounterNpcInteraction
+  | EncounterLocInteraction;
+
+/**
+ * A scenery object (a cache loc the map already draws) the player can click to use, declared by the
+ * encounter (`Encounter.getLocInteractionTargets`). The engine owns the walk and the interaction
+ * state; the encounter owns where the object is, where it can be used from, and what using it does.
+ *
+ * The click is a red-X interaction: while it is pending the player walks to the nearest approach
+ * tile the route search reaches (`findPathToAnyTile`), any walk, attack, talk or Take click replaces
+ * it, and an NPC the player stands under is held (docs/architecture/npc-combat-movement.md). It
+ * resolves on the tick the player stands on an approach tile after moving, through
+ * `Encounter.onLocInteraction`.
+ */
+export interface EncounterLocInteractionTarget {
+  /** Stable id of this object within the encounter. Recorded in replays, so never rename one. */
+  readonly key: string;
+  /** Cache loc id of the object as the map places it, for the viewport's click target. */
+  readonly locId: number;
+  /** South-west tile of the object's footprint, in simulation tiles. */
+  readonly position: Coordinate;
+  readonly sizeX: number;
+  readonly sizeY: number;
+  /** Menu text, shown as `<option> <name>`: the cache loc's name and its first option. */
+  readonly name: string;
+  readonly option: string;
+  /** Every tile the object can be used from. At least one. */
+  readonly approachTiles: readonly Coordinate[];
+}
 
 export interface NpcMovementRequest {
   npcId: string;
@@ -417,6 +462,11 @@ export interface EncounterContext {
    * next tick, whichever band calls it, so the current tick's step is held either way.
    */
   releasePlayerMovementBind: () => void;
+  /**
+   * Use up the item in inventory slot `slotIndex` by turning it into `withId` (a watering can's next
+   * dose down, an emptied vial), as a consumable's `replace` policy does. An empty slot is left as it is.
+   */
+  replacePlayerInventoryItem: (slotIndex: number, withId: number) => void;
 }
 
 /**
@@ -572,6 +622,13 @@ export interface EnvironmentalDamage {
    * is not a registered, living NPC, nothing is reflected.
    */
   recoilTargetId?: ActorId;
+  /**
+   * The player's HP when this hit was calculated, for a hit committed on an earlier tick than it lands:
+   * the damage, after protection-prayer mitigation, is capped to it, so healing in between can survive
+   * it (tick eating, docs/architecture/tick-eating.md). Absent, environmental damage is uncapped. Set it
+   * only where the hazard is known or decided to commit its damage early (Olm's portal).
+   */
+  hpAtCalculation?: number;
 }
 
 export interface EncounterTickResult {
@@ -932,8 +989,23 @@ export interface Encounter {
    * that a replay reproduces the click exactly.
    */
   acceptsInput?(input: EncounterInput, ctx: EncounterEngineContext): boolean;
-  /** Resolve a claimed non-combat interaction once the player is adjacent to its NPC. */
+  /**
+   * How near the player must be to a claimed NPC interaction's target, asked each tick the
+   * interaction is pending: the player stands still while in reach and otherwise walks toward the
+   * NPC. Absent, or `undefined` for a target, is cardinal contact ({@link DEFAULT_NPC_INTERACTION_REACH}).
+   * Whatever the reach, the player faces the NPC while the interaction is pending and on the tick it
+   * resolves, as while attacking it (`SimulationEngine`).
+   */
+  getNpcInteractionReach?(targetId: ActorId, ctx: EncounterEngineContext): NpcInteractionReach | undefined;
+  /** Resolve a claimed non-combat interaction once the player is in its reach ({@link getNpcInteractionReach}). */
   onNpcInteraction?(input: EncounterNpcInteraction, ctx: EncounterContext): void;
+  /**
+   * The scenery objects the player can use in this encounter. Static for the encounter's life: the
+   * viewport reads it for click targets and menu entries, the engine for routing.
+   */
+  getLocInteractionTargets?(): readonly EncounterLocInteractionTarget[];
+  /** Resolve an object interaction on the tick the player stands on one of its approach tiles. */
+  onLocInteraction?(input: EncounterLocInteraction, ctx: EncounterContext): void;
 
   getSnapshot(ctx: EncounterSnapshotContext): EncounterSnapshot;
   getOutcome(): EncounterOutcome;

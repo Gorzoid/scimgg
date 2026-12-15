@@ -378,7 +378,7 @@ describe('Great Olm Crystal phase', () => {
     expect(after).toEqual({ casts: 0, drops: 0, bombsShown: 0, detonations: 0 });
   });
 
-  it('skips Targeted Falling Crystals drops while Specials is off and keeps their cadence', () => {
+  it('skips Targeted Falling Crystals drops while Special Attacks is off and keeps their cadence', () => {
     const stand: Coordinate = [35, 44];
     const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal' }, stand, 17);
     const cast = advanceToTargetedCrystalsCast(engine, stand);
@@ -394,7 +394,7 @@ describe('Great Olm Crystal phase', () => {
     expect(drops).toEqual([2, 4, 14, 16, 18, 20, 22]);
   });
 
-  it('fires no crystal attacks with Specials & Elements off: no Targeted Falling Crystals stream starts', () => {
+  it('fires no crystal attacks with Special Attacks off: no Targeted Falling Crystals stream starts', () => {
     const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal', olmSpecials: false }, [35, 44], 17);
     for (let t = 0; t < 400; t++) {
       stepTick(engine, [35, 44]);

@@ -13,7 +13,8 @@ import type { AnimationSequence } from './animation';
 import type { ReplayEffectSourceFrame } from './replayEffectContext';
 import type { PrimarySpec } from './replayPrimaryIndex';
 
-export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro' | 'forced_move' | 'stumble';
+/** `graphic` is the sequence a player graphic plays with (`player_graphic_applied.sequenceId`). */
+export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro' | 'forced_move' | 'stumble' | 'graphic';
 export type PlayerPrimaryClip = { readonly sequence: AnimationSequence; readonly kind: PlayerPrimaryKind };
 export type PlayerPrimaryCue = {
   readonly tick: number;
@@ -57,7 +58,7 @@ export function playerPrimarySpec(
     priority: sequence.forcedPriority,
     duration: sequence.frameLengths.reduce((total, length) => total + length, 0),
     delay: 0,
-    replaces: kind !== 'block' && kind !== 'stumble',
+    replaces: kind !== 'block' && kind !== 'stumble' && kind !== 'graphic',
   };
 }
 
@@ -89,6 +90,8 @@ export function describePlayerPrimaryEvents(
         kind: 'block',
         sequenceIds: getPlayerBlockAnimations(equipment.weapon, equipment.shield),
       });
+    if (isCoreEvent(event, 'player_graphic_applied') && event.sequenceId !== undefined)
+      cues.push({ tick: event.tick, kind: 'graphic', sequenceIds: [event.sequenceId] });
     if (
       event.type === 'spell_self_cast' &&
       typeof event.animationId === 'number' &&

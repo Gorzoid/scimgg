@@ -26,6 +26,7 @@ import type { EncounterSnapshot } from '../core/encounters/snapshot';
 import type { InterfacePress } from '../core/encounters/types';
 import type { EmittableGameEvent } from '../core/events/TickEvents';
 import type { InterfaceClearArea } from '../layout/interfaceClearArea';
+import { GRAARDOR_NPC_ID, GRAARDOR_SEQS } from '../npcs/bandos/constants';
 import { SOL_NPC_ID } from '../npcs/colosseum/constants';
 import { DUKE_NPC_ID } from '../npcs/duke/duke';
 import { ZUK_NPC_ID, ZUK_SEQS } from '../npcs/inferno/constants';
@@ -48,7 +49,7 @@ import type { NpcType } from '../rs/config/npctype/NpcType';
 import { YAMA_NPC_ID } from '../rs/model/NpcModelLoader';
 import type { SceneNpcHighlight } from '../types/npcHighlight';
 import type { Coordinate, MechanicsConfig } from '../types/simulation';
-import { DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND } from './catalog';
+import { BANDOS_KIND, DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND } from './catalog';
 import { FIRST_COLOSSEUM_WAVE, LAST_COLOSSEUM_WAVE } from './colosseum/waves/waveTable';
 import { DUKE_SEQS } from './duke/constants';
 import { OLM_SIDE_KEY } from './greatOlm/controls';
@@ -345,6 +346,28 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
         npcTypeId: DUKE_NPC_ID,
         idleSeqId: DUKE_SEQS.awake,
         framing: { yaw: -30, pitch: -12, focusHeight: 0.38, span: 0.78 },
+      },
+    },
+  },
+  {
+    // The common scene: the room, the four NPCs and their cues all come from the render config
+    // (`encounters/renderConfigs.ts`). No audio rules: the attack clips carry their own frame sounds.
+    kind: BANDOS_KIND,
+    // Facing north up the middle row from Shoot-Altar, the altar ahead and the door to the left.
+    // Simulator policy.
+    defaultCamera: { yaw: 0, pitch: -55, zoom: 190 },
+    presentation: {
+      title: 'General Graardor',
+      tagline: "God Wars Dungeon · Bandos' Stronghold",
+      setupContext: 'Solo · in-room respawn',
+      entryName: 'Solo respawn',
+      blurb: 'Start in the room just before Graardor and his sergeants return.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/General_Graardor/Strategies',
+      portrait: {
+        npcTypeId: GRAARDOR_NPC_ID,
+        idleSeqId: GRAARDOR_SEQS.idle,
+        // Head and shoulders of the standing pose, turned a little off the camera.
+        framing: { yaw: -25, pitch: -8, focusHeight: 0.8, span: 0.45 },
       },
     },
   },

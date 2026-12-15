@@ -10,7 +10,7 @@ when updates arrive late.
 1. **Simulation (authoritative, 600 ms ticks).** [`SimulationEngine`](../../src/core/SimulationEngine.ts)
    updates `player.position`, `player.movementPath` (tiles stepped this tick) and `player.facing`.
    Facing comes from the last step's **integer tile delta** (`calculateAngleFromDelta`), or towards
-   the target while attacking (below). It reaches the renderer as `playerFacingAngle`.
+   the target while attacking or using an NPC (below). It reaches the renderer as `playerFacingAngle`.
 2. **Visual tracker (per frame).** [`PlayerVisualTracker`](../../src/render/core/interpolation.ts)
    interpolates position and facing. **The orientation you see is the tracker's `facingAngle`**, not
    the sim's facing.
@@ -52,6 +52,15 @@ The walk turn penalty and the locomotion animation bucket both derive from
   `faceEntity` mask: the rev-228 `EntityEvent` re-applies `setFaceEntity(target)` in both `process()`
   and `processAfterMovement()` within 15 tiles. Movement-direction facing applies only with no live
   interaction.
+- **An NPC interaction faces its NPC the same way.** While a claimed NPC interaction (Duke's Feed,
+  the Great Olm's Douse) is pending, the engine calls `facePlayerTowardNpc` each tick after the
+  player moves, and on the tick it resolves; nothing re-faces it afterwards, so the facing holds
+  until the player moves or acts. Observed for the Douse: RSProx shows the Fire as the player's face
+  target on the douse tick and reset the next (8 of 8), and live kills show the player turning to it
+  (50 of 50 douses and failures; [Great Olm facts](../encounters/great-olm-facts-spec.md)). Applying
+  it to every NPC interaction is a maintainer decision, as the game's general rule. The renderer
+  forces the sim facing over the walk only for an attack target (`setForcedFacingAngle` above), so
+  an interaction walk shows its steps and the player turns to the NPC once stationary.
 
 ## Countdown start positioning
 

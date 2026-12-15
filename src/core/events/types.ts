@@ -6,11 +6,19 @@ import type { ThrallKind } from '../thralls/thrallData';
 
 export type { AttackKind, WeaponMotion } from '../combat/attackTypes';
 
-export type HitsplatType = 'damage' | 'block' | 'poison' | 'venom' | 'disease' | 'doom' | 'heal' | 'burn' | 'bleed';
+export type HitsplatType = 'damage' | 'block' | 'poison' | 'venom' | 'doom' | 'heal' | 'burn' | 'bleed';
 
 export type XpSkill = 'attack' | 'strength' | 'defence' | 'ranged' | 'magic' | 'hitpoints';
 
 export type OverheadTextAnchor = { readonly kind: 'actor'; readonly actorId: ActorId };
+
+/**
+ * How long an NPC's overhead chat shows, in client cycles: 100, two seconds (a player's lasts 150)
+ * (osrs-docs, "Say" mask, MIT: https://osrs-docs.com/docs/packets/outgoing/updating/masks/say/).
+ */
+export const NPC_OVERHEAD_TEXT_CYCLES = 100;
+/** How long a player's overhead chat shows, in client cycles: 150, three seconds (same source). */
+export const PLAYER_OVERHEAD_TEXT_CYCLES = 150;
 
 export interface OverheadTextSegment {
   readonly text: string;
@@ -19,7 +27,7 @@ export interface OverheadTextSegment {
 
 /**
  * Which chat channel a message arrives on: `game` and `spam` are server game messages (spam is the
- * filterable kind), `public` is NPC public chat, shown as "<speaker>: <text>".
+ * filterable kind), `public` is public chat, an NPC's or the player's own, shown as "<speaker>: <text>".
  */
 export type GameMessageKind = 'game' | 'spam' | 'public';
 
@@ -149,6 +157,20 @@ export type CoreGameEvent =
       targetId: ActorId;
       amount: number;
       hitsplatType: HitsplatType;
+      /**
+       * A player's `damage` hit that dealt its own maximum (`AttackResolution.maxDamage`), drawn with
+       * the max-hit splat (hitsplat 43, RuneLite `HitsplatID.DAMAGE_MAX_ME`). Absent on every other
+       * splat, and in recordings made before it existed.
+       */
+      maxHit?: true;
+      /**
+       * A splat on an NPC from a hit neither the player nor anything credited to them (a thrall) dealt:
+       * a nibbler on a pillar, a collapse on a nibbler, Zuk on his shield. Its `damage` and
+       * `block` splats draw as another source's (hitsplats 17 and 13, RuneLite `HitsplatID.DAMAGE_OTHER`
+       * and `BLOCK_OTHER`); every other splat type has one look whoever dealt it. Absent on the
+       * player's own splats, every splat on the player, and recordings made before it existed.
+       */
+      otherSource?: true;
     } & BaseGameEvent)
   | ({
       type: 'xp_drop';
@@ -203,7 +225,11 @@ export type CoreGameEvent =
       overheadText: string;
       overheadTextColor?: string;
       overheadTextSegments?: readonly OverheadTextSegment[];
-      overheadCycle: number;
+      /**
+       * How long the text shows, in client cycles (30 a tick): `NPC_OVERHEAD_TEXT_CYCLES` for an NPC's
+       * chat, `PLAYER_OVERHEAD_TEXT_CYCLES` for the player's. Recordings made before it carried `overheadCycle` in game ticks (`legacyReplayEvents.ts`).
+       */
+      durationCycles: number;
     } & BaseGameEvent)
   | ({
       /**
@@ -219,6 +245,12 @@ export type CoreGameEvent =
   | ({
       type: 'player_graphic_applied';
       spotAnimId: number;
+      /**
+       * The sequence the player plays with the graphic (an overload's shock). It takes the slot as a
+       * flinch does, only from a sequence of no higher forced priority, and a same-tick attack
+       * keeps it. Absent for a graphic alone, and in recordings made before it existed.
+       */
+      sequenceId?: number;
     } & BaseGameEvent)
   | ({
       /** A one-shot graphic on an NPC, anchored at `height` like a packet `spotanim` line. */
@@ -230,6 +262,10 @@ export type CoreGameEvent =
       delayCycles?: number;
     } & BaseGameEvent)
   | ({
+      /**
+       * The player plays `animationId`, with `spotAnimId` on them (-1 for none), for something that is
+       * not an attack: a self-cast spell, or an encounter's own action such as a Great Olm Douse.
+       */
       type: 'spell_self_cast';
       animationId: number;
       spotAnimId: number;

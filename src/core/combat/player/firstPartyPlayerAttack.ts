@@ -2,13 +2,13 @@ import { getEquipmentCombatBaseId } from '../../../data/equipmentCombatFamilies'
 import type { SpellElement } from '../../../data/spellCatalog';
 import { type CombatStyle, getWeaponCategory } from '../../../types/attackStyles';
 import type { EquipmentStats } from '../../../types/equipmentStats';
-import type { NpcActor } from '../../actors/NpcActor';
+import { type NpcActor, remainingNpcBindingTicks } from '../../actors/NpcActor';
 import type { PlayerActor } from '../../actors/PlayerActor';
 import type { EncounterEngineContext, EncounterEngineRules } from '../../encounters/types';
 import type { ResolvedAttackResources } from '../attackResources';
 import type { CombatFormulaStyle } from '../formulas';
 import type { PlayerAttackDelivery } from '../playerAttackPlanning';
-import { scalePlayerAttackMaximum, transformPlayerAttackPlan } from '../playerAttackPlanTransforms';
+import { scalePlayerAttackMaximum, transformPlayerAttackPlan, withoutHitEffects } from '../playerAttackPlanTransforms';
 import type { StandardAccuracyMode } from '../playerAttackProfiles';
 import { projectPlayerAttack } from '../playerAttackProjection';
 import { resolvePlayerAttack } from '../playerAttackResolution';
@@ -41,7 +41,11 @@ export type FirstPartyPlayerAttackInput = {
   > &
     Readonly<Partial<Pick<PlayerActor, 'id' | 'vitals' | 'soulreaper'>>>;
   readonly target: Readonly<Pick<NpcActor, 'size' | 'npcTypeId' | 'formulaStats' | 'debuffs'>> &
-    Readonly<Partial<Pick<NpcActor, 'id' | 'vitals' | 'defenceDrainFloor' | 'lastDamagedBy' | 'incomingHitCap'>>>;
+    Readonly<
+      Partial<
+        Pick<NpcActor, 'id' | 'vitals' | 'defenceDrainFloor' | 'lastDamagedBy' | 'incomingHitCap' | 'indefinitelyBound'>
+      >
+    >;
   readonly formulaStyle: CombatFormulaStyle;
   readonly resources: ResolvedAttackResources;
   readonly attackSpeedTicks: number;
@@ -62,6 +66,12 @@ export type FirstPartyPlayerAttackInput = {
 export type FirstPartyPlayerAttackResult = {
   readonly hits: readonly {
     readonly damage: number;
+    /**
+     * The highest `damage` this hit's own roll could give, for the max-hit splat
+     * (`AttackResolution.maxDamage`). Absent when its bolt effect or accurate-hit bonus activated:
+     * no evidence says what such a hit's maximum is.
+     */
+    readonly maxDamage?: number;
     readonly accurate: boolean;
     readonly style: PlayerAttackDelivery['style'];
     readonly attackKind: PlayerAttackDelivery['attackKind'];
@@ -219,6 +229,10 @@ export function planFirstPartyPlayerAttack(
     weaponMotion: obligatorMotion(input.player.equipment.weapon, input.player.selectedAttackStyleIndex),
     obligatorRangeTiles: input.obligatorRangeTiles,
     scytheMaximumFractions,
+    // The bind left on the launch tick; without an encounter context the tick is unknown.
+    ...(encounterContext === undefined
+      ? {}
+      : { targetBindingTicks: remainingNpcBindingTicks(input.target, encounterContext.tick) }),
   });
   if (profile === null) return null;
 
@@ -316,9 +330,11 @@ export function resolveFirstPartyPlayerAttack(
   if (sharedAccuracy !== undefined) return resolveWithSharedAccuracy(plan, random, sharedAccuracy);
   const resolved = resolvePlayerAttack(plan, random);
   const projection = projectPlayerAttack(plan);
+  const maxima = projectPlayerAttack(withoutHitEffects(plan)).hits;
   return {
-    hits: resolved.hits.map((hit) => ({
+    hits: resolved.hits.map((hit, index) => ({
       damage: hit.rolledDamage,
+      ...(hit.procActivated === true ? {} : { maxDamage: maxima[index]?.maximumRolledDamage ?? 0 }),
       accurate: hit.gatePassed && hit.accuracySucceeded,
       style: hit.style,
       attackKind: hit.attackKind,

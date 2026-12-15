@@ -1,11 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
+import { emitEncounterVisual } from '../../../core/events/encounterVisual';
+import { TickEvents } from '../../../core/events/TickEvents';
 import { SimulationEngine } from '../../../core/SimulationEngine';
-import { createOlmTestObjTypeLoader } from '../../../encounters/greatOlm/__tests__/olmTestHelpers';
+import {
+  carryItems,
+  createOlmHazardEngine,
+  createOlmTestObjTypeLoader,
+  ICE_BLITZ_RUNES,
+  restoreArenaGlobalsAfterEach,
+  WATER_STRIKE_RUNES,
+} from '../../../encounters/greatOlm/__tests__/olmTestHelpers';
 import { OLM_NPC_SPAWNS, OLM_WALL_LOC_PLACEMENTS } from '../../../encounters/greatOlm/constants';
 import { OLM_SIDE_KEY, OLM_START_PHASE_KEY } from '../../../encounters/greatOlm/controls';
 import { GreatOlmEncounter } from '../../../encounters/greatOlm/GreatOlmEncounter';
 import {
+  OLM_FIRE_WALL_NPC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_ACTOR_ID,
   OLM_HEAD_EMPTY_LOC_ID,
@@ -14,6 +24,8 @@ import {
   OLM_LEFT_CLAW_ACTOR_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
   OLM_LEFT_CLAW_NPC_ID,
+  OLM_LEFT_CLAW_REGEN_ACTOR_ID,
+  OLM_LEFT_CLAW_REGEN_NPC_ID,
   OLM_RIGHT_CLAW_ACTIVE_LOC_ID,
   OLM_RIGHT_CLAW_ACTOR_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
@@ -21,13 +33,20 @@ import {
   OLM_SEQS,
   OLM_SPOTANIMS,
 } from '../../../npcs/olm/constants';
+import { ArchiveIdentKitLoader } from '../../../rs/config/identkit/IdentKitLoader';
 import { LocModelLoader } from '../../../rs/config/loctype/LocModelLoader';
 import { LocModelType } from '../../../rs/config/loctype/LocModelType';
 import { ArchiveNpcTypeLoader } from '../../../rs/config/npctype/NpcTypeLoader';
+import { ArchiveObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
+import { ArchiveSpotAnimTypeLoader } from '../../../rs/config/spotanimtype/SpotAnimTypeLoader';
 import { MapLoader } from '../../../rs/map/MapLoader';
 import { IndexModelLoader } from '../../../rs/model/ModelLoader';
 import { NpcModelLoader } from '../../../rs/model/NpcModelLoader';
+import { PlayerModelLoader } from '../../../rs/model/PlayerModelLoader';
+import { SpotAnimModelLoader } from '../../../rs/model/SpotAnimModelLoader';
 import { openRealCache, REAL_CACHE_TEST_TIMEOUT_MS, skipWithoutRealCache } from '../../../test/helpers/real-cache';
+import { installSyntheticSpotAnims, observeScene } from '../../../test/helpers/sceneObservation';
+import { DEFAULT_PLAYER_CONFIG } from '../../../types/player';
 import type { Coordinate } from '../../../types/simulation';
 import type { Projection2D } from '../../core/camera';
 import { createQueue } from '../../core/commands';
@@ -43,6 +62,8 @@ import { getEncounterRenderConfig } from '../encounterRenderConfig';
 import { type NpcActorResolver, pickNpcsAtScreen } from '../npcPick';
 import { OlmSceneCompositor } from '../OlmSceneCompositor';
 import type { NpcHitTestData, RenderContext, SceneOptions } from '../types';
+
+restoreArenaGlobalsAfterEach();
 
 const DUMMY_PROJECTION: Projection2D = {
   tileToScreen: ({ x, y }) => ({ x: x * 10, y: y * 10 }),
@@ -996,6 +1017,34 @@ describe('OlmSceneCompositor stale cues', () => {
     compositor.dispose();
   });
 
+  it.each([
+    ['east', [28, 40], [27, 40], 1],
+    ['west', [37, 48], [38, 48], 1],
+    ['east', [37, 48], [38, 48], 0],
+    ['west', [28, 40], [27, 40], 0],
+  ] as const)('on the %s side, from %j, paints the alcove %j on the 2D Flame corridor %i times: only the active Shadow alcove', (side, stand, alcove, painted) => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [...stand],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: side, olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([...stand]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    expect(state.encounter.state.flameWalls).toEqual([{ corridorY: stand[1] }]);
+    const compositor = new OlmSceneCompositor();
+    const queue = createQueue();
+    compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, state, 0, true, {});
+    const at = ([x, y]: readonly [number, number]) =>
+      queue.commands.filter(
+        (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === x * 10 && cmd.points[0]?.y === y * 10,
+      );
+    expect(at(stand)).toHaveLength(1);
+    expect(at(alcove)).toHaveLength(painted);
+    compositor.dispose();
+  });
+
   it('paints the 2D Flame corridor under a crystal burst on the same tile', () => {
     const engine = new SimulationEngine({
       encounter: new GreatOlmEncounter(456),
@@ -1047,5 +1096,307 @@ describe('OlmSceneCompositor stale cues', () => {
       0.24, 0.34,
     ]);
     compositor.dispose();
+  });
+});
+
+// Head bar types come from the render config by NPC type, not from loaded models: the 2D view syncs
+// no NPC instances, and a 3D scene can lack a model.
+describe('OlmSceneCompositor head bars', () => {
+  it.each([
+    '2d',
+    '3d',
+  ] as const)("draws the head's type 20 bar and a downed claw's gradual type 8 timer in %s without models", (renderMode) => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(1),
+      mechanics: { olmSide: 'east', olmStartPhase: '3', olmAttacks: false },
+    });
+    const state = engine.getState();
+    const timer = {
+      ...state.npcs.find((npc) => npc.id === OLM_HEAD_ACTOR_ID)!,
+      id: OLM_LEFT_CLAW_REGEN_ACTOR_ID,
+      npcTypeId: OLM_LEFT_CLAW_REGEN_NPC_ID,
+      alwaysShowHealthBar: true,
+      healthBarVitals: { hp: 15, maxHp: 30 },
+      history: new Map(),
+    };
+    const compositor = new OlmSceneCompositor();
+    compositor.setEncounterRenderConfig(getEncounterRenderConfig('great_olm'));
+    try {
+      const queue = compositor.build(
+        {
+          ...makeRenderContext({ ...state, npcs: [...state.npcs, timer] }, state.currentTick + 0.5),
+          options: { ...BASE_OPTIONS, renderMode },
+          events: [
+            {
+              type: 'hitsplat_spawned',
+              eventId: 1,
+              tick: state.currentTick,
+              targetId: OLM_HEAD_ACTOR_ID,
+              amount: 10,
+              hitsplatType: 'damage',
+            },
+          ],
+        },
+        DUMMY_PROJECTION,
+        { width: 800, height: 600, dpr: 1 },
+      );
+
+      const bars = new Map(queue.healthBars?.map((bar) => [bar.key, bar]));
+      expect(bars.get(`npc-healthbar-${OLM_HEAD_ACTOR_ID}`)).toMatchObject({
+        width: 120,
+        frontUrl: '/assets/ui/healthbar/default_front_120px.png',
+      });
+      const claw = bars.get(`npc-healthbar-${OLM_LEFT_CLAW_REGEN_ACTOR_ID}`);
+      expect(claw).toMatchObject({ width: 100, height: 5, frontUrl: '/assets/ui/headbar-olm-timer-front.png' });
+      expect(claw?.ratio).toBeCloseTo(15.5 / 30, 9);
+    } finally {
+      compositor.dispose();
+    }
+  });
+});
+
+describe('OlmSceneCompositor Deep Burn flame', () => {
+  /** One frame per effect: an opaque and a translucent part, named `effect-<id>-opaque|translucent`. */
+  function installLayeredSpotAnims(compositor: OlmSceneCompositor, spotAnimIds: readonly number[]): void {
+    for (const spotAnimId of spotAnimIds) {
+      const part = (layer: 'opaque' | 'translucent') => ({
+        meshId: `effect-${spotAnimId}-${layer}`,
+        materialId: 'osrs-npc',
+        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]),
+        perVertexHslColors: new Float32Array(3),
+        perVertexAlphas: new Float32Array(3).fill(layer === 'opaque' ? 1 : 0.5),
+        ...(layer === 'opaque'
+          ? { depth: 'readwrite' as const }
+          : { depth: 'read' as const, blend: 'normal' as const }),
+      });
+      compositor['spotAnimRenderer']['meshCache'].set(spotAnimId, {
+        static: [],
+        frames: [[part('opaque'), part('translucent')]],
+        frameLengths: [60],
+        frameStep: -1,
+        heightOffset: 0,
+      });
+    }
+  }
+
+  it('draws the burn on the player over the player, every part of it, and no other graphic', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(1),
+      startPos: [35, 44],
+      mechanics: { olmSide: 'east', olmStartPhase: '1', olmAttacks: false },
+    });
+    engine.advanceTick([35, 44]);
+    const state = engine.getState();
+    const player = { kind: 'attached', actorId: 'player' } as const;
+    const events = new TickEvents();
+    events.setTick(state.currentTick);
+    // As the encounter emits them: a Deep Burn pulse (`stepDeepBurn`), a landed siphon's graphic on
+    // the player and a siphon pool on a tile.
+    emitEncounterVisual(events, {
+      animations: [],
+      projectiles: [],
+      graphics: [
+        { spotAnimId: OLM_SPOTANIMS.burnSpot, target: player, delayCycles: 0, height: 110 },
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonHit, target: player, delayCycles: 0, height: 124 },
+        {
+          spotAnimId: OLM_SPOTANIMS.lifeSiphonPool,
+          target: { kind: 'tile', position: [33, 44] },
+          delayCycles: 0,
+          height: 0,
+        },
+      ],
+    });
+    const compositor = new OlmSceneCompositor();
+    installLayeredSpotAnims(compositor, [
+      OLM_SPOTANIMS.burnSpot,
+      OLM_SPOTANIMS.lifeSiphonHit,
+      OLM_SPOTANIMS.lifeSiphonPool,
+    ]);
+    try {
+      const queue = compositor.build(
+        { ...makeRenderContext(state, state.currentTick + 0.5), events: events.flush() },
+        DUMMY_PROJECTION,
+        { width: 800, height: 600, dpr: 1 },
+      );
+
+      const drawn = queue.commands.flatMap((command) => {
+        const effect = command.kind === 'mesh3d' ? /^effect-(\d+)-(\w+)$/.exec(command.meshId) : null;
+        return effect && command.kind === 'mesh3d'
+          ? [{ spotAnimId: Number(effect[1]), part: effect[2], drawOverActor: command.drawOverActor ?? false }]
+          : [];
+      });
+      const byEffect = (left: (typeof drawn)[number], right: (typeof drawn)[number]) =>
+        left.spotAnimId - right.spotAnimId || left.part.localeCompare(right.part);
+      expect(drawn.sort(byEffect)).toEqual([
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonHit, part: 'opaque', drawOverActor: false },
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonHit, part: 'translucent', drawOverActor: false },
+        { spotAnimId: OLM_SPOTANIMS.burnSpot, part: 'opaque', drawOverActor: true },
+        { spotAnimId: OLM_SPOTANIMS.burnSpot, part: 'translucent', drawOverActor: true },
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonPool, part: 'opaque', drawOverActor: false },
+        { spotAnimId: OLM_SPOTANIMS.lifeSiphonPool, part: 'translucent', drawOverActor: false },
+      ]);
+    } finally {
+      compositor.dispose();
+    }
+  });
+
+  // Why the burn needs `drawOverActor` at all: on the cache it is a quarter-scale flame at chest height
+  // that the player's body encloses, a model of higher render priority than the player's.
+  it.skipIf(skipWithoutRealCache('pinned'))(
+    'is a flame inside the torso of a player in the Olm mage set, of higher render priority',
+    async () => {
+      const { cache, info } = await openRealCache([2, 7], 'pinned');
+      const config = cache.getIndex(2);
+      const models = new IndexModelLoader(cache.getIndex(7));
+      const flame = new SpotAnimModelLoader(
+        new ArchiveSpotAnimTypeLoader(info, config.getArchive(13)),
+        models,
+      ).loadSpotAnimModelData(OLM_SPOTANIMS.burnSpot)?.model;
+      const body = new PlayerModelLoader(
+        new ArchiveObjTypeLoader(info, config.getArchive(10)),
+        new ArchiveIdentKitLoader(info, config.getArchive(3)),
+        models,
+      ).loadPlayerModel(DEFAULT_PLAYER_CONFIG.appearance, {
+        head: 21018, // Ancestral hat
+        cape: 21791, // Imbued saradomin cape
+        body: 21021, // Ancestral robe top
+        legs: 21024, // Ancestral robe bottom
+      })?.mergedModel;
+      if (!flame || !body) throw new Error('Missing the flame or the player model');
+      expect([flame.priority, body.priority]).toEqual([11, 10]);
+      // Every flame vertex, raised by the pulse's height 110, lies within the body's horizontal extent
+      // within 10 units of its own height (model -Y is up).
+      const outside: number[] = [];
+      for (let vertex = 0; vertex < flame.verticesCount; vertex++) {
+        const height = 110 - (flame.verticesY[vertex] ?? 0);
+        const near = Array.from({ length: body.verticesCount }, (_, index) => index).filter(
+          (index) => Math.abs(-(body.verticesY[index] ?? 0) - height) <= 10,
+        );
+        const xs = near.map((index) => body.verticesX[index] ?? 0);
+        const zs = near.map((index) => body.verticesZ[index] ?? 0);
+        const x = flame.verticesX[vertex] ?? 0;
+        const z = flame.verticesZ[vertex] ?? 0;
+        if (x < Math.min(...xs) || x > Math.max(...xs) || z < Math.min(...zs) || z > Math.max(...zs))
+          outside.push(vertex);
+      }
+      expect(outside).toEqual([]);
+    },
+    REAL_CACHE_TEST_TIMEOUT_MS,
+  );
+});
+
+describe('OlmSceneCompositor Douse', () => {
+  it.each([
+    // Strike: a cast graphic on the player, a projectile and an impact (93, 94, 95).
+    { spell: 'Water Strike', runes: WATER_STRIKE_RUNES, spellbook: 'standard', drawn: [93, 94, 95] },
+    // Blitz: a cast graphic and an impact, no projectile (366, 363).
+    { spell: 'Ice Blitz', runes: ICE_BLITZ_RUNES, spellbook: 'ancient', drawn: [363, 366] },
+  ] as const)('draws every effect of a $spell douse from the scene it loads', async ({ runes, spellbook, drawn }) => {
+    // Walls on rows 39 and 41 around the player on [32, 40]; the Fire above is beside them.
+    const engine = createOlmHazardEngine({}, [32, 40], 32);
+    carryItems(engine, runes, spellbook);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    const fireAbove = () =>
+      engine
+        .getState()
+        .npcs.find((npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID && npc.position[0] === 32 && npc.position[1] === 41);
+    for (let tick = 0; tick < 8 && !fireAbove(); tick++) engine.advanceTick([32, 40]);
+    const fire = fireAbove();
+    if (!fire) throw new Error('No Fire on [32, 41]');
+
+    const compositor = new OlmSceneCompositor();
+    compositor.setEncounterRenderConfig(getEncounterRenderConfig('great_olm'));
+    // Whatever the scene asks to load, it gets a synthetic effect: what it never asks for stays unloaded.
+    vi.spyOn(compositor['spotAnimRenderer'], 'loadById').mockImplementation((_loader, id) =>
+      installSyntheticSpotAnims(compositor, [id]),
+    );
+    await compositor.loadSpotAnims({} as SpotAnimModelLoader);
+    const seen = new Set<number>();
+    try {
+      engine.applyAction({ type: 'npcInteraction', targetId: fire.id });
+      for (let step = 0; step < 4; step++) {
+        engine.advanceTick([32, 40]);
+        const events = engine.getLastTickEvents();
+        const tick = engine.getState().currentTick;
+        for (let cycle = 0; cycle < 30; cycle++) {
+          const queue = compositor.build(
+            { ...makeRenderContext(engine.getState(), tick + cycle / 30), events },
+            DUMMY_PROJECTION,
+            { width: 800, height: 600, dpr: 1 },
+          );
+          for (const { spotAnimId } of observeScene(compositor, queue).effects) seen.add(spotAnimId);
+        }
+      }
+      expect([...seen].sort((a, b) => a - b)).toEqual(drawn);
+    } finally {
+      compositor.dispose();
+    }
+  });
+
+  it.each([
+    { fire: [32, 41] as Coordinate },
+    { fire: [32, 39] as Coordinate },
+    { fire: [33, 41] as Coordinate },
+    { fire: [31, 39] as Coordinate },
+  ])('turns the cast graphic and the projectile of a douse of $fire toward it', async ({ fire }) => {
+    const player: Coordinate = [32, 40];
+    const engine = createOlmHazardEngine({}, player, 32);
+    carryItems(engine, WATER_STRIKE_RUNES, 'standard');
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    const fireNpc = () =>
+      engine
+        .getState()
+        .npcs.find(
+          (npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID && npc.position[0] === fire[0] && npc.position[1] === fire[1],
+        );
+    for (let tick = 0; tick < 8 && !fireNpc(); tick++) engine.advanceTick(player);
+    const target = fireNpc();
+    if (!target) throw new Error(`No Fire on ${fire}`);
+
+    const compositor = new OlmSceneCompositor();
+    compositor.setEncounterRenderConfig(getEncounterRenderConfig('great_olm'));
+    vi.spyOn(compositor['spotAnimRenderer'], 'loadById').mockImplementation((_loader, id) =>
+      installSyntheticSpotAnims(compositor, [id]),
+    );
+    await compositor.loadSpotAnims({} as SpotAnimModelLoader);
+    // Each drawn frame's horizontal facing of the model's front (its local -Z), as a unit vector.
+    const facings = new Map<number, [number, number][]>();
+    try {
+      engine.applyAction({ type: 'npcInteraction', targetId: target.id });
+      for (let step = 0; step < 4; step++) {
+        engine.advanceTick(player);
+        const events = engine.getLastTickEvents();
+        const tick = engine.getState().currentTick;
+        for (let cycle = 0; cycle < 30; cycle++) {
+          const queue = compositor.build(
+            { ...makeRenderContext(engine.getState(), tick + cycle / 30), events },
+            DUMMY_PROJECTION,
+            { width: 800, height: 600, dpr: 1 },
+          );
+          for (const command of queue.commands) {
+            const effect = command.kind === 'mesh3d' && /^effect-(\d+)-f\d+$/.exec(command.meshId);
+            if (!effect || command.kind !== 'mesh3d') continue;
+            const m = command.modelMatrix;
+            const length = Math.hypot(m[8], m[9]);
+            const id = Number(effect[1]);
+            facings.set(id, [...(facings.get(id) ?? []), [-m[8] / length, -m[9] / length]]);
+          }
+        }
+      }
+    } finally {
+      compositor.dispose();
+    }
+    const dx = fire[0] - player[0];
+    const dy = fire[1] - player[1];
+    const toward: [number, number] = [dx / Math.hypot(dx, dy), dy / Math.hypot(dx, dy)];
+    const castFacings = facings.get(93) ?? [];
+    const flightFacings = facings.get(94) ?? [];
+    expect(castFacings.length).toBeGreaterThan(0);
+    expect(flightFacings.length).toBeGreaterThan(0);
+    // The player has turned to the Fire by the cast, so its graphic faces it from the first frame.
+    for (const facing of [...castFacings, ...flightFacings]) {
+      expect(facing[0]).toBeCloseTo(toward[0], 6);
+      expect(facing[1]).toBeCloseTo(toward[1], 6);
+    }
   });
 });

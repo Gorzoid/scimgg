@@ -6,7 +6,7 @@ import { perfFlags } from '../../util/PerfFlags';
 import { renderStats } from '../../util/RenderStats';
 import type { AnimationSystem } from '../core/animation';
 import type { Camera3D } from '../core/camera';
-import type { NpcMesh3DCommand, RenderQueue, ResidentMesh3DCommand } from '../core/commands';
+import type { Mesh3DCommand, NpcMesh3DCommand, RenderQueue, ResidentMesh3DCommand } from '../core/commands';
 import {
   type FaceSortInput,
   type SorterProjection,
@@ -314,6 +314,12 @@ interface VisibleKeys {
 /** Equal exactly when the two numbers print the same, as a string key compared them: -0 is 0, NaN is NaN. */
 function sameKeyNumber(left: number, right: number): boolean {
   return left === right || (Number.isNaN(left) && Number.isNaN(right));
+}
+
+/** Marks a pooled command for `style`: a command that never drew over an actor is left without the key. */
+function setDrawOverActor(cmd: Mesh3DCommand, style: SpotAnimStyle | undefined): void {
+  if (style?.drawOverActor) cmd.drawOverActor = true;
+  else if (cmd.drawOverActor !== undefined) cmd.drawOverActor = undefined;
 }
 
 export class SpotAnimRenderer {
@@ -1095,6 +1101,7 @@ export class SpotAnimRenderer {
     cmd.depthBias = style?.depthBias ?? part.depthBias;
     cmd.cullFace = style?.cullFace ?? part.cullFace ?? 'back';
     this.setInstanceAtlas(cmd, part);
+    setDrawOverActor(cmd, style);
     this.fillModelMatrix(cmd.modelMatrix, transform);
     queue.commands.push(cmd);
   }
@@ -1135,6 +1142,7 @@ export class SpotAnimRenderer {
     // opaque backfaces can mask bright front surfaces; explicitly two-sided effects may opt out.
     cmd.cullFace = forceCullFace ?? style?.cullFace ?? part.cullFace ?? 'back';
     this.setInstanceAtlas(cmd, part);
+    setDrawOverActor(cmd, style);
     this.fillModelMatrix(cmd.modelMatrix, transform);
     queue.commands.push(cmd);
     return cmd;

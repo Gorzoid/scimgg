@@ -21,6 +21,7 @@ import {
   type Rect,
 } from '../layout/osrsClientLayout';
 import { CHATBOX, SCROLLBAR } from '../resourcePack';
+import { LOCAL_PLAYER_NAME } from '../types/player';
 import type { ChatLogEntry } from './chatLog';
 import './Chatbox.css';
 import { CHAT_ARROW_STEP, CHAT_WHEEL_STEP, chatScrollFromDragger, chatScrollGeometry } from './chatboxScroll';
@@ -83,12 +84,8 @@ const FONT_SIZE = 16;
  */
 const TAB_LABEL_COLOR = '#ffffff';
 
-/**
- * The client shows the local player's display name and a caret on the input row.
- * "Player" is what Practice's Stats already calls them, so the two agree rather than this
- * inventing a name.
- */
-const INPUT_NAME = 'Player';
+/** The client shows the local player's display name and a caret on the input row. */
+const INPUT_NAME = LOCAL_PLAYER_NAME;
 
 const MESSAGE_ORIGIN_X = FIXED_CHAT_SCROLLAREA.x + FIXED_CHAT_LINE_X;
 

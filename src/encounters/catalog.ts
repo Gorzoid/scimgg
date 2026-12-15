@@ -80,13 +80,21 @@ export const DUKE_KIND = 'duke';
 export const LEGACY_DUKE_KIND = 'duke_practice';
 export const LEVIATHAN_KIND = 'leviathan';
 export const VARDORVIS_KIND = 'vardorvis';
+export const BANDOS_KIND = 'bandos';
 
 export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: the `set-opening-style` command (a recorded encounter command) was removed. 1 plays back only.
-  { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 2 },
+  // 3: phase-3 Yama spawns under an open-ended bind that Break Shackles releases into pursuit, and a
+  // bound Yama no longer draws from `pursuitRng` (a sensory-clouding Yama held by a timed bind with
+  // the player underneath used to). 2 plays back only.
+  { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 3 },
   // 3: six statues (Vardorvis added), respaced, so the blocked tiles around them moved. 1 and 2 play
   // back only.
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 3 },
+  // 4: adding the Leviathan moved the statue blockers. The old brazier tiles are walkable again.
+  // Versions 1-3 play back only.
+  // 5: adding General Graardor moved the statue blockers and opened the central aisle north. Versions
+  // 1-4 play back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 5 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.
@@ -126,6 +134,15 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 1 },
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 2 },
   { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, unlisted: true, replayVersion: 6 },
+  {
+    kind: BANDOS_KIND,
+    variantKinds: [],
+    slug: 'bandos',
+    registered: true,
+    // 2: the sergeants fight on after Graardor dies, and the fight is won once all four are dead.
+    // Version 1 plays back only.
+    replayVersion: 2,
+  },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

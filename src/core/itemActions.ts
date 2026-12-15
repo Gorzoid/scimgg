@@ -13,6 +13,7 @@ import type {
   EffectTimer,
   PlayerStats,
   PoisonState,
+  RestorableStat,
   RunEnergyState,
   SpecialAttackState,
   TimedEffectType,
@@ -222,7 +223,7 @@ function handleBoost(state: ItemActionState, stat: keyof PlayerStats, amount: nu
   return { ...state, stats: withStatCurrent(state.stats, stat, boostStat(level.max, level.current, amount)) };
 }
 
-function handleDrain(state: ItemActionState, stat: keyof PlayerStats, amount: number): ItemActionState {
+function handleDrain(state: ItemActionState, stat: RestorableStat, amount: number): ItemActionState {
   return { ...state, stats: withStatCurrent(state.stats, stat, drainStat(state.stats[stat].current, amount)) };
 }
 
@@ -431,15 +432,11 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
 
     case 'overload': {
       const stats = applyOverloadBoost(state.stats, op.percent, op.flat);
-      const dealsDamage = op.selfDamageHits > 0;
-      const afterDamage = dealsDamage
-        ? handleSelfDamage({ ...state, stats }, op.selfDamagePerHit)
-        : { ...state, stats };
-      const remainingHits = dealsDamage ? Math.max(0, op.selfDamageHits - 1) : 0;
       // A dose drunk while an overload is active is allowed, under the same 51 HP and potion-delay
       // limits: it deals its own hits and replaces the running timer, so the timer restarts and the
       // 50 HP heal comes once, when the restarted timer expires (maintainer-verified game behaviour).
       // Replacing the timer also drops the previous dose's hits not yet landed (simulator policy).
+      // Every hit, the first included, lands from the timer (`SimulationEngine.processActiveEffects`).
       const overloadTimer: EffectTimer = {
         id: `overload_${state.currentTick}`,
         type: 'overload',
@@ -450,16 +447,18 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
           percent: op.percent,
           flat: op.flat,
           pulseIntervalTicks: op.pulseIntervalTicks,
-          selfDamageHitsRemaining: remainingHits,
+          selfDamageHitsRemaining: op.selfDamageHits,
           selfDamagePerHit: op.selfDamagePerHit,
           selfDamageIntervalTicks: op.selfDamageIntervalTicks,
-          nextSelfDamageTick: state.currentTick + op.selfDamageIntervalTicks,
+          selfDamageHitDelayTicks: op.selfDamageHitDelayTicks,
+          nextSelfDamageTick: state.currentTick + op.selfDamageIntervalTicks + op.selfDamageHitDelayTicks,
           expiryHeal: op.expiryHeal,
         },
       };
       return {
-        ...afterDamage,
-        activeEffects: [...afterDamage.activeEffects.filter((effect) => effect.type !== 'overload'), overloadTimer],
+        ...state,
+        stats,
+        activeEffects: [...state.activeEffects.filter((effect) => effect.type !== 'overload'), overloadTimer],
       };
     }
 

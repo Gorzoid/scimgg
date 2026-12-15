@@ -376,6 +376,8 @@ export const SPELLBOOKS: Record<SpellbookType, SpellbookDefinition> = {
       available: true,
     };
   },
+  // Once this book is authored, Humidify douses the Great Olm's Fires: add it to `DOUSE_SPELLS.lunar`
+  // (encounters/greatOlm/douse.ts; docs/encounters/great-olm-policy.md, Flame Wall).
   get lunar() {
     return {
       type: 'lunar' as const,

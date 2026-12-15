@@ -314,12 +314,21 @@ export class PlayerAnimationController {
   }
 
   /**
+   * The sequence a graphic on the player plays with (an overload's shock, priority 5), gated as a
+   * flinch is: it does not cut an attack (priority 6) short.
+   */
+  triggerGraphicSequence(sequence: AnimationSequence): void {
+    this.enqueueSignal({ type: 'block', overrideSequence: sequence });
+  }
+
+  /**
    * OSRS animation arbitration for the player's single primary slot: an incoming
    * sequence may only take it when `incoming.forcedPriority >= current.forcedPriority`
    * (seq config opcode 5). A losing sequence is discarded outright — it does not
    * restart the clip that is playing.
    *
-   * Only the flinch and a stumble (`triggerStumble`) are gated. Attack/consume/intro are player-initiated actions
+   * Only the flinch, a stumble (`triggerStumble`) and a graphic's sequence (`triggerGraphicSequence`)
+   * are gated. Attack/consume/intro are player-initiated actions
    * that always claim the slot, and with real cache values gating them would be a
    * no-op anyway: every weapon attack seq explicitly sets `forcedPriority` 6
    * (`human_sword_slash`, `human_bow`, `scythe_of_vitur_attack`,

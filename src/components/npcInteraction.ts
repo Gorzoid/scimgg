@@ -15,6 +15,17 @@ export function hasNpcClickAction(npcType: Pick<NpcType, 'actions'>): boolean {
 }
 
 /**
+ * The action an ordinary left click on an NPC of this type carries: an NPC whose only click action is
+ * Douse (the Great Olm's Fire) is doused, exactly as its menu entry does, so the click never falls through
+ * to Attack or an armed spell. Undefined leaves the click to the usual resolution (Attack, a manual cast,
+ * or an encounter's Feed).
+ */
+export function ordinaryNpcClickAction(npcType: Pick<NpcType, 'actions'>): NpcClickAction | undefined {
+  const actions = npcType.actions.filter(isNpcClickAction);
+  return actions.length === 1 && actions[0] === 'Douse' ? 'Douse' : undefined;
+}
+
+/**
  * An NPC's display name and color: a cache name wrapped whole in `<col=rrggbb>...</col>` (the Great
  * Olm's Fire, `NpcType 7558`) shows in that color, any other name in `defaultColor`.
  */

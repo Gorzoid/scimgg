@@ -144,6 +144,26 @@ separates opaque and alpha output even in the depth-sorted path;
 orders alpha model origins within zones and keeps sorted model ranges. These are behavioral
 references for independent code, not a port or proof of the client's projectile render mode.
 
+## Effects drawn over the player
+
+The player draws in `PicoGLRenderer`'s sorted pass: its color depth-tested against the opaque scene
+without writing depth, then its depth alone. A graphic riding the player is a separate, depth-tested
+draw, so one small enough to sit inside the body is hidden by it. Deep Burn's flame (`1351`, height
+110) is a quarter-scale model at chest height that the body encloses (the real-cache case in
+`OlmSceneCompositor.test.ts`); its cache model's render priority is 11, the player's 10.
+
+- A graphic whose style sets `drawOverActor` emits every part with `Mesh3DCommand.drawOverActor`.
+  The renderer draws those commands, wherever they are queued, between the player's color and its
+  depth: opaque parts first, writing depth, then translucent parts blended as in the transparent
+  pass. The rest of the scene still hides them; the player never does.
+- The player's depth-only draw then writes the player's depth only where the player is nearer than
+  what is there, which affects later draws alone.
+- NPCs draw in the opaque and transparent passes, so their depth is already written: the flag does
+  not lift an effect over an NPC.
+- It is an explicit opt-in, today only `OlmSceneCompositor` for an `attached` Deep Burn cue. Deriving
+  it from the model's render priority exceeding its wearer's is the general follow-up. It needs an
+  audit of every player-attached graphic first, because it would change effects that show today.
+
 ## Background suspension clock
 
 `useSimulationWiring` suspends `animationFrames` when the document is hidden, and on visible blur

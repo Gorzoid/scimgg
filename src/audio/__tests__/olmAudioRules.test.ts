@@ -141,7 +141,8 @@ describe('olmAudioRules', () => {
     player.onEvents([acidEvent], [35, 44]);
     expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[1784, 'area', 240]]);
 
-    // Flame Wall emits two lead fireWallTravel1 projectiles -> one 3750, 12 cycles late at range 13
+    // Flame Wall emits two lead fireWallTravel1 projectiles from the East middle mouth -> one 3750, 12
+    // cycles late at range 13
     playSpy.mockClear();
     const flameEvent: EncounterVisualEvent = {
       type: 'encounter_visual',
@@ -151,7 +152,7 @@ describe('olmAudioRules', () => {
       graphics: [],
       projectiles: [43, 45].map((y) => ({
         spotAnimId: OLM_SPOTANIMS.fireWallTravel1,
-        sourcePosition: [40.5, 44.5],
+        sourcePosition: [38.5, 44.5],
         target: { kind: 'tile', position: [28, y] },
         startDelayCycles: 32,
         endDelayCycles: 60,
@@ -163,12 +164,15 @@ describe('olmAudioRules', () => {
     };
     player.onEvents([flameEvent], [35, 44]);
     expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[3750, 'area', 240]]);
-    // Range 13: a listener 13 tiles from the mouth hears nothing.
+    // Range 13, by Manhattan distance with one tile forgiven: heard on [28, 47], not on [28, 48].
     playSpy.mockClear();
-    player.onEvents([{ ...flameEvent, eventId: 55 }], [27, 44]);
+    player.onEvents([{ ...flameEvent, eventId: 55 }], [28, 47]);
+    expect(playSpy.mock.calls.map(([id]) => id)).toEqual([3750]);
+    playSpy.mockClear();
+    player.onEvents([{ ...flameEvent, eventId: 56 }], [28, 48]);
     expect(playSpy).not.toHaveBeenCalled();
 
-    // Deep Burn launch -> 585
+    // Deep Burn launch at the player, from the East middle mouth 3 tiles away -> 585 at once, on the area channel
     playSpy.mockClear();
     player.onEvents(
       [
@@ -181,10 +185,10 @@ describe('olmAudioRules', () => {
           projectiles: [
             {
               spotAnimId: OLM_SPOTANIMS.burnProjectile,
-              sourcePosition: [40.5, 44.5],
-              target: { kind: 'tile', position: [35, 44] },
+              sourcePosition: [38.5, 44.5],
+              target: { kind: 'actor', actorId: 'player', size: 1, position: [35, 44] },
               startDelayCycles: 32,
-              endDelayCycles: 66,
+              endDelayCycles: 76,
               slope: 0,
               startOffset: 0,
               startHeight: 340,
@@ -195,7 +199,9 @@ describe('olmAudioRules', () => {
       ],
       [35, 44],
     );
-    expect(playSpy.mock.calls.map(([id]) => id)).toEqual([585]);
+    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([
+      [585, 'area', undefined],
+    ]);
   });
 
   it("hears Acid Spray's launch within 15 tiles and Acid Drip's within 13, both 12 cycles late", () => {
@@ -272,7 +278,7 @@ describe('olmAudioRules', () => {
           spotAnimId: OLM_SPOTANIMS.burnSpot,
           target: { kind: 'attached', actorId: 'player' },
           delayCycles: 0,
-          height: 32,
+          height: 110,
         },
       ],
     };

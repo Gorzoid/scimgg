@@ -471,6 +471,17 @@ describe('the thrall turn', () => {
       [8, 'second'],
     ]);
   });
+
+  // Its attacks are the player's for credit, not an interaction of the player's: they never make the
+  // NPC the one a red-X click can hold (`npcCombatMovement.ts`).
+  it('does not make its target the NPC the player last interacted with', () => {
+    const f = fixture();
+    f.runTo(3);
+    f.ownerAttacks('dummy');
+    f.runTo(9);
+    expect(f.thrallAttackTicks()).toEqual([4, 8]);
+    expect(f.world.getPlayer()?.lastInteractedNpcId).toBeUndefined();
+  });
 });
 
 // Real geometry, distance 1 and 2: end time 30 or 35, a tick of flight whichever of the two takes its turn first.

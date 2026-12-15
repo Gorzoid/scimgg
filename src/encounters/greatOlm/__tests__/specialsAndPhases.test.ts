@@ -636,6 +636,59 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(sawOver50).toBe(true);
   });
 
+  describe('portal damage, committed at the warp', () => {
+    /**
+     * A portal 10 tiles north of the player on `[32, 38]` (P1: 50; Phase 3: floor(5.4 * 10) = 54),
+     * the player set to `hp` with an anglerfish (heals 22), run through the warp at cast + 8.
+     */
+    function warpedAt(hp: number, phase: '1' | '3' = '1') {
+      const engine = makeEngine({ infiniteHealth: false, olmStartPhase: phase }, [32, 38], 97);
+      const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+      engine.setInventory([{ id: 13441 }]);
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+      const portals = Reflect.get(encounter, 'portals') as { x: number; y: number; castTick: number }[];
+      portals[0] = { ...portals[0], x: 32, y: 48 };
+      const player = (Reflect.get(engine, 'worldState') as WorldState).getPlayer()!;
+      player.vitals.hp = hp;
+      player.stats.hitpoints.current = hp;
+      for (let t = 0; t < 8; t++) engine.advanceTick([32, 38]);
+      expect(engine.getState()).toMatchObject({ playerPosition: [32, 48], playerHP: hp });
+      return engine;
+    }
+    const portalHit = (engine: SimulationEngine) =>
+      engine.getState().damageHistory.filter((h) => h.source === 'OlmPortal');
+
+    it('deals no more than the HP at the warp, so eating on the next tick survives it', () => {
+      const engine = warpedAt(30);
+      engine.queueItemAction(0);
+      engine.advanceTick([32, 48]);
+      expect(engine.getState()).toMatchObject({ playerHP: 22, isAlive: true });
+      expect(portalHit(engine)).toMatchObject([{ baseDamage: 50, effectiveDamage: 30 }]);
+    });
+
+    it('kills a player who does not eat', () => {
+      const engine = warpedAt(30);
+      engine.advanceTick([32, 48]);
+      expect(engine.getState()).toMatchObject({ playerHP: 0, isAlive: false });
+      expect(portalHit(engine)).toMatchObject([{ baseDamage: 50, effectiveDamage: 30 }]);
+    });
+
+    it('deals its full damage to a player with more HP than it', () => {
+      const engine = warpedAt(80);
+      engine.advanceTick([32, 48]);
+      expect(engine.getState()).toMatchObject({ playerHP: 30, isAlive: true });
+      expect(portalHit(engine)).toMatchObject([{ baseDamage: 50, effectiveDamage: 50 }]);
+    });
+
+    it('caps the empowered damage the same way in Phase 3', () => {
+      const engine = warpedAt(30, '3');
+      engine.queueItemAction(0);
+      engine.advanceTick([32, 48]);
+      expect(engine.getState()).toMatchObject({ playerHP: 22, isAlive: true });
+      expect(portalHit(engine)).toMatchObject([{ baseDamage: 54, effectiveDamage: 30 }]);
+    });
+  });
+
   it('publishes the portal tile from cast + 2, with its first floor graphic, through the teleport', () => {
     const engine = makeEngine({}, [34, 44], 97);
     engine.advanceTick([34, 44]);

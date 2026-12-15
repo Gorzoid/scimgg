@@ -1246,6 +1246,39 @@ describe('SceneCompositor replay delayed cues', () => {
     expect(live.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 1114 }));
   });
 
+  it("plays an overload shock's sequence and graphic, live and restored, but not over a playing attack", () => {
+    const shock: GameEvent = {
+      type: 'player_graphic_applied',
+      eventId: 2,
+      tick: 11,
+      spotAnimId: 560,
+      sequenceId: 3170,
+    };
+    const restored = installPlayer();
+    const frames = [{ state: { ...context.simulationState, currentTick: 11 }, events: [shock] }];
+    draw(6610, { events: [], replayHistory: { frames, throughFrameIndex: 0 } });
+    expect(restored.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 3170 }));
+    expect(scene['playerGraphicController']['activeGraphic']).toMatchObject({ spotAnimId: 560, startTime: 11 });
+
+    scene.dispose();
+    scene = new SceneCompositor();
+    const live = installPlayer();
+    draw(6610, { events: [shock], replayHistory: undefined, timeline: { timelineKey: 'live', paused: false } });
+    expect(live.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 3170 }));
+    expect(scene['playerGraphicController']['activeGraphic']).toMatchObject({ spotAnimId: 560, startTime: 11 });
+
+    // An attack (the fixture's 440, forced priority 6) still playing keeps the slot from the shock (5).
+    scene.dispose();
+    scene = new SceneCompositor();
+    const attacking = installPlayer();
+    const attack = attacking.system.createSequenceFromSeqType(attacking.type(440));
+    if (!attack) expect.fail('Missing attack fixture');
+    attacking.controller.triggerAttackWithSequence(attack);
+    draw(6600, { events: [], replayHistory: undefined, timeline: { timelineKey: 'live', paused: false } });
+    draw(6610, { events: [shock], replayHistory: undefined, timeline: { timelineKey: 'live', paused: false } });
+    expect(attacking.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 440 }));
+  });
+
   it('retries held player metadata silently at the original fractional phase and invalidates a cache identity', () => {
     scene.dispose();
     const yama = new YamaSceneCompositor();
@@ -1555,6 +1588,47 @@ describe('SceneCompositor replay delayed cues', () => {
       expect([plays(10239), plays(10249), plays(10217)]).toEqual([1, 0, 0]);
       expect(at(DEATH_CYCLE + 88)?.seqId).toBe(12134);
       expect(at(DEATH_CYCLE + 90)).toBeUndefined();
+    });
+
+    // A boss that is not the encounter's authored primary NPC (General Graardor, Zulrah, Zuk), dead
+    // while the fight goes on: no outcome times its clip, so its own death tick has to.
+    const bossFrames = () => [
+      flareState(10, { role: 'boss' }),
+      flareState(DEATH_TICK, { role: 'boss', alive: false, despawnTick: DEATH_TICK }),
+    ];
+
+    it('puts an ordinary boss dead while the outcome is active on its death age after a replay seek', () => {
+      const { flareType, at, plays } = flareReplayScene(animations, bossFrames());
+      flareType.bossDeathAnimationEnabled = true;
+      for (let cycle = 320; cycle < DEATH_CYCLE; cycle++) at(cycle);
+
+      // Forward past the clip's sound frame and back into it: each lands on the corpse's age, silently.
+      expect(at(DEATH_CYCLE + 65)).toMatchObject({ seqId: 12134, currentFrameIndex: 2 });
+      expect(at(DEATH_CYCLE + 45)).toMatchObject({ seqId: 12134, currentFrameIndex: 1 });
+      expect(plays(10239)).toBe(0);
+    });
+
+    it('reconciles an ordinary boss corpse by its own death tick on a jump with no replay history', () => {
+      const frames = bossFrames();
+      const { manager, flareType } = flareReplayScene(animations, frames);
+      flareType.bossDeathAnimationEnabled = true;
+      const live = (tick: number, frame: ReplayDisplayFrame) =>
+        draw(tick * 600, {
+          events: [],
+          simulationState: { ...frame.state, currentTick: tick },
+          replayHistory: undefined,
+          timeline: { timelineKey: 'live', paused: false },
+        });
+      live(10, frames[0]);
+      const reconstruct = vi.spyOn(manager, 'reconstructDyingInstance');
+
+      // Two ticks on in one frame: a jump, so the corpse is put back at its age rather than started.
+      live(DEATH_TICK + 2, frames[1]);
+
+      const ages = reconstruct.mock.calls.filter(([npc]) => npc.id === 'flare').map(([, elapsedMs]) => elapsedMs);
+      expect(ages.length).toBeGreaterThan(0);
+      expect(ages.every((elapsedMs) => elapsedMs >= 2 * 600)).toBe(true);
+      expect(manager['dyingInstances'].get('flare')?.deathTimerMs).toBeGreaterThanOrEqual(2 * 600);
     });
   });
 
