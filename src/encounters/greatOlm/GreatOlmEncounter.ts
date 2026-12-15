@@ -2293,49 +2293,36 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * The crystal drops from above a neighbouring tile with its shadow (`1447`, 120 cycles, as long as
-   * the fall) sent once on the target (4,376/4,376 recorded crystals).
+   * A crystal dropped from above a tile next to `tile`: an ambient one (`1357`) lands
+   * {@link OLM_FALLING_CRYSTAL_LAND_TICKS} later with its shadow (`1447`, 120 cycles, as long as the fall)
+   * sent once on the target (4,376/4,376 recorded crystals); a targeted one (`1352`) lands
+   * {@link OLM_TARGETED_CRYSTAL_LAND_TICKS} later with no shadow (RSProx and live kills: always from a
+   * neighboring tile). Their hits differ ({@link stepFallingCrystals}).
    */
-  private spawnFallingCrystal(tile: Coordinate, tick: number, visuals: VisualBatch): void {
+  private spawnFallingCrystal(
+    kind: 'ambient' | 'targeted',
+    tile: Coordinate,
+    tick: number,
+    visuals: VisualBatch,
+  ): void {
+    const targeted = kind === 'targeted';
+    const landTicks = targeted ? OLM_TARGETED_CRYSTAL_LAND_TICKS : OLM_FALLING_CRYSTAL_LAND_TICKS;
     const hazardSeq = this.nextHazardId++;
     this.fallingCrystals.push({
       id: `fall-${hazardSeq}`,
       x: tile[0],
       y: tile[1],
-      landTick: tick + OLM_FALLING_CRYSTAL_LAND_TICKS,
+      landTick: tick + landTicks,
+      ...(targeted ? { targeted: true } : {}),
     });
     const [sourceX, sourceY] = fallingCrystalSourceTile(tile, hazardSeq);
-    visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.crystalShadow, tile[0], tile[1]));
+    if (!targeted) visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.crystalShadow, tile[0], tile[1]));
     visuals.projectiles.push({
-      spotAnimId: OLM_SPOTANIMS.fallingCrystal,
+      spotAnimId: targeted ? OLM_SPOTANIMS.targetedCrystal : OLM_SPOTANIMS.fallingCrystal,
       sourcePosition: [sourceX + 0.5, sourceY + 0.5],
       target: { kind: 'tile', position: [...tile] },
       startDelayCycles: 0,
-      endDelayCycles: 4 * CYCLES_PER_TICK,
-      slope: 10,
-      startOffset: 64,
-      startHeight: 1000,
-      endHeight: 0,
-    });
-  }
-
-  /** Like {@link spawnFallingCrystal}, from above a neighboring tile (RSProx and live kills: always), with no shadow. */
-  private spawnTargetedFallingCrystal(tile: Coordinate, tick: number, visuals: VisualBatch): void {
-    const hazardSeq = this.nextHazardId++;
-    this.fallingCrystals.push({
-      id: `fall-${hazardSeq}`,
-      x: tile[0],
-      y: tile[1],
-      landTick: tick + OLM_TARGETED_CRYSTAL_LAND_TICKS,
-      targeted: true,
-    });
-    const [sourceX, sourceY] = fallingCrystalSourceTile(tile, hazardSeq);
-    visuals.projectiles.push({
-      spotAnimId: OLM_SPOTANIMS.targetedCrystal,
-      sourcePosition: [sourceX + 0.5, sourceY + 0.5],
-      target: { kind: 'tile', position: [...tile] },
-      startDelayCycles: 0,
-      endDelayCycles: OLM_TARGETED_CRYSTAL_LAND_TICKS * CYCLES_PER_TICK,
+      endDelayCycles: landTicks * CYCLES_PER_TICK,
       slope: 10,
       startOffset: 64,
       startHeight: 1000,
@@ -2982,7 +2969,7 @@ export class GreatOlmEncounter implements Encounter {
     const tiles = single
       ? [[...startPos] as Coordinate]
       : pickStratifiedFloorTiles(0, OLM_FLOOR_INDEX_MAX, OLM_TRIPLE_CRYSTAL_COUNT, this.random);
-    for (const tile of tiles) this.spawnFallingCrystal(tile, ctx.tick, visuals);
+    for (const tile of tiles) this.spawnFallingCrystal('ambient', tile, ctx.tick, visuals);
     // A transition wave's launch sound, once a wave (recordings: 600/600 P1/P2 transition waves, none
     // in the Head Phase, `OeNrkmq8@3447`).
     if (Number.isFinite(waves.endTick)) {
@@ -3006,7 +2993,7 @@ export class GreatOlmEncounter implements Encounter {
     this.nextTargetedCrystalTick = ctx.tick + OLM_TARGETED_CRYSTAL_INTERVAL_TICKS;
     if (mechanics.olmAttacks === false || mechanics.olmSpecials === false) return;
     visuals.graphics.push(targetedCrystalAura(player.id));
-    this.spawnTargetedFallingCrystal(startPos, ctx.tick, visuals);
+    this.spawnFallingCrystal('targeted', startPos, ctx.tick, visuals);
   }
 
   /**
