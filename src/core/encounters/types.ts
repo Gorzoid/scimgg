@@ -5,6 +5,7 @@ import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
 import type { ActorId, DamageType, EquipmentSlot } from '../actors/types';
 import type { ArenaConfig } from '../arena/ArenaConfig';
+import type { MeleeReach } from '../combat/attackTypes';
 import type {
   AttackResolution,
   DamageAppliedInfo,
@@ -258,6 +259,20 @@ export interface InterfacePress {
 export type EncounterNpcInteraction = { readonly kind: 'npcInteraction'; readonly targetId: ActorId };
 /** A click on one of the encounter's interactable scenery objects, by its {@link EncounterLocInteractionTarget.key}. */
 export type EncounterLocInteraction = { readonly kind: 'locInteraction'; readonly key: string };
+/**
+ * Where an NPC interaction resolves from (`Encounter.getNpcInteractionReach`): within `range` tiles
+ * of the NPC's footprint, through the same obstruction test as an attack (`isInAttackRange` with
+ * walls): line of sight beyond one tile, and at one tile a wall-free cardinal edge, or line of sight
+ * to a diagonal tile too with `meleeReach: 'diagonal'`.
+ */
+export interface NpcInteractionReach {
+  readonly range: number;
+  readonly meleeReach: MeleeReach;
+}
+
+/** Standing beside the NPC, as for a melee attack: every interaction an encounter does not widen. */
+export const DEFAULT_NPC_INTERACTION_REACH: NpcInteractionReach = { range: 1, meleeReach: 'cardinal' };
+
 export type EncounterInput =
   | { readonly kind: 'equipmentSlotClick'; readonly slot: EquipmentClickSlot }
   | ({ readonly kind: 'interfaceClick' } & EncounterInterfaceClick)
@@ -447,6 +462,11 @@ export interface EncounterContext {
    * next tick, whichever band calls it, so the current tick's step is held either way.
    */
   releasePlayerMovementBind: () => void;
+  /**
+   * Use up the item in inventory slot `slotIndex` by turning it into `withId` (a watering can's next
+   * dose down, an emptied vial), as a consumable's `replace` policy does. An empty slot is left as it is.
+   */
+  replacePlayerInventoryItem: (slotIndex: number, withId: number) => void;
 }
 
 /**
@@ -969,7 +989,13 @@ export interface Encounter {
    * that a replay reproduces the click exactly.
    */
   acceptsInput?(input: EncounterInput, ctx: EncounterEngineContext): boolean;
-  /** Resolve a claimed non-combat interaction once the player is adjacent to its NPC. */
+  /**
+   * How near the player must be to a claimed NPC interaction's target, asked each tick the
+   * interaction is pending: the player stands still while in reach and otherwise walks toward the
+   * NPC. Absent, or `undefined` for a target, is cardinal contact ({@link DEFAULT_NPC_INTERACTION_REACH}).
+   */
+  getNpcInteractionReach?(targetId: ActorId, ctx: EncounterEngineContext): NpcInteractionReach | undefined;
+  /** Resolve a claimed non-combat interaction once the player is in its reach ({@link getNpcInteractionReach}). */
   onNpcInteraction?(input: EncounterNpcInteraction, ctx: EncounterContext): void;
   /**
    * The scenery objects the player can use in this encounter. Static for the encounter's life: the

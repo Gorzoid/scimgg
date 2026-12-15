@@ -169,10 +169,11 @@ import type {
   HookResult,
   InterfacePress,
   NpcAttackRequest,
+  NpcInteractionReach,
   NpcMovementInfo,
   NpcMovementRequest,
 } from './encounters/types';
-import { resolveDynamic } from './encounters/types';
+import { DEFAULT_NPC_INTERACTION_REACH, resolveDynamic } from './encounters/types';
 import {
   ENGINE_RUN_BOOTSTRAP_VERSION,
   type EngineRunBootstrap,
@@ -669,7 +670,28 @@ export class SimulationEngine {
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
       releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
       refreshEngineRules: (): void => this.refreshEncounterRules(false),
+      replacePlayerInventoryItem: (slotIndex: number, withId: number): void =>
+        this.replacePlayerInventoryItem(slotIndex, withId),
     };
+  }
+
+  /** See {@link EncounterContext.replacePlayerInventoryItem}. */
+  private replacePlayerInventoryItem(slotIndex: number, withId: number): void {
+    const player = this.player();
+    if (!player.inventory[slotIndex]) return;
+    this.setInventory(consumeItem(player.inventory, slotIndex, { type: 'replace', withId }));
+  }
+
+  /** How near the player must be to `npc` for its pending interaction (`Encounter.getNpcInteractionReach`). */
+  private npcInteractionReach(npc: NpcActor): NpcInteractionReach {
+    return this.encounter.getNpcInteractionReach?.(npc.id, this.buildEngineContext()) ?? DEFAULT_NPC_INTERACTION_REACH;
+  }
+
+  private isInNpcInteractionReach(position: Coordinate, npc: NpcActor, reach: NpcInteractionReach): boolean {
+    return (
+      isInAttackRange(position, npc.position, npc.size, reach.range, true, reach.meleeReach) &&
+      !isUnderNpc(position, npc.position, npc.size)
+    );
   }
 
   /**
@@ -1653,7 +1675,13 @@ export class SimulationEngine {
       // The route is the engine's, not the click target's: the nearest approach tile from here.
       movementResult = playerMoveToApproachTiles(player.position, interactionLoc.approachTiles, shouldRun);
     } else if (interactionNpc) {
-      movementResult = playerMoveToNpc(player.position, interactionNpc.position, interactionNpc.size, shouldRun);
+      // Already in a widened reach (a ranged Douse), the player stays put; cardinal contact keeps
+      // the route, which is empty beside the NPC anyway.
+      const reach = this.npcInteractionReach(interactionNpc);
+      movementResult =
+        reach !== DEFAULT_NPC_INTERACTION_REACH && this.isInNpcInteractionReach(player.position, interactionNpc, reach)
+          ? { position: [...player.position] as Coordinate, stepTiles: [] }
+          : playerMoveToNpc(player.position, interactionNpc.position, interactionNpc.size, shouldRun);
     } else if (attackNpc !== undefined && canPlayerStartAttackOn(player, attackNpc) && attackNpc.kind === 'npc') {
       const npc = attackNpc as NpcActor;
       const { attackRange, meleeReach } = resolvePlayerAttackParams(player, {
@@ -1731,8 +1759,7 @@ export class SimulationEngine {
     if (
       interactionNpc &&
       !this.walkTargetDiscarded &&
-      isInAttackRange(player.position, interactionNpc.position, interactionNpc.size, 1, true) &&
-      !isUnderNpc(player.position, interactionNpc.position, interactionNpc.size)
+      this.isInNpcInteractionReach(player.position, interactionNpc, this.npcInteractionReach(interactionNpc))
     ) {
       player.pendingNpcInteraction = undefined;
       this.encounter.onNpcInteraction?.({ kind: 'npcInteraction', targetId: interactionNpc.id }, postPlayerMoveCtx);

@@ -8,6 +8,7 @@ type PlayerControlOps = Pick<
   | 'lockPlayerActionsUntil'
   | 'bindPlayerMovementUntil'
   | 'releasePlayerMovementBind'
+  | 'replacePlayerInventoryItem'
 >;
 
 function unexpected(name: keyof PlayerControlOps): never {
@@ -28,5 +29,6 @@ export function createUnusedPlayerControlOps(): PlayerControlOps {
     lockPlayerActionsUntil: () => unexpected('lockPlayerActionsUntil'),
     bindPlayerMovementUntil: () => unexpected('bindPlayerMovementUntil'),
     releasePlayerMovementBind: () => unexpected('releasePlayerMovementBind'),
+    replacePlayerInventoryItem: () => unexpected('replacePlayerInventoryItem'),
   };
 }

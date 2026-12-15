@@ -254,6 +254,10 @@ export type CoreGameEvent =
       delayCycles?: number;
     } & BaseGameEvent)
   | ({
+      /**
+       * The player plays `animationId`, with `spotAnimId` on them (-1 for none), for something that is
+       * not an attack: a self-cast spell, or an encounter's own action such as a Great Olm Douse.
+       */
       type: 'spell_self_cast';
       animationId: number;
       spotAnimId: number;
