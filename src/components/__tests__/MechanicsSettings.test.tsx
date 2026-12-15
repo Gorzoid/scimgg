@@ -153,6 +153,31 @@ describe('MechanicsSettings choice control', () => {
     expect(parent).not.toBeNull();
     expect(picker).toBe(parent);
   });
+
+  it('aligns dependent checkboxes with their parent and gates them without clearing their value', () => {
+    const props = {
+      variant: 'practice' as const,
+      optionsExpanded: true,
+      mechanicsToggles: [
+        { key: 'attacks', label: 'Attacks' },
+        { key: 'specials', label: 'Specials', dependsOn: 'attacks', info: 'Extra attacks.' },
+      ],
+      debugActions: [],
+      onConfigChange: vi.fn(),
+    };
+    const config = { infiniteHealth: false, attacks: false, specials: true };
+    const view = render(<MechanicsSettings {...props} config={config} />);
+    const child = view.getByRole('checkbox', { name: 'Specials' });
+    expect(child.closest('.setting-row')).not.toHaveClass('setting-row--dependent');
+    expect(child).toBeDisabled();
+    expect(child).toHaveAttribute('aria-checked', 'true');
+    expect(view.getByRole('button', { name: 'About Specials' })).toBeEnabled();
+
+    view.rerender(<MechanicsSettings {...props} config={{ ...config, attacks: true }} />);
+    fireEvent.click(child);
+    expect(props.onConfigChange).toHaveBeenCalledExactlyOnceWith({ ...config, attacks: true, specials: false });
+  });
+
   it('toggles the shield safe region from the Zuk mechanics controls', () => {
     const controls = buildZukControls();
     const config = { infiniteHealth: false, ...controls.defaultMechanicsConfig };
