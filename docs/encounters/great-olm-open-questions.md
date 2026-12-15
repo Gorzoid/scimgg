@@ -669,3 +669,12 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1349` and `1351`, and sounds `585`, `740`, `1876`
       and `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.
+
+33. **Portal damage and tick eating (maintainer's observation)**: the simulator caps the portal's hit
+    to the player's HP at the warp, so eating on the next tick survives it, as a maintainer observed in
+    the game. No recording settles it: in live kills two unpaired warps did more than the player's HP
+    (`d = 8` and `9`, 8 and 14 HP) and neither player ate; both died to a splat equal to their HP, as
+    every lethal splat on a player shows, so they do not tell a capped hit from an uncapped one. The
+    game does not count the portal's hit as NPC damage (varp `4516`: 0 of 7 portal hits in live kills,
+    0 of 8 in RSProx `sub-3282` and `sub-3285`), so it is not one of Olm's attacks. A capture of a warp
+    larger than the player's HP, with food or a brew on the next tick, would settle it.

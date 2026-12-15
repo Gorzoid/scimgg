@@ -402,6 +402,8 @@ interface PendingHazardDamage {
   readonly tick: number;
   readonly damage: number;
   readonly source: 'OlmPrayerSphere' | 'OlmPortal' | 'OlmDeepBurn';
+  /** See {@link EnvironmentalDamage.hpAtCalculation}: set for a hit committed when it was queued. */
+  readonly hpAtCalculation?: number;
 }
 
 /** An acid pool (LOC `30032`), gone on `expireTick`. */
@@ -2672,7 +2674,12 @@ export class GreatOlmEncounter implements Encounter {
         waiting.push(entry);
         continue;
       }
-      damages.push({ baseDamage: entry.damage, attackType: 'typeless', source: entry.source });
+      damages.push({
+        baseDamage: entry.damage,
+        attackType: 'typeless',
+        source: entry.source,
+        ...(entry.hpAtCalculation === undefined ? {} : { hpAtCalculation: entry.hpAtCalculation }),
+      });
     }
     this.pendingHazardDamage = waiting;
   }
@@ -2872,7 +2879,9 @@ export class GreatOlmEncounter implements Encounter {
    * through the teleport, and on the portal's tile every 2 ticks from cast + 2 (recordings: 18/19
    * casts, e.g. `cEhyuva1@2905`; the other ended early); the tile has no lasting effect. At cast + 8 a
    * player not already on the portal is moved onto it, and deterministic damage (`5 * d` in P1/P2,
-   * `floor(5.4 * d)` in empowered P3; 207/207 RuneLogs warps, uncapped at 50) lands a tick later.
+   * `floor(5.4 * d)` in empowered P3; 207/207 RuneLogs warps, uncapped at 50) lands a tick later,
+   * capped to the HP the player has at the warp, so eating on the next tick survives it (tick eating;
+   * great-olm-policy.md, Portal damage).
    * Olm does not heal from it (recordings: 19 casts). The portal can stand on a Flame Wall's tiles or
    * its corridor; a warp onto a wall tile that already blocks leaps the player off it at once
    * ({@link leapOffBlockingWallTile}).
@@ -2913,10 +2922,13 @@ export class GreatOlmEncounter implements Encounter {
       ctx.tickEvents.emit({ type: OLM_PORTAL_WARP_EVENT, position: [...this.livePlayerPos(ctx)] });
       ctx.teleportPlayer([portal.x, portal.y], player?.facing ?? 0);
       emitGameMessage(ctx.tickEvents, 'As you had no pairing... you are taken to a random spot.');
+      // Committed at the warp, before this tick's other hazards and queued hits land, as an NPC attack
+      // is calculated on its turn.
       this.pendingHazardDamage.push({
         tick: ctx.tick + 1,
         damage: olmPortalDamage(this.phase, d),
         source: 'OlmPortal',
+        ...(player ? { hpAtCalculation: player.vitals.hp } : {}),
       });
       this.leapOffBlockingWallTile(ctx, damages);
     }
