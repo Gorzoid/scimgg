@@ -1246,6 +1246,39 @@ describe('SceneCompositor replay delayed cues', () => {
     expect(live.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 1114 }));
   });
 
+  it("plays an overload shock's sequence and graphic, live and restored, but not over a playing attack", () => {
+    const shock: GameEvent = {
+      type: 'player_graphic_applied',
+      eventId: 2,
+      tick: 11,
+      spotAnimId: 560,
+      sequenceId: 3170,
+    };
+    const restored = installPlayer();
+    const frames = [{ state: { ...context.simulationState, currentTick: 11 }, events: [shock] }];
+    draw(6610, { events: [], replayHistory: { frames, throughFrameIndex: 0 } });
+    expect(restored.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 3170 }));
+    expect(scene['playerGraphicController']['activeGraphic']).toMatchObject({ spotAnimId: 560, startTime: 11 });
+
+    scene.dispose();
+    scene = new SceneCompositor();
+    const live = installPlayer();
+    draw(6610, { events: [shock], replayHistory: undefined, timeline: { timelineKey: 'live', paused: false } });
+    expect(live.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 3170 }));
+    expect(scene['playerGraphicController']['activeGraphic']).toMatchObject({ spotAnimId: 560, startTime: 11 });
+
+    // An attack (the fixture's 440, forced priority 6) still playing keeps the slot from the shock (5).
+    scene.dispose();
+    scene = new SceneCompositor();
+    const attacking = installPlayer();
+    const attack = attacking.system.createSequenceFromSeqType(attacking.type(440));
+    if (!attack) expect.fail('Missing attack fixture');
+    attacking.controller.triggerAttackWithSequence(attack);
+    draw(6600, { events: [], replayHistory: undefined, timeline: { timelineKey: 'live', paused: false } });
+    draw(6610, { events: [shock], replayHistory: undefined, timeline: { timelineKey: 'live', paused: false } });
+    expect(attacking.controller.getFrameState()).toEqual(expect.objectContaining({ seqId: 440 }));
+  });
+
   it('retries held player metadata silently at the original fractional phase and invalidates a cache identity', () => {
     scene.dispose();
     const yama = new YamaSceneCompositor();

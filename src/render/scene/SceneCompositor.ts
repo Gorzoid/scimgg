@@ -2175,6 +2175,10 @@ export class SceneCompositor {
       if (!history && event.type === 'hit_applied' && eventRecord.targetId === 'player') {
         this.playerAnimController?.triggerBlock();
       }
+      if (!history && isCoreEvent(event, 'player_graphic_applied') && event.sequenceId !== undefined) {
+        const graphicSeq = this.loadFrameBasedSeqById(event.sequenceId);
+        if (graphicSeq) this.playerAnimController?.triggerGraphicSequence(graphicSeq);
+      }
       const spellAnimId = eventRecord.animationId;
       const spellSpotAnimId = eventRecord.spotAnimId;
       if (

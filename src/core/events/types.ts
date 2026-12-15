@@ -243,6 +243,12 @@ export type CoreGameEvent =
   | ({
       type: 'player_graphic_applied';
       spotAnimId: number;
+      /**
+       * The sequence the player plays with the graphic (an overload's shock). It takes the slot as a
+       * flinch does, only from a sequence of no higher forced priority, and a same-tick attack
+       * keeps it. Absent for a graphic alone, and in recordings made before it existed.
+       */
+      sequenceId?: number;
     } & BaseGameEvent)
   | ({
       /** A one-shot graphic on an NPC, anchored at `height` like a packet `spotanim` line. */
