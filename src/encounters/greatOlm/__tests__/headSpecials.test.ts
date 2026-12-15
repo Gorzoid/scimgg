@@ -215,7 +215,7 @@ describe('Great Olm head specials', () => {
     });
   });
 
-  describe('with Specials & Elements off', () => {
+  describe('with Special Attacks off', () => {
     it.each([
       ['an elemental attack', 1, [0.5, 0.05, 0], 'fireAcidDrip', { sharedElemental: 6, acidDrip: 13 }],
       ['Life Siphon', 'head', [0.5, 0.9, 0.05], 'fireLifeSiphon', { sharedElemental: 6, lifeSiphon: 13 }],
@@ -267,7 +267,7 @@ describe('Great Olm head specials', () => {
           element: 'flame',
           playerPos: [33, 35],
         });
-        // With Specials & Elements off the stand-in auto still fires, as for any chosen special.
+        // With Special Attacks off the stand-in auto still fires, as for any chosen special.
         expect(fired).toEqual(specials ? [] : ['fireStandardAutoAttack']);
         expect(draws).toBe(3);
         expect(internals.phaseHeadAttackCount).toBe(OPENING_LOCKOUT_ATTACKS + 1);

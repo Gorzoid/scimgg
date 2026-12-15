@@ -437,7 +437,7 @@ describe('Great Olm Acid phase', () => {
     expect(chatLinesOf(p1.getLastTickEvents())).toEqual(ACID_RISE_LINE);
   });
 
-  it('fires no acid attacks with Specials & Elements off', () => {
+  it('fires no acid attacks with Special Attacks off', () => {
     const engine = acidEngine([33, 44], 77, { olmAttacks: true, olmSpecials: false });
     for (let t = 0; t < 400; t++) {
       step(engine, [33, 44]);

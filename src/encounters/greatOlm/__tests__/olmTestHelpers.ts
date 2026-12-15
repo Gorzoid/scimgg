@@ -194,7 +194,7 @@ export function createOlmTestEngine(
 }
 
 /**
- * An engine for hazard tests: Specials & Elements on and the head's attacks off by default, so a test
+ * An engine for hazard tests: Special Attacks on and the head's attacks off by default, so a test
  * triggers what it needs, on the East wall in P1.
  */
 export function createOlmHazardEngine(
