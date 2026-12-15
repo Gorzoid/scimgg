@@ -115,6 +115,14 @@ export interface Mesh3DCommand {
    */
   depthPrepass?: true;
   /**
+   * Draws over the `'sorted'` actors (the player) while still depth-tested against the rest of the
+   * scene: after their color and before their depth is written, opaque commands first (writing
+   * depth), then translucent ones blended, in queue order. For an effect riding the player that
+   * would otherwise sit hidden inside the body (`SpotAnimStyle.drawOverActor`). Ignored with
+   * `depth: 'none'` or `'sorted'`.
+   */
+  drawOverActor?: true;
+  /**
    * The command's own geometry again, as part `instanceAtlasPart` of an instancing atlas: a source
    * whose parts share a few index layouts. The renderer may draw a run of consecutive commands of
    * one atlas as a single instanced draw, in the same order and with the same per-vertex values;

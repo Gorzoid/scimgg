@@ -33,7 +33,7 @@ import {
   type RenderStatus,
 } from '../../core/renderer';
 import { indexTriangleSoup, SoupIndexingScratch } from '../../core/soupIndexing';
-import { classifyMesh3DCommands } from './commandClassifier';
+import { classifyMesh3DCommands, isTranslucentMesh3D } from './commandClassifier';
 import {
   ATLAS_TEXTURE_UNIT,
   type AtlasRun,
@@ -1749,6 +1749,7 @@ export class PicoGLRenderer implements ContextStatusRenderer {
     const {
       opaque: opaqueCommands,
       sorted: sortedCommands,
+      overActor: overActorCommands,
       transparent: transparentCommands,
       noDepth: noDepthCommands,
     } = classifyMesh3DCommands(commands);
@@ -1945,9 +1946,34 @@ export class PicoGLRenderer implements ContextStatusRenderer {
           });
         }
       }
-
+    }
+    // 2a': Effects drawn over the sorted actors: the player's color is down but not yet its depth,
+    // so only the rest of the scene occludes them. Their opaque parts write depth, which their
+    // translucent parts then sort against.
+    if (overActorCommands.length > 0) {
+      this.setDepthMask(gl, true);
+      for (const cmd of overActorCommands) {
+        if (!isTranslucentMesh3D(cmd)) drawMeshCommand(cmd, cmd.modelMatrix);
+      }
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
+      currentDiscardAlpha = 1.0;
+      if (currentProgramEntry) applyPassUniforms(currentProgramEntry);
+      for (const cmd of overActorCommands) {
+        if (!isTranslucentMesh3D(cmd)) continue;
+        this.setDepthMask(gl, cmd.depth === 'readwrite');
+        drawMeshCommand(cmd, cmd.modelMatrix);
+      }
+      gl.disable(gl.BLEND);
+      currentDiscardAlpha = 0.0;
+      if (currentProgramEntry) applyPassUniforms(currentProgramEntry);
+    }
+    if (sortedCommands.length > 0) {
+      const sortedVaos = this.sortedVaos;
       // 2b: Depth-only pass — write player depth for subsequent scene occlusion.
-      // Reuses VAOs from pass 2a (buffers already uploaded, same geometry).
+      // Reuses VAOs from pass 2a (buffers already uploaded, same geometry). An effect drawn over
+      // the player in 2a' is not redrawn here: the player's depth replaces the effect's only where
+      // the player is nearer, which affects later draws alone.
       // Draws with the default backface-cull state (BACK/CCW) rather than re-applying each
       // command's cullFace. Correct for occlusion today: the only sorted command is the
       // back-culled player, and its front-face depth is the right occluder. If a 'none'/'front'

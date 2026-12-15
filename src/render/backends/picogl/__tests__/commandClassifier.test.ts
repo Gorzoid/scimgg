@@ -56,6 +56,22 @@ describe('classifyMesh3DCommands', () => {
     expect(buckets.noDepth).toEqual([noDepth]);
   });
 
+  it('routes drawOverActor commands, opaque and translucent, to their own bucket in queue order', () => {
+    const translucent = baseCommand('over-translucent', { depth: 'read', blend: 'normal', drawOverActor: true });
+    const opaque = baseCommand('over-opaque', { depth: 'readwrite', drawOverActor: true });
+    const noDepth = baseCommand('over-no-depth', { depth: 'none', drawOverActor: true });
+    const sorted = baseCommand('over-sorted', { depth: 'sorted', drawOverActor: true });
+
+    const buckets = classifyMesh3DCommands([translucent, opaque, noDepth, sorted]);
+
+    expect(buckets.overActor).toEqual([translucent, opaque]);
+    expect(buckets.opaque).toEqual([]);
+    expect(buckets.transparent).toEqual([]);
+    // The flag does not apply to depthless or sorted commands.
+    expect(buckets.noDepth).toEqual([noDepth]);
+    expect(buckets.sorted).toEqual([sorted]);
+  });
+
   it('preserves stable input order within each bucket', () => {
     const firstOpaque = baseCommand('opaque-1');
     const secondOpaque = baseCommand('opaque-2');
