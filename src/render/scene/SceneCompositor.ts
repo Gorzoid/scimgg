@@ -2775,11 +2775,31 @@ export class SceneCompositor {
           options.playerOverheadNumbers,
         )
       : null;
-    // Timed as the ghost's speech: the displayed whole tick, mapped onto the lines' ticks.
-    if (ctx.playerSpeech && !hideLocalPlayer2D) {
-      const { lines, tickOffset } = ctx.playerSpeech;
-      const speech = speechLineAt(lines, simulationState.currentTick + tickOffset);
-      this.uiOverlayRenderer.buildPlayerSpeech(queue, projection, simulationState, visualPosition, speech, numbersTop);
+    // Timed as the ghost's speech: the displayed whole tick, mapped onto the lines' ticks. Training's line
+    // takes the spot over the head; without one the player's own overhead chat shows there.
+    if (!hideLocalPlayer2D) {
+      const speech = ctx.playerSpeech
+        ? speechLineAt(ctx.playerSpeech.lines, simulationState.currentTick + ctx.playerSpeech.tickOffset)
+        : null;
+      if (speech) {
+        this.uiOverlayRenderer.buildPlayerSpeech(
+          queue,
+          projection,
+          simulationState,
+          visualPosition,
+          speech,
+          numbersTop,
+        );
+      } else {
+        this.uiOverlayRenderer.buildPlayerOverheadText(
+          queue,
+          projection,
+          simulationState,
+          visualPosition,
+          interpolatedTick ?? currentTick,
+          numbersTop,
+        );
+      }
     }
     this.uiOverlayRenderer.buildNpcHitsplats(
       queue,

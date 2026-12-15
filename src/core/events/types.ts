@@ -17,6 +17,8 @@ export type OverheadTextAnchor = { readonly kind: 'actor'; readonly actorId: Act
  * (osrs-docs, "Say" mask, MIT: https://osrs-docs.com/docs/packets/outgoing/updating/masks/say/).
  */
 export const NPC_OVERHEAD_TEXT_CYCLES = 100;
+/** How long a player's overhead chat shows, in client cycles: 150, three seconds (same source). */
+export const PLAYER_OVERHEAD_TEXT_CYCLES = 150;
 
 export interface OverheadTextSegment {
   readonly text: string;
@@ -25,7 +27,7 @@ export interface OverheadTextSegment {
 
 /**
  * Which chat channel a message arrives on: `game` and `spam` are server game messages (spam is the
- * filterable kind), `public` is NPC public chat, shown as "<speaker>: <text>".
+ * filterable kind), `public` is public chat, an NPC's or the player's own, shown as "<speaker>: <text>".
  */
 export type GameMessageKind = 'game' | 'spam' | 'public';
 
@@ -225,7 +227,7 @@ export type CoreGameEvent =
       overheadTextSegments?: readonly OverheadTextSegment[];
       /**
        * How long the text shows, in client cycles (30 a tick): `NPC_OVERHEAD_TEXT_CYCLES` for an NPC's
-       * chat. Recordings made before it carried `overheadCycle` in game ticks (`legacyReplayEvents.ts`).
+       * chat, `PLAYER_OVERHEAD_TEXT_CYCLES` for the player's. Recordings made before it carried `overheadCycle` in game ticks (`legacyReplayEvents.ts`).
        */
       durationCycles: number;
     } & BaseGameEvent)

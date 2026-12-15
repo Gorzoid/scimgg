@@ -356,6 +356,32 @@ export class UIOverlayRenderer {
     });
   }
 
+  /**
+   * The local player's overhead chat from the simulation: an `overhead_text` event anchored on the
+   * player, as the game's Say mask (the Great Olm's "Burn with me!"), while it lasts. Placed as
+   * {@link buildPlayerSpeech} places speech, in the event's color (key `player-overhead-text`).
+   */
+  buildPlayerOverheadText(
+    queue: RenderQueue,
+    projection: Projection2D,
+    state: SimulationState,
+    visualPos: readonly [number, number],
+    interpolatedTick: number,
+    ceilingY: number | null = null,
+  ): void {
+    const entry = this.overheadTextState.get(UIOverlayRenderer.overheadAnchorKey({ kind: 'actor', actorId: 'player' }));
+    if (!entry || interpolatedTick >= entry.expiryTick) return;
+    this.pushSpeech(queue, projection, {
+      speech: entry.text,
+      visualPos,
+      hasIcon: UIOverlayRenderer.prayerOverheadIconPath(state) !== undefined,
+      key: 'player-overhead-text',
+      textColor: entry.textColor,
+      ...(entry.segments ? { segments: entry.segments } : {}),
+      ...(ceilingY === null ? {} : { ceilingY }),
+    });
+  }
+
   /** One line of overhead speech over the head at `visualPos`, a gap above its prayer icon when it has one. */
   private pushSpeech(
     queue: RenderQueue,
@@ -367,6 +393,8 @@ export class UIOverlayRenderer {
       key,
       opacity,
       ceilingY,
+      textColor = UIOverlayRenderer.OSRS_OVERHEAD_TEXT_COLOR,
+      segments,
     }: {
       readonly speech: string;
       readonly visualPos: readonly [number, number];
@@ -374,6 +402,8 @@ export class UIOverlayRenderer {
       readonly key: string;
       readonly opacity?: number;
       readonly ceilingY?: number;
+      readonly textColor?: string;
+      readonly segments?: readonly OverheadTextSegment[];
     },
   ): void {
     const head = this.headAnchor(projection, visualPos);
@@ -386,7 +416,8 @@ export class UIOverlayRenderer {
       screenX: head.x,
       screenY: ceilingY === undefined ? below : Math.min(below, ceilingY - gap),
       text: speech,
-      textColor: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_COLOR,
+      textColor,
+      ...(segments ? { segments } : {}),
       fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE,
       key,
       ...(opacity === undefined ? {} : { opacity }),
