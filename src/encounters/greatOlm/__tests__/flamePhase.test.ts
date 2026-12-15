@@ -160,12 +160,21 @@ describe('Great Olm Flame phase', () => {
     const pulses: number[] = [];
     const hits: number[] = [];
     const lines: [number, string][] = [];
+    const says: number[] = [];
     for (let t = castTick + 1; t <= impactTick + 50; t++) {
       const before = engine.getState();
       engine.advanceTick([35, 44]);
       const after = engine.getState();
       const events = engine.getLastTickEvents();
       for (const line of chatLinesOf(events)) lines.push([t, line.text]);
+      for (const say of events.filter((event) => event.type === 'overhead_text')) {
+        expect(say).toMatchObject({
+          anchor: { kind: 'actor', actorId: 'player' },
+          overheadText: 'Burn with me!',
+          durationCycles: 150,
+        });
+        says.push(t);
+      }
       for (const hit of after.damageHistory.filter((h) => h.tick === t && h.source === 'OlmDeepBurn')) {
         expect(hit.baseDamage).toBe(5);
         hits.push(t);
@@ -191,9 +200,14 @@ describe('Great Olm Flame phase', () => {
     const expectedPulses = [0, 8, 16, 24, 32, 40].map((d) => impactTick + d);
     expect(pulses).toEqual(expectedPulses);
     expect(hits).toEqual(expectedPulses.map((t) => t + 1));
+    // On every pulse the player says "Burn with me!" over their head and in public chat, after the
+    // tick's game lines; nothing once the burn is over.
+    expect(says).toEqual(expectedPulses);
     expect(lines).toEqual([
       [impactTick, 'The Great Olm infects you with a burning overwhelming power.'],
+      ...expectedPulses.slice(0, -1).map((t): [number, string] => [t, 'Burn with me!']),
       [impactTick + 40, 'You feel the deep burning inside dissipate.'],
+      [impactTick + 40, 'Burn with me!'],
     ]);
   });
 
@@ -264,7 +278,8 @@ describe('Great Olm Flame phase', () => {
     engine.advanceTick([35, 44]);
     expect(engine.getState().failedCondition).toBe('Death');
     expect(graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.burnSpot)).toEqual([]);
-    expect(chatLinesOf(engine.getLastTickEvents()).some((line) => line.text.includes('burning'))).toBe(false);
+    expect(chatLinesOf(engine.getLastTickEvents()).some((line) => line.text.includes('urn'))).toBe(false);
+    expect(engine.getLastTickEvents().filter((event) => event.type === 'overhead_text')).toEqual([]);
     expect(drained()).toEqual(statsBefore);
     expect(olmState(engine).burnTicksRemaining ?? 0).toBe(0);
   });
@@ -454,9 +469,10 @@ describe('Great Olm Flame phase', () => {
     for (let i = 0; i < 40; i++) {
       engine.advanceTick([37, 40]);
       expect(graphicsOf(engine.getLastTickEvents(), OLM_SPOTANIMS.burnSpot)).toEqual([]);
+      expect(engine.getLastTickEvents().filter((event) => event.type === 'overhead_text')).toEqual([]);
       for (const line of chatLinesOf(engine.getLastTickEvents())) lines.push(line.text);
     }
-    expect(lines.some((text) => text.includes('burning'))).toBe(false);
+    expect(lines.some((text) => /burning|Burn with me/.test(text))).toBe(false);
   });
 
   it('gives P2 another element than P1 under Random, and keeps a fixed Flame into P2', () => {
@@ -725,7 +741,11 @@ describe('Great Olm Flame phase', () => {
         const events = engine.getLastTickEvents();
         expect(graphicsOf(events, OLM_SPOTANIMS.burnSpot), `+${t}`).toEqual([]);
         expect(
-          chatLinesOf(events).filter((line) => /infects|burning|douse|scorched|leap/.test(line.text)),
+          chatLinesOf(events).filter((line) => /infects|burning|Burn with me|douse|scorched|leap/.test(line.text)),
+          `+${t}`,
+        ).toEqual([]);
+        expect(
+          events.filter((event) => event.type === 'overhead_text'),
           `+${t}`,
         ).toEqual([]);
       }

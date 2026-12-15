@@ -44,7 +44,7 @@ import {
 } from '../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../core/events/gameMessages';
 import type { TickEvents } from '../../core/events/TickEvents';
-import type { AttackKind } from '../../core/events/types';
+import { type AttackKind, PLAYER_OVERHEAD_TEXT_CYCLES } from '../../core/events/types';
 import { NpcDefinitionCollection } from '../../core/npcs';
 import { mulberry32 } from '../../core/rng';
 import { drainStat, withStatCurrent } from '../../core/statLevels';
@@ -71,6 +71,7 @@ import {
   OLM_SPOTANIMS,
 } from '../../npcs/olm/constants';
 import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue';
+import { LOCAL_PLAYER_NAME } from '../../types/player';
 import { COMBAT_SKILLS } from '../../types/playerState';
 import { type Coordinate, type MechanicsConfig, PrayerType } from '../../types/simulation';
 import type { GreatOlmEncounterCommand } from './commands';
@@ -336,6 +337,11 @@ const DEEP_BURN_PULSE_INTERVAL_TICKS = 8;
 const DEEP_BURN_DAMAGE = 5;
 const DEEP_BURN_STAT_DRAIN = 2;
 const DEEP_BURN_SPOT_HEIGHT = 110;
+/**
+ * The burning player's say on every pulse from the landing tick (RSProx: six a burn, 77 in all), which
+ * the client also prints as the player's public chat (live kills: 398 of 398).
+ */
+const DEEP_BURN_SAY = 'Burn with me!';
 
 const NEIGHBOUR_OFFSETS: readonly Coordinate[] = [
   [-1, 1],
@@ -2765,9 +2771,10 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * A Deep Burn starts on the tick its projectile lands, with the infection line, and pulses every 8
-   * ticks from then, six in all: graphic `1351` on the player (and its `740`), 2 drained from each
-   * combat stat (to no less than 1, the shared `drainStat` floor) and from Prayer at once, and 5
-   * typeless the next tick (RSProx `sub-843`). The last pulse sends the dissipate line.
+   * ticks from then, six in all: graphic `1351` on the player (and its `740`) as the player says
+   * "Burn with me!" over their head and in public chat, 2 drained from each combat stat (to no less
+   * than 1, the shared `drainStat` floor) and from Prayer at once, and 5 typeless the next tick
+   * (RSProx `sub-843`). The last pulse sends the dissipate line.
    */
   private stepDeepBurn(ctx: EncounterContext, player: PlayerActor, visuals: VisualBatch): void {
     if (this.deepBurnLandTick !== null && ctx.tick >= this.deepBurnLandTick) {
@@ -2785,6 +2792,12 @@ export class GreatOlmEncounter implements Encounter {
       delayCycles: 0,
       height: DEEP_BURN_SPOT_HEIGHT,
     });
+    ctx.tickEvents.emit({
+      type: 'overhead_text',
+      anchor: { kind: 'actor', actorId: player.id },
+      overheadText: DEEP_BURN_SAY,
+      durationCycles: PLAYER_OVERHEAD_TEXT_CYCLES,
+    });
     let nextStats = player.stats;
     for (const skill of COMBAT_SKILLS) {
       nextStats = withStatCurrent(nextStats, skill, drainStat(nextStats[skill].current, DEEP_BURN_STAT_DRAIN));
@@ -2795,6 +2808,13 @@ export class GreatOlmEncounter implements Encounter {
     if (this.burnTicksRemaining === 0) {
       emitGameMessage(ctx.tickEvents, 'You feel the deep burning inside dissipate.');
     }
+    // The client also prints the say as the player's public chat, after the tick's game lines.
+    ctx.tickEvents.emit({
+      type: 'game_message',
+      kind: 'public',
+      speaker: LOCAL_PLAYER_NAME,
+      segments: [{ text: DEEP_BURN_SAY }],
+    });
   }
 
   /**

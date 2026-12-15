@@ -4,7 +4,7 @@ import { olmAudioRules } from '../../../audio/olmAudioRules';
 import { getArenaConfig } from '../../../core/constants';
 import { exactBearing } from '../../../core/coordinates';
 import { isEncounterVisualEvent, type NpcProjectileCue } from '../../../core/events/encounterVisual';
-import type { GameEvent } from '../../../core/events/types';
+import { type GameEvent, PLAYER_OVERHEAD_TEXT_CYCLES } from '../../../core/events/types';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import { OLM_FIRE_WALL_NPC_ID, OLM_SEQS, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { Coordinate } from '../../../types/simulation';
@@ -24,6 +24,7 @@ import {
   DEEP_BURN_LAUNCH_SOUND,
   DEEP_BURN_PROJECTILE,
   DEEP_BURN_PULSE,
+  DEEP_BURN_SAY,
   DOUSE_LINE,
   DOUSE_SOUND,
   FLAME_WALL_CASTS,
@@ -247,6 +248,7 @@ describe('Great Olm Flame phase against the scale-1 captures', () => {
       const pulses: number[] = [];
       const pulseSounds: number[] = [];
       const dissipated: number[] = [];
+      const says: number[] = [];
       while (engine.currentTick < castTick + burn.dissipateOffset + 8) {
         engine.advanceTick(burn.playerTile);
         const offset = engine.currentTick - castTick;
@@ -254,6 +256,24 @@ describe('Great Olm Flame phase against the scale-1 captures', () => {
         const lines = chatLinesOf(events).map((line) => line.text);
         if (lines.includes(DEEP_BURN_LAND_LINE)) landed.push(offset);
         if (lines.includes(DEEP_BURN_DISSIPATE_LINE)) dissipated.push(offset);
+        const overhead = events.filter((event) => event.type === 'overhead_text');
+        if (overhead.length > 0) {
+          expect(overhead).toMatchObject([
+            {
+              anchor: { kind: 'actor', actorId: 'player' },
+              overheadText: DEEP_BURN_SAY,
+              durationCycles: PLAYER_OVERHEAD_TEXT_CYCLES,
+            },
+          ]);
+          says.push(offset);
+        }
+        // The client prints the say as the player's public chat too, after the tick's game lines.
+        const chat = events.filter((event) => event.type === 'game_message');
+        if (overhead.length > 0) {
+          expect(chat.at(-1)).toMatchObject({ kind: 'public', speaker: 'Player', segments: [{ text: DEEP_BURN_SAY }] });
+        } else {
+          expect(lines).not.toContain(DEEP_BURN_SAY);
+        }
         const graphics = graphicsOf(events, DEEP_BURN_PULSE.graphic);
         if (graphics.length > 0) {
           expect(graphics).toMatchObject([
@@ -275,6 +295,7 @@ describe('Great Olm Flame phase against the scale-1 captures', () => {
       expect(pulses).toEqual(burn.pulseOffsets);
       expect(burn.pulseOffsets).toEqual(expect.arrayContaining([...burn.graphicOffsets]));
       expect(dissipated).toEqual([burn.dissipateOffset]);
+      expect(says).toEqual(burn.sayOffsets);
     });
   });
 });

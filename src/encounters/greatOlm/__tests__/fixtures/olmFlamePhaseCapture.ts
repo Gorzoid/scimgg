@@ -241,6 +241,8 @@ export interface CapturedDeepBurn {
   readonly pulseOffsets: readonly number[];
   /** The pulses with graphic `1351` recorded on the player; the slot carried another graphic or none on the rest. */
   readonly graphicOffsets: readonly number[];
+  /** The player's overhead say {@link DEEP_BURN_SAY}, in its player update. */
+  readonly sayOffsets: readonly number[];
   /** "You feel the deep burning inside dissipate." */
   readonly dissipateOffset: number;
 }
@@ -251,11 +253,16 @@ export const DEEP_BURN_LAUNCH_SOUND = { id: 585, delayCycles: 0, range: 13 } as 
 export const DEEP_BURN_PULSE = { graphic: 1351, height: 110, delayCycles: 0, sound: 740 } as const;
 export const DEEP_BURN_LAND_LINE = 'The Great Olm infects you with a burning overwhelming power.';
 export const DEEP_BURN_DISSIPATE_LINE = 'You feel the deep burning inside dissipate.';
+/**
+ * Said by the burning player on every pulse, with no chat packet beside it; the client prints it as the
+ * player's public chat (live kills: 398 of 398 says).
+ */
+export const DEEP_BURN_SAY = 'Burn with me!';
 
 // biome-ignore format: one extracted record per line keeps the fixture reviewable
 export const DEEP_BURN_CASTS: readonly CapturedDeepBurn[] = [
-  {"source":"sub-843@1508","side":"east","playerTile":[37,41],"headSeq":7347,"mouth":[38,42],"startHeight":355,"endDelayCycles":56,"landOffset":1,"pulseOffsets":[1,9,17,25,33,41],"graphicOffsets":[1,9,17,25,33,41],"dissipateOffset":41},
-  {"source":"sub-3282@7232","side":"west","playerTile":[30,43],"headSeq":7346,"mouth":[27,42],"startHeight":360,"endDelayCycles":76,"landOffset":2,"pulseOffsets":[2,10,18,26,34,42],"graphicOffsets":[18,34,42],"dissipateOffset":42},
-  {"source":"sub-3282@7432","side":"east","playerTile":[35,39],"headSeq":7371,"mouth":[38,44],"startHeight":340,"endDelayCycles":96,"landOffset":3,"pulseOffsets":[3,11,19,27,35,43],"graphicOffsets":[3,11,19,43],"dissipateOffset":43},
-  {"source":"sub-3285@16882","side":"east","playerTile":[37,41],"headSeq":7372,"mouth":[38,42],"startHeight":355,"endDelayCycles":56,"landOffset":1,"pulseOffsets":[1,9,17,25,33,41],"graphicOffsets":[1,9,17,25,33,41],"dissipateOffset":41},
+  {"source":"sub-843@1508","side":"east","playerTile":[37,41],"headSeq":7347,"mouth":[38,42],"startHeight":355,"endDelayCycles":56,"landOffset":1,"pulseOffsets":[1,9,17,25,33,41],"graphicOffsets":[1,9,17,25,33,41],"sayOffsets":[1,9,17,25,33,41],"dissipateOffset":41},
+  {"source":"sub-3282@7232","side":"west","playerTile":[30,43],"headSeq":7346,"mouth":[27,42],"startHeight":360,"endDelayCycles":76,"landOffset":2,"pulseOffsets":[2,10,18,26,34,42],"graphicOffsets":[18,34,42],"sayOffsets":[2,10,18,26,34,42],"dissipateOffset":42},
+  {"source":"sub-3282@7432","side":"east","playerTile":[35,39],"headSeq":7371,"mouth":[38,44],"startHeight":340,"endDelayCycles":96,"landOffset":3,"pulseOffsets":[3,11,19,27,35,43],"graphicOffsets":[3,11,19,43],"sayOffsets":[3,11,19,27,35,43],"dissipateOffset":43},
+  {"source":"sub-3285@16882","side":"east","playerTile":[37,41],"headSeq":7372,"mouth":[38,42],"startHeight":355,"endDelayCycles":56,"landOffset":1,"pulseOffsets":[1,9,17,25,33,41],"graphicOffsets":[1,9,17,25,33,41],"sayOffsets":[1,9,17,25,33,41],"dissipateOffset":41},
 ];
