@@ -402,7 +402,7 @@ describe('olmAudioRules', () => {
     };
     expect(resolve(visual([lob, farLob], []))).toMatchObject({
       sound: [
-        { id: 1784, delayCycles: 12, position: [38.5, 44.5], range: 15, channel: 'area' },
+        { id: 1784, delayCycles: 12, position: [38, 44], range: 15, channel: 'area' },
         { id: 3120, delayCycles: 96, position: [33, 41], range: 10, channel: 'area' },
         { id: 3120, delayCycles: 126, position: [30, 47], range: 10, channel: 'area' },
       ],
@@ -440,5 +440,18 @@ describe('olmAudioRules', () => {
     expect(
       resolve({ eventId: 61, tick: 61, type: OLM_TARGETED_CRYSTALS_CAST_EVENT, position: [38, 46] }),
     ).toMatchObject({ sound: { id: 324, delayCycles: 12, position: [38, 46], range: 15, channel: 'area' } });
+    // The bomb's 1784 and the Targeted Falling Crystals' 324 play from the same mouth tile with the same
+    // range, so a player at the edge of that range (14 tiles, counted from tile to tile) hears both alike.
+    const { player, playSpy } = createPlayer();
+    player.onEvents(
+      [
+        visual([lob], []),
+        { eventId: 62, tick: 60, type: OLM_TARGETED_CRYSTALS_CAST_EVENT, position: [38, 44] },
+      ],
+      [28, 39],
+    );
+    const volumes = new Map(playSpy.mock.calls.map(([id, opts]) => [id, opts?.volume]));
+    expect(volumes.get(324)).toBeGreaterThan(0);
+    expect(volumes.get(1784)).toBe(volumes.get(324));
   });
 });

@@ -1,4 +1,4 @@
-import { isEncounterVisualEvent } from '../core/events/encounterVisual';
+import { isEncounterVisualEvent, type NpcProjectileCue } from '../core/events/encounterVisual';
 import {
   OLM_ACID_SPLASH_EVENT,
   OLM_AUTO_HEAL_END_EVENT,
@@ -15,6 +15,7 @@ import {
   OLM_TRANSITION_WAVE_EVENT,
 } from '../encounters/greatOlm/constants';
 import { OLM_SPOTANIMS } from '../npcs/olm/constants';
+import type { Coordinate } from '../types/simulation';
 import { coordinateFrom, play, type SoundRule, silent, type TimedSound } from './EventAudioPlayer';
 
 const OLM_SPHERE_PROJECTILES = new Set<number>([
@@ -43,6 +44,15 @@ const DOUSE_SOUNDS: Readonly<
   'Ice Barrage': { cast: 171, impact: 168 },
   [OLM_DOUSE_ITEM_METHOD]: { cast: 2401, castDelayCycles: 10 },
 };
+
+/**
+ * Where a head projectile's launch sound plays from: the mouth tile. The projectile leaves from over the
+ * tile's center (`mouth + 0.5`), but the game plays the sound from the tile itself, as it plays `324` from
+ * the same mouth; distance is counted in whole tiles, so the center would cut a tile off the range.
+ */
+function mouthTileOf(proj: NpcProjectileCue): Coordinate {
+  return [Math.floor(proj.sourcePosition[0]), Math.floor(proj.sourcePosition[1])];
+}
 
 /** Sound `id` from the event's `position`, heard within `range` tiles (unplaced without a position). */
 function areaSoundRule(type: string, id: number, range: number): SoundRule {
@@ -135,7 +145,7 @@ export const olmAudioRules: Record<string, SoundRule> = {
           pushLaunchOnce({
             id: 1784,
             delayCycles: 12,
-            position: proj.sourcePosition,
+            position: mouthTileOf(proj),
             range: 15,
             channel: 'area',
           });
