@@ -182,7 +182,14 @@ describe('Great Olm Crystal phase', () => {
       expect(new Set(tiles.map(String)).size).toBe(count);
       for (const p of bombs) {
         const tile = tileOf(p.target);
-        expect(p).toMatchObject({ sourcePosition: [mouth[0] + 0.5, mouth[1] + 0.5], startDelayCycles: 32, slope: 5 });
+        // RSProx: progress 0, end height 0; the start height is the head's for its facing (below).
+        expect(p).toMatchObject({
+          sourcePosition: [mouth[0] + 0.5, mouth[1] + 0.5],
+          startDelayCycles: 32,
+          slope: 5,
+          startOffset: 0,
+          endHeight: 0,
+        });
         expect(p.endDelayCycles).toBe(46 + 10 * chebyshevDistance(mouth, tile));
       }
 
@@ -252,6 +259,8 @@ describe('Great Olm Crystal phase', () => {
 
   it('lobs every Crystal Bomb at stratified tiles over the floor the head faces, in index order, facing south, the middle and north', () => {
     const mouthRows = new Map<number, Set<number>>();
+    // RSProx and live kills: the lob starts at the head's height for its facing.
+    const startHeights = new Map<string, Set<number>>();
     for (const phase of ['1', '3'] as const) {
       for (const stand of [
         [33, 37],
@@ -277,12 +286,19 @@ describe('Great Olm Crystal phase', () => {
               ),
             ).toBe(true);
             mouthRows.set(bombs.length, (mouthRows.get(bombs.length) ?? new Set()).add(mouthRow));
+            const facing = olmState(engine).headDirection;
+            for (const p of bombs) startHeights.set(facing, (startHeights.get(facing) ?? new Set()).add(p.startHeight));
           }
         }
       }
     }
     expect([...(mouthRows.get(1) ?? [])].sort()).toEqual([42, 44, 46]);
     expect([...(mouthRows.get(2) ?? [])].sort()).toEqual([42, 44, 46]);
+    expect(Object.fromEntries([...startHeights].map(([facing, heights]) => [facing, [...heights]]))).toEqual({
+      MIDDLE: [340],
+      LEFT: [360],
+      RIGHT: [355],
+    });
   });
 
   it('deals 15 per tile inside 3 tiles of a Crystal Bomb, judged on the start-of-tick tile', () => {
@@ -506,6 +522,29 @@ describe('Great Olm Crystal phase', () => {
       .getState()
       .damageHistory.filter((h) => h.tick > jumpTick && h.source === 'OlmTargetedCrystal').length;
     expect(after).toEqual({ casts: 0, drops: 0, shatters: 0, hits: 0, bombsShown: 0, detonations: 0 });
+  });
+
+  it('drops a running Targeted Falling Crystals stream, its crystal in flight included, on a reset', () => {
+    const stand: Coordinate = [35, 44];
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'crystal' }, stand, 17);
+    const cast = advanceToTargetedCrystalsCast(engine, stand);
+    advanceToTick(engine, cast + 2, stand);
+    expect(projectilesOf(engine.getLastTickEvents(), OLM_SPOTANIMS.targetedCrystal)).toHaveLength(1);
+    engine.reset(stand, engine.getRunConfig());
+    // Through the old stream's remaining drops and landings (to cast + 24). The fresh fight's 3-attack
+    // phase-start lockout keeps a new cast out of that window.
+    const after = { drops: 0, shatters: 0, hits: 0, casts: 0 };
+    for (let t = 0; t < 24; t++) {
+      const tick = stepTick(engine, stand);
+      const events = engine.getLastTickEvents();
+      if (chatLinesOf(events).some((l) => l.text === 'The Great Olm sounds a cry...')) after.casts++;
+      after.drops += projectilesOf(events, OLM_SPOTANIMS.targetedCrystal).length;
+      after.shatters += graphicsOf(events, OLM_SPOTANIMS.targetedCrystalShatter).length;
+      after.hits += engine
+        .getState()
+        .damageHistory.filter((h) => h.tick === tick && h.source === 'OlmTargetedCrystal').length;
+    }
+    expect(after).toEqual({ drops: 0, shatters: 0, hits: 0, casts: 0 });
   });
 
   it('skips Targeted Falling Crystals drops while Special Attacks is off and keeps their cadence', () => {
