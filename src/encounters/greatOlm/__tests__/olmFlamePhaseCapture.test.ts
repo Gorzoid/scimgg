@@ -134,7 +134,7 @@ describe('Great Olm Flame phase against the scale-1 captures', () => {
       expect(cues.map(asCaptured)).toEqual(cast.lead);
       expect(projectilesOf(events, OLM_SPOTANIMS.fireWallTravel2).map(asCaptured)).toEqual(cast.waves);
       expect(soundsOf(events).filter((sound) => sound.id === FLAME_WALL_SOUND.id)).toEqual([
-        { ...FLAME_WALL_SOUND, position: mouthCenter(mouth), channel: 'area' },
+        { ...FLAME_WALL_SOUND, position: [...mouth], channel: 'area' },
       ]);
     });
 
@@ -241,7 +241,7 @@ describe('Great Olm Flame phase against the scale-1 captures', () => {
         },
       ]);
       expect(soundsOf(castEvents).filter((sound) => sound.id === DEEP_BURN_LAUNCH_SOUND.id)).toEqual([
-        { ...DEEP_BURN_LAUNCH_SOUND, position: mouthCenter(burn.mouth), channel: 'area' },
+        { ...DEEP_BURN_LAUNCH_SOUND, position: [...burn.mouth], channel: 'area' },
       ]);
 
       const landed: number[] = [];
