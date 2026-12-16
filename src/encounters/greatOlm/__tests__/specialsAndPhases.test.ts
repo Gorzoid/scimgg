@@ -987,6 +987,58 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(run(true)).toEqual([0, 0, 0, 1]);
   });
 
+  it.each([
+    { clenchTick: null, specials: [19, 35, 51, 67, 83, 99] },
+    // A full clench holds the claw step it started on for six steps, an even count, so the cycle comes
+    // out where it would have: on SPECIAL the rotation resumes with the special it paused...
+    { clenchTick: 19, specials: [67, 83, 99] },
+    // ...and on NULL there is no SPECIAL step to pause until the clench is over.
+    { clenchTick: 27, specials: [19, 83, 99] },
+  ])('keeps the claw steps where they were after a full 44-tick clench (clench on $clenchTick)', ({
+    clenchTick,
+    specials,
+  }) => {
+    const encounter = new GreatOlmEncounter(5);
+    const engine = new SimulationEngine({
+      encounter,
+      startPos: [37, 41],
+      objTypeLoader: createOlmTestObjTypeLoader(),
+      mechanics: {
+        infiniteHealth: true,
+        infinitePrayer: true,
+        olmAttacks: true,
+        olmSpecials: true,
+        olmSide: 'east',
+        olmStartPhase: '1',
+      },
+      combatSeed: 5,
+    });
+    const cast: [number, unknown][] = [];
+    for (let t = 1; t <= 100; t++) {
+      if (t === clenchTick) {
+        encounter.onPlayerAttackResolved(
+          {
+            tick: t,
+            sourceId: 'player',
+            targetId: OLM_LEFT_CLAW_ACTOR_ID,
+            attackType: 'melee',
+            baseDamage: 30,
+            effectiveDamage: 30,
+            hpBefore: 600,
+            hpAfter: 570,
+          },
+          {} as never,
+        );
+      }
+      engine.advanceTick([37, 41]);
+      for (const ev of engine.getLastTickEvents()) {
+        if (ev.type === OLM_CLAW_SPECIAL_EVENT) cast.push([t, (ev as { special?: unknown }).special]);
+      }
+    }
+    const rotation = [OLM_CLAW_SPECIAL.CRYSTAL_BURST, OLM_CLAW_SPECIAL.LIGHTNING, OLM_CLAW_SPECIAL.TELEPORT_PORTALS];
+    expect(cast).toEqual(specials.map((t, i) => [t, rotation[i % 3]]));
+  });
+
   it('lets debug special triggers spawn hazards without animating a hidden claw', () => {
     const engine = makeEngine({ olmStartPhase: 'head' }, [33, 44], 91);
     engine.advanceTick([33, 44]);

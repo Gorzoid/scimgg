@@ -38,6 +38,7 @@ import {
   type CapturedBolt,
   CLAW_SPECIAL_SEQ_TICKS,
   CRYSTAL_BURST_SHATTER_GRAPHIC,
+  CUT_SHORT_CLENCHES,
   FACED_FLOOR_INDEX_RANGES,
   FALLING_CRYSTAL_HIT,
   FALLING_CRYSTAL_PROJECTILE,
@@ -352,6 +353,84 @@ describe('Great Olm specials against the recordings', () => {
       // raid opened its rotation elsewhere).
       const [previous] = at(rec.previousSpecial).specials;
       expect(at(rec.nextSpecial).specials).toEqual([(previous + 1) % 4]);
+    });
+
+    it.each(CUT_SHORT_CLENCHES)('holds the claw step a clench started on until the grip ends it ($source)', (rec) => {
+      // The clench lands on sim tick 51, P1's third SPECIAL step (Burst 19, Lightning 35), which pauses
+      // Portals as `WyrlE3Pn`'s did.
+      const offset = rec.clench - 51;
+      const run = (castTick: number) => {
+        const encounter = new GreatOlmEncounter(1);
+        const engine = new SimulationEngine({
+          encounter,
+          startPos: [...STAND],
+          objTypeLoader: createOlmTestObjTypeLoader(),
+          combatRandom: () => 0.1,
+          mechanics: {
+            olmStartPhase: '1',
+            olmSide: 'east',
+            olmAttacks: true,
+            olmSpecials: true,
+            infiniteHealth: true,
+            infiniteStamina: true,
+            infinitePrayer: true,
+          },
+        });
+        const world = Reflect.get(engine, 'worldState') as WorldState;
+        engine.setEquipment({ weapon: 12899 });
+        engine.setSelectedAttackStyleIndex(0);
+        world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+        let fall = -1;
+        let clench = -1;
+        let grip = -1;
+        const headAttacks: number[] = [];
+        const specials: [number, number][] = [];
+        const soloSpecials = new Set<number>([
+          OLM_SEQS.leftClaw.crystalBurstSoloSpec,
+          OLM_SEQS.leftClaw.lightningSoloSpec,
+          OLM_SEQS.leftClaw.portalsSoloSpec,
+        ]);
+        for (let t = 1; t <= rec.throughTick - offset; t++) {
+          if (t === 51) {
+            // A 30 melee hitsplat on the claw that tick (the clench check's threshold).
+            encounter.onPlayerAttackResolved(
+              {
+                tick: t,
+                sourceId: 'player',
+                targetId: OLM_LEFT_CLAW_ACTOR_ID,
+                attackType: 'melee',
+                baseDamage: 30,
+                effectiveDamage: 30,
+                hpBefore: 600,
+                hpAfter: 570,
+              },
+              {} as never,
+            );
+          }
+          engine.setAttackTarget(t === castTick ? OLM_RIGHT_CLAW_ACTOR_ID : null);
+          engine.advanceTick([...STAND]);
+          const snap = olmState(engine);
+          const now = tick(engine);
+          if (snap.rightClaw.seqStartTick === now && snap.rightClaw.seqId === OLM_SEQS.rightClaw.fall) fall = now;
+          if (snap.leftClaw.seqStartTick === now) {
+            if (snap.leftClaw.seqId === OLM_SEQS.leftClaw.clench) clench = now;
+            if (snap.leftClaw.seqId === OLM_SEQS.leftClaw.crippleFromClench) grip = now;
+            if (soloSpecials.has(snap.leftClaw.seqId)) specials.push([now + offset, snap.leftClaw.seqId]);
+          }
+          if (now + offset >= rec.grip && headAttackedThisTick(engine)) headAttacks.push(now + offset);
+        }
+        return { fall, clench, grip, headAttacks, specials };
+      };
+      let found: ReturnType<typeof run> | null = null;
+      for (let castTick = 40; castTick <= 80 && !found; castTick++) {
+        const r = run(castTick);
+        if (r.fall === rec.mageHandFall - offset) found = r;
+      }
+      if (!found) throw new Error(`No cast tick in 40..80 starts the Mage Hand's fall at ${rec.mageHandFall - offset}`);
+      expect(found.clench + offset).toBe(rec.clench);
+      expect(found.grip + offset).toBe(rec.grip);
+      expect(found.specials).toEqual(rec.specials);
+      expect(found.headAttacks).toEqual(rec.headAttacks);
     });
   });
 

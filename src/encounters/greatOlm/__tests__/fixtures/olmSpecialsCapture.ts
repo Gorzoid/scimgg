@@ -447,3 +447,36 @@ export const SOLO_MAGE_HAND_DEATH = {
   skippedSpecial: 3001,
   nextSpecial: 3009,
 } as const;
+
+// ---------------------------------------------------------------------------------------------
+// Clenches the Mage Hand's death cuts short: `WyrlE3Pn` (solo) and `TD_ZTlJc` (raid scale 6). The
+// Left Claw clenches (`7360` and the clench line) on a SPECIAL step and stays clenched until the
+// grip `7364`, which comes on the first heartbeat at least 3 ticks after the Mage Hand's fall seq
+// `7352` (on its death tick in both). No claw step alternates while the claw is clenched, nor on
+// the grip itself, so the first special after the grip falls on a SPECIAL step counted from the
+// clench, on the step the claw would have reached: `WyrlE3Pn` grips on a half-beat and casts on
+// clench + 40, `TD_ZTlJc` grips on the clench + 24 claw step and casts on clench + 32. The head
+// autos keep their 8-tick cadence throughout. `WyrlE3Pn`'s last special before the clench was
+// Lightning (`7358`) at 7229, so the clench paused Portals; `TD_ZTlJc`'s head turned on every
+// SPECIAL step from its 3075 unclench to the clench, so its rotation there is not recorded.
+// ---------------------------------------------------------------------------------------------
+
+export interface CapturedCutShortClench {
+  readonly source: string;
+  readonly clench: number;
+  /** The Mage Hand's fall seq `7352`. */
+  readonly mageHandFall: number;
+  /** The Left Claw's grip `7364`. */
+  readonly grip: number;
+  /** Ticks of the head's attack seqs from the grip on. */
+  readonly headAttacks: readonly number[];
+  /** The Left Claw's solo special seqs from the clench on, through `throughTick`. */
+  readonly specials: readonly (readonly [tick: number, seqId: number])[];
+  readonly throughTick: number;
+}
+
+// biome-ignore format: one extracted record per line keeps the fixture reviewable
+export const CUT_SHORT_CLENCHES: readonly CapturedCutShortClench[] = [
+  {"source":"WyrlE3Pn@7245","clench":7245,"mageHandFall":7275,"grip":7279,"headAttacks":[7281,7289,7297,7305,7313],"specials":[[7285,7369],[7301,7366],[7317,7368]],"throughTick":7320},
+  {"source":"TD_ZTlJc@3119","clench":3119,"mageHandFall":3139,"grip":3143,"headAttacks":[3147,3155,3163,3171,3179,3187,3195],"specials":[[3151,7369],[3167,7366],[3183,7368],[3199,7369]],"throughTick":3199},
+];

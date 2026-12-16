@@ -1402,7 +1402,7 @@ export class GreatOlmEncounter implements Encounter {
     this.headActionTimer--;
     // Every 2-tick heartbeat, once Mage Hand has finished falling, retract Melee Hand into its
     // gripping stance (7363 from open, 7364 from clenched). When this lands on NULL or SPECIAL,
-    // that claw step is suppressed (specialIndex does not advance) and NULL/SPECIAL swap (+8t).
+    // that claw step is suppressed (specialIndex does not advance).
     let enteredGripping = false;
     if (this.headActionTimer % 2 === 0 && this.hasRightClawFallen() && this.canLeftClawStartGripping(ctx.tick)) {
       this.enterLeftClawGripping(ctx);
@@ -1412,17 +1412,16 @@ export class GreatOlmEncounter implements Encounter {
       this.headActionTimer = OLM_ACTION_INTERVAL_TICKS;
       if (this.phase === 'head' && this.crystalWaves === null) this.startHeadPhaseCrystalWaves(ctx.tick, true);
       const step = this.cycleStep;
-      const gripShiftedClawStep = enteredGripping && (step === OLM_CYCLE_STEP.NULL || step === OLM_CYCLE_STEP.SPECIAL);
-      // Entering gripping on NULL/SPECIAL keeps Head autos on cadence (+4t) but stalls specials
-      // by 2 actions (+8t): SPECIAL -> AUTO_2 -> SPECIAL, NULL -> AUTO_1 -> NULL.
-      this.cycleStep = gripShiftedClawStep
-        ? step === OLM_CYCLE_STEP.SPECIAL
-          ? OLM_CYCLE_STEP.AUTO_2
-          : OLM_CYCLE_STEP.AUTO_1
-        : (((step + 1) % 4) as OlmCycleStep);
-      if (step === OLM_CYCLE_STEP.NULL || step === OLM_CYCLE_STEP.SPECIAL) {
-        this.clenchLeftClawIfDue(ctx);
-      }
+      const clawStep = step === OLM_CYCLE_STEP.NULL || step === OLM_CYCLE_STEP.SPECIAL;
+      if (clawStep) this.clenchLeftClawIfDue(ctx);
+      const gripShiftedClawStep = enteredGripping && clawStep;
+      // A claw step on which the Left Claw grips, or is clenched (a clench starting on it included),
+      // does not alternate: the next claw step is the same kind, while the head autos keep their
+      // cadence (SPECIAL -> AUTO_2 -> SPECIAL, NULL -> AUTO_1 -> NULL). A full 44-tick clench holds six
+      // steps, so it shifts nothing; one the Mage Hand's death cuts short keeps the kind it started on
+      // (recordings: `WyrlE3Pn@7245`, `TD_ZTlJc@3119`, `LN8ExE-X@5275`, `NGECvgVC@4597`; 68/68 grips).
+      const heldClawStep = clawStep && (gripShiftedClawStep || this.leftClawState === 'clenched');
+      this.cycleStep = heldClawStep ? ((step - 1) as OlmCycleStep) : (((step + 1) % 4) as OlmCycleStep);
       // "Olm Attacks" off keeps the cycle and claw mechanics running but holds the head still.
       if (mechanics.olmAttacks !== false) {
         this.performFourTickAction(ctx, mechanics, visuals, step, gripShiftedClawStep);
@@ -1647,7 +1646,7 @@ export class GreatOlmEncounter implements Encounter {
       // Every SPECIAL step advances the rotation, skipped ones included, except while the Left Claw is
       // clenched (checked just before this step, so a clench starting now counts): the rotation pauses
       // and the same special comes next (recordings: 449/460 pairs advance; clenches cut short by the
-      // Mage Hand's death repeat it, `NGECvgVC`, `LN8ExE`).
+      // Mage Hand's death repeat it, `NGECvgVC`, `LN8ExE`, `WyrlE3Pn`).
       if (this.leftClawState !== 'clenched') {
         this.specialIndex = (this.specialIndex + 1) % specialList.length;
       }
