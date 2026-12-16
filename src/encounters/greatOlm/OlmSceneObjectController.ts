@@ -105,6 +105,20 @@ function buildEmptyWallSpecs(side: OlmSide): SceneObjectSpec<SceneObjectLocData>
   ];
 }
 
+/** The first of `items` on each tile, or the first `preferred` one there. */
+function uniqueByTile<T extends { readonly x: number; readonly y: number }>(
+  items: readonly T[],
+  preferred: (item: T) => boolean = () => false,
+): T[] {
+  const byTile = new Map<string, T>();
+  for (const item of items) {
+    const key = `${item.x},${item.y}`;
+    const kept = byTile.get(key);
+    if (!kept || (preferred(item) && !preferred(kept))) byTile.set(key, item);
+  }
+  return [...byTile.values()];
+}
+
 /**
  * Drives Great Olm's 6 animated wall pockets (Head + Left/Right claws on the active wall, empty
  * caves on the opposite wall) and persistent floor LOC hazards (Acid Pools, Crystal Bursts,
@@ -174,8 +188,10 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
       ),
     );
 
+    // One floor object of each kind per tile, since objects are keyed by id: practice can stack two
+    // hazards on a tile, and an erupting burst's large crystals then show over a later burst's warning.
     // Always placed unrotated (RSProx: shape 10, rotation 0 on every pool).
-    for (const pool of s.acidPools) {
+    for (const pool of uniqueByTile(s.acidPools)) {
       specs.push(
         makeLocSpec(`olm-acid-${pool.x}-${pool.y}`, OLM_ACID_POOL_LOC_ID, pool.x, pool.y, 0, {
           classification: 'groundDecal',
@@ -184,7 +200,7 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
       );
     }
 
-    for (const burst of s.crystalBursts) {
+    for (const burst of uniqueByTile(s.crystalBursts, (burst) => burst.erupted)) {
       specs.push(
         makeLocSpec(
           `olm-cburst-${burst.x}-${burst.y}`,
@@ -196,7 +212,7 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
       );
     }
 
-    for (const bomb of s.crystalBombs) {
+    for (const bomb of uniqueByTile(s.crystalBombs)) {
       specs.push(makeLocSpec(`olm-cbomb-${bomb.x}-${bomb.y}`, OLM_CRYSTAL_BOMB_LOC_ID, bomb.x, bomb.y, 0));
     }
 

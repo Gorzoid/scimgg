@@ -117,6 +117,65 @@ describe('OlmSceneObjectController', () => {
     expect(bombLocsAt(11)).toHaveLength(0);
   });
 
+  it("shows an erupting burst's large crystals over a later burst's warning on its tile", () => {
+    const controller = new OlmSceneObjectController();
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+      combatSeed: 456,
+    });
+    // Two practice bursts on the player's tile a tick apart: the first erupts on tick 4, the second on 5.
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+    engine.advanceTick([32, 44]);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+    const burstsAt = (tick: number) => {
+      while (engine.getState().currentTick < tick) engine.advanceTick([32, 44]);
+      const state = engine.getState();
+      const specs = controller.update({
+        currentTick: state.currentTick,
+        interpolatedTick: state.currentTick,
+        state,
+        terrainHeights: null,
+      });
+      expect(new Set(specs.map((spec) => spec.id)).size).toBe(specs.length);
+      return specs.filter((spec) => spec.id.startsWith('olm-cburst-')).map((spec) => [spec.id, spec.data?.locId]);
+    };
+    expect(burstsAt(4)).toEqual([['olm-cburst-32-44', OLM_LARGE_CRYSTALS_LOC_ID]]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    expect(state.encounter.state.crystalBursts.map((burst) => burst.erupted)).toEqual([true, false]);
+    expect(burstsAt(5)).toEqual([['olm-cburst-32-44', OLM_LARGE_CRYSTALS_LOC_ID]]);
+  });
+
+  it('shows one Crystal Bomb and one acid pool per tile', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      mechanics: { olmSide: 'west', olmStartPhase: '1' },
+    });
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const twice = [
+      { x: 32, y: 44, ticksRemaining: 5 },
+      { x: 32, y: 44, ticksRemaining: 2 },
+    ];
+    const specs = new OlmSceneObjectController().update({
+      currentTick: state.currentTick,
+      interpolatedTick: state.currentTick,
+      state: {
+        ...state,
+        encounter: { ...state.encounter, state: { ...state.encounter.state, crystalBombs: twice, acidPools: twice } },
+      },
+      terrainHeights: null,
+    });
+    expect(specs.filter((spec) => spec.data?.locId === OLM_CRYSTAL_BOMB_LOC_ID).map((spec) => spec.id)).toEqual([
+      'olm-cbomb-32-44',
+    ]);
+    expect(specs.filter((spec) => spec.data?.locId === OLM_ACID_POOL_LOC_ID).map((spec) => spec.id)).toEqual([
+      'olm-acid-32-44',
+    ]);
+  });
+
   it('places Acid Pool (30032) LOCs unrotated on the floor from the tick after a drip starts', () => {
     const controller = new OlmSceneObjectController();
     const engine = new SimulationEngine({
