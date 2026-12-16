@@ -50,6 +50,15 @@ committed; `combat.retaliation` owns the policy. Encounters must not discover at
 `world.pendingHits`: cast-time reactions have already missed that tick's scan, and immediate hits
 never enter it. See [NPC retaliation](npc-retaliation.md).
 
+`onPlayerAttackStarted` is called once per launch, with the first hit's roll. A multi-hit attack's
+later hits on the same target come in `EncounterPlayerAttackStartedInfo.additionalHits`, in landing
+order (a Scythe of vitur's second and third hits, a claw special's later splats); hits on other
+targets are not in it, and an encounter that counts attacks still counts the launch once.
+`EncounterEngineRules.resolveTargetHitDamage` sees only the player's own hits unless the encounter
+sets `resolveCreditedTargetHits`: then it also resolves hits credited to the player (a thrall's,
+marked `via: 'thrall'`), which keep their own roll, so a thrall's 0 stays 0. Only the Great Olm opts
+in.
+
 ## NPC definitions and identity
 
 An `NpcDefinition<State, Config>` pairs static behavior with typed, actor-owned state. Definitions

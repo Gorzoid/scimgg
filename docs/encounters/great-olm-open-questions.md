@@ -55,7 +55,9 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
 3. **Style switch (implemented: `1/5` on every head attack — autos, Prayer Spheres, Life Siphon, and phase attacks; not turns)**:
    - *Implemented*: `rollHeadAttackStyle()` runs at the start of every head attack (`AUTO_1`, `AUTO_2`,
      and deferred `shiftedAuto` catch-ups), including Prayer Spheres and Life Siphon, and never on turns
-     or free `NULL`/`SPECIAL` steps.
+     or free `NULL`/`SPECIAL` steps. The roll works within one head's lifetime: a new head (each
+     P1/P2 rise, the run start, every phase jump) draws its style 50/50, and the P3 head keeps its
+     style into the Head Phase (item 36).
    - *Evidence*: Mod Ash ([`1287733801398009857`](https://twitter.com/JagexAsh/status/1287733801398009857)):
      *"the head has a 1/5 chance of switching, each time it performs an attack from the head."*
      Model comparison across `N = 502` consecutive same-phase auto pairs in RSProx (`121/502 = 24.10%`
@@ -205,40 +207,51 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     says the head-turn rule "factors in all damage, such as thralls and burns".
     - *Implemented*: thrall launches count as claw hits for head turning (the engine reports them to
       `onPlayerAttackStarted`); burn damage does not, since turn flags come from attack launches only.
-    - *Unverified*: whether Olm's part damage rules (off-style `floor(dmg / 3)`, `0` while clenched or
-      unattackable) apply to thrall damage. The engine applies `resolveTargetHitDamage` to the
-      player's own hits only, so thrall hits currently deal full damage. Also unverified: whether
-      thrall or burn damage counts toward the clench threshold (melee thrall damage currently does).
-    - *Auto-Heal and thralls (unresolved)*: at `ByLHHnoS@4573` heal splats of `-1` come at `+ 9` and
-      `+ 13`, after ghost thrall launches (`1907`) at `+ 8` and `+ 12`, so thrall hits seem to heal the
-      claw mid-window too. The simulator converts the player's own hits only; thrall hits do not go
-      through `resolveTargetHitDamage`, and no shared change is made.
+      A thrall's rolled 0 still counts as 1 for the turn, as a player's does, though it lands as 0; no
+      recording shows it either way. Any hit of a multi-hit attack (a Scythe, claws) can turn the
+      head under the same rule (solo `OeNrkmq8`: a swing at 3811 hitting `[0, 14, 0]` on the Melee
+      Hand at 3812, turn `7377` at 3815; `3641` `[0, 5, 11]`, turn at 3647; `3721` and `3726`
+      `[0, 21, 3]` and `[0, 9, 6]`, turn at 3727).
+    - *Part rules on thrall hits (resolved)*: thrall hits go through Olm's part rules (off-style
+      `floor(raw / 3)`, `0` while clenched or unattackable) and the Auto-Heal window, through the
+      engine's opt-in `resolveCreditedTargetHits`, and a thrall's 0 stays 0. Ghost thrall arrivals
+      (`1907`, isolated) show the off-style third: 226 zeros, 86 ones and no 2 or 3 on the Melee Hand
+      outside Auto-Heal, 23, 9, 0 and 0 on the head, against 68, 73, 61 and 56 on-style on the Mage
+      Hand. Melee and ranged thralls are taken to follow by their attack style (inference). Still
+      unverified: whether thrall or burn damage counts toward the clench threshold (melee thrall
+      damage currently does).
+    - *Auto-Heal and thralls (resolved)*: the 15 ghost thrall arrivals in an Auto-Heal window gave 13
+      zeros and 2 heals of 1 and no damage (`ByLHHnoS@4573` cast, projectiles at 4581 and 4585, heals
+      of 1 at 4582 and 4586). A thrall's hit there heals its off-style third; the player's own hits
+      still heal their full roll (item 16).
     - *Clench immunity*: a clenched claw is immune to direct attacks only; burns still land
       (`NnQw7JNV@3345`, ten splats of 1 during a clench).
 
 11. **Head regeneration ending at the head phase**: before the head phase, damage on the head lands
-    and is healed back in full on the next tick (implemented; recordings). OSRS Wiki
+    and is restored by the head's top-up, every 10 ticks from 6 ticks after its phase's parts appear,
+    which heals the whole deficit 1 to 9 ticks after the hits (implemented; live kills and RSProx,
+    [facts](./great-olm-facts-spec.md)). OSRS Wiki
     [`Great_Olm`](https://oldschool.runescape.wiki/w/Great_Olm) says the head "will automatically
     recover any damage taken shortly afterwards in all but the final phase", so it is effectively
     unkillable until then.
-    - *Unverified*: what happens at the switch into the head phase: whether a hit landing in the last
-      P3 ticks, or on the tick the second claw dies, is still healed, and whether the head enters the
-      head phase at full HP.
+    - *Unverified*: what happens at the switch into the head phase: whether the last partial top-up
+      interval before the final stand is still topped up, and so whether the head enters the head
+      phase at full HP.
     - *Recorded since*: a hit landing on the final stand's tick stays (`ByLHHnoS@4679`: 16 that
-      tick, no heal at 4680), and one before it is healed back the next tick (`Hk6dQthj@5992`); the
-      simulator does both.
+      tick, no heal at 4680).
     - *Implemented*: the head keeps its P3 actor and HP into the head phase (`enterHeadPhase` only
       changes the phase). The switch comes with the final stand message, 3 or 4 ticks after the last
       claw's defeat in the simulator (item 14), so hits in those ticks are still P3 hits; a head
-      killed in them (only the practice HP slider can) ends the fight without a Head Phase. A hit resolved before the switch
-      is still healed on the following tick, since `completeNpcBand` applies pending head heals in
-      every phase; a hit resolved after the switch is not healed.
+      killed in them (only the practice HP slider can) ends the fight without a Head Phase. By
+      policy there is no top-up from the final stand's tick on, so a hit landing on it stays and so
+      does any damage since the last top-up; nor while the head is fallen; and a run start or phase
+      jump counts its top-ups from its own tick ([policy](./great-olm-policy.md)).
     - *Practice note*: a head hit outside the head phase is lethal only if the practice HP slider
       puts the head below that hit (the phase chips rebuild their phase). The simulator does not guard against this, by choice: the
       head cannot die there in a normal fight.
 
 12. **Head stat drains before the head phase (resolved)**: Valid, targetable head hits now allow
-    stat drains in P1-P3, independently of the next-tick HP restoration. Drains reset when Olm
+    stat drains in P1-P3, independently of the head's HP top-ups. Drains reset when Olm
     burrows between P1/P2 and P2/P3 because the risen parts are new actors. P3 drains carry into
     the head phase because the head actor is retained. Transition and unattackable hits still
     do 0 and block drains. This implements the correction documented in this item's original
@@ -415,8 +428,8 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         `256 * k - 1` aligned with `(dx, dy)`, while `east` (`11/11`) sends a cardinal multiple of
         `512` (`0`, `512`, or `1536`) that stays fixed per source tile independent of `(dx, dy)`.
       - One tick after the eruption (`loc_del` of `30034`), alongside `sound_area` `3821`, `map_anim`
-        `1338` (`raids_olm_central_shattercrystal`) plays on every crystal tile (`289/289` across
-        RSProx; also `20/20` in the sampled recording).
+        `1338` (`raids_olm_central_shattercrystal`) plays on every crystal tile (`291/291` across
+        RSProx, each with its `3821`; also `20/20` in the sampled recording).
     - *Implemented*: `GreatOlmEncounter.shovePlayerOffTile()` selects uniformly at random from the
       walkable adjacent 8-neighbors via `this.random()` (draw order unchanged), then calls the
       engine's forced-move primitive, `ctx.forceMovePlayer(to, { sequenceId: 1114 })`
@@ -452,8 +465,8 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       have dealt before the off-style `floor(dmg / 3)` reduction (item 6).
     - *Unverified*: whether an off-style hit heals that full amount or only `floor(dmg / 3)`; the
       evidence does not say which.
-    - *Thralls*: the window applies to the player's hits only in the simulator; recorded thrall
-      heals (`ByLHHnoS@4573`) suggest it covers thralls too (item 10), unresolved.
+    - *Thralls*: the window covers thrall hits too, each healing the off-style third it would have
+      dealt (`ByLHHnoS@4573`: 13 zeros and 2 heals of 1 from 15 arrivals; item 10).
 
 17. **How long a claw hit keeps the head ready to turn**: a claw hit (a launched, accurate player
     attack) marks its side until the head's next free slot (`NULL` or `SPECIAL`) reads it.
@@ -783,3 +796,21 @@ small recurring gains, separate from the pre-final head damage restoration in it
     offset within `±R` each client cycle, as for Sol Heredit's landing
     ([policy](./great-olm-policy.md)). An in-game side-by-side or a client-side frame capture would
     settle it.
+
+36. **Part lifetimes, deaths and fresh heads (partly provisional)**: the removal ticks, the standing
+    regeneration bar's removal and the special on a pending death are in
+    [the facts](./great-olm-facts-spec.md); these parts are not settled:
+    - *Hits in flight on a falling or dead part*: no hit lands on a part after its fall tick in the
+      recordings, so whether one in flight lands in the game is unknown. The simulator shows a 0
+      splat on a dead claw before its removal (the engine's rule for a dead NPC) and lets a hit
+      landing on a fallen head the tick after its fall damage it ([policy](./great-olm-policy.md)).
+    - *A regeneration bar due after the other claw's fall*: in 4 recorded cases the second claw fell
+      before the first one's bar was due, and the bar still came, going 3 ticks after that fall
+      (`-25VcTB5@2648`, `d3mGPAE2@5588`, `WyrlE3Pn@7656`, `bKN4j7E8@4588`). The simulator does not
+      show it then.
+    - *A special on a pending death*: one recorded Left Claw cast on its lethal tick while its death
+      was pending (`wrMmy1fb@11720`), against 5 whose death had started and did not. The simulator
+      follows the engine's queued-death rule; the rule rests on that one positive case.
+    - *A fresh head's auto style*: the autos either side of a rise switch 30 of 50 times, which a
+      fresh 50/50 draw fits and the `1/5` roll does not; how the game picks a new head's style is
+      not known, and the simulator draws it 50/50 ([policy](./great-olm-policy.md)).
