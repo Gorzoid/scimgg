@@ -600,3 +600,19 @@ export const PART_REMOVAL_EXAMPLES: readonly { readonly source: string; readonly
   {"source":"-25VcTB5@2833","part":"deadHead","fall":2833,"removed":2836},
   {"source":"0ImMZv2P@3498","part":"deadHead","fall":3498,"removed":3501},
 ];
+
+// ---------------------------------------------------------------------------------------------
+// A P3 regen bar already standing when the other claw dies: every such bar in the live kills goes on
+// that claw's fall seq tick (37/37), the final stand following 3 or 4 ticks later. `falls` are both
+// claws' fall seq ticks. Not modelled: in 4 kills the second claw fell before the first one's bar was
+// due (`-25VcTB5@2648`, `d3mGPAE2@5588`, `WyrlE3Pn@7656`, `bKN4j7E8@4588`); the bar still came up on
+// the first fall + 3 and went with the second claw's NPC, on its fall + 3.
+// ---------------------------------------------------------------------------------------------
+
+// biome-ignore format: one extracted record per line keeps the fixture reviewable
+export const STANDING_REGEN_BAR_REMOVALS: readonly { readonly source: string; readonly falls: readonly [number, number]; readonly barGone: number; readonly stand: number }[] = [
+  {"source":"0cnnUfM1@7146","falls":[7142,7146],"barGone":7146,"stand":7149},
+  {"source":"Hk6dQthj@6053","falls":[6049,6053],"barGone":6053,"stand":6057},
+  {"source":"2Eo4pehT@4714","falls":[4709,4714],"barGone":4714,"stand":4718},
+  {"source":"gVKmEa8e@3547","falls":[3543,3547],"barGone":3547,"stand":3550},
+];

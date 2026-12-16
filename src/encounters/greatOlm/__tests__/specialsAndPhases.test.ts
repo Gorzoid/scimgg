@@ -23,6 +23,7 @@ import {
   OLM_RIGHT_CLAW_ACTOR_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_HIDDEN_LOC_ID,
+  OLM_RIGHT_CLAW_REGEN_ACTOR_ID,
   OLM_SEQS,
   OLM_SPOTANIMS,
 } from '../../../npcs/olm/constants';
@@ -49,7 +50,7 @@ import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
 import { OLM_BURST_SHOVE_ATTACKS } from './fixtures/olmBurstShoveCapture';
-import { PART_REMOVAL_AFTER_FALL } from './fixtures/olmSpecialsCapture';
+import { PART_REMOVAL_AFTER_FALL, STANDING_REGEN_BAR_REMOVALS } from './fixtures/olmSpecialsCapture';
 import {
   advanceToTick,
   type ChatLine,
@@ -1964,6 +1965,36 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         alive: false,
       })),
     );
+  });
+
+  it("removes a downed claw's standing regen bar with the other claw's fall seq, not its lethal hit", () => {
+    const engine = makeEngine({ olmStartPhase: '3', olmAttacks: false, olmSpecials: false }, [37, 44], 11);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    const hasBar = () => engine.getState().npcs.some((n) => n.id === OLM_RIGHT_CLAW_REGEN_ACTOR_ID);
+    // Lowered HP only to make each hit lethal; the kills are real hits with nothing else in flight.
+    world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setEquipment({ weapon: 12899 });
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
+    for (let i = 0; i < 60 && !hasBar(); i++) stepTick(engine, [37, 44]);
+    expect(olmState(engine).rightClaw.state).toBe('crippled');
+    expect(hasBar()).toBe(true);
+
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setEquipment(LANCE_GEAR);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    let lethalTick = -1;
+    for (let i = 0; i < 30 && lethalTick < 0; i++) {
+      const tick = stepTick(engine, [37, 40]);
+      if (olmState(engine).leftClaw.state === 'defeated') lethalTick = tick;
+    }
+    expect(lethalTick).toBeGreaterThan(0);
+    // The lone hit leaves nothing queued: the fall seq, and the bar's removal, come a tick later.
+    expect(hasBar()).toBe(true);
+    const fallTick = stepTick(engine, [37, 40]);
+    expect(olmState(engine).leftClaw).toMatchObject({ seqId: OLM_SEQS.leftClaw.fall, seqStartTick: fallTick });
+    expect(hasBar()).toBe(false);
+    for (const { falls, barGone } of STANDING_REGEN_BAR_REMOVALS) expect(barGone).toBe(falls[1]);
   });
 
   it('ignores a head defeat left over from before a jump-phase rebuilt the fight', () => {

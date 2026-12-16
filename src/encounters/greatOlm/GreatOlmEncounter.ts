@@ -784,7 +784,7 @@ export class GreatOlmEncounter implements Encounter {
   private rightClawCrippleTicks = 0;
   private rightClawAnim: PartAnimState = createPartAnim(OLM_SEQS.rightClaw.idle);
 
-  /** Each fallen part's NPC instance and the tick it is removed ({@link removeNpcIfDue}). */
+  /** Each fallen part's NPC instance, or a regen bar going with one, and the tick it is removed ({@link removeNpcIfDue}). */
   private partRemovalTicks = new Map<NpcActor, number>();
   /** The tick this phase's head appeared: its top-ups before the Head Phase count from it ({@link topUpHead}). */
   private headTopUpAnchorTick = 0;
@@ -2650,7 +2650,10 @@ export class GreatOlmEncounter implements Encounter {
         this.leftClawState = 'defeated';
         this.rightClawState = 'defeated';
         this.resetClawTimers();
-        this.despawnRegenBars(ctx);
+        // A bar already standing goes with this claw's fall seq, not its lethal hit (live kills 37/37); one
+        // not yet up never comes.
+        if (fallTick <= tick) this.despawnRegenBars(ctx);
+        else for (const id of Object.values(OLM_CLAW_REGEN_ACTOR_IDS)) this.schedulePartRemoval(id, fallTick, ctx);
         // The final stand comes on the heartbeat a P1/P2 head fall would (see transitionFallDelay), the head
         // acting through the wait.
         this.headPhaseStartTick = tick + this.transitionFallDelay(fallOffset);
