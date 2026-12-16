@@ -429,10 +429,22 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Crystal phase added (Crystal Bomb LOC 29766, Targeted Falling Crystals, snapshot crystalBombs field);
     // this opening still runs the Flame phase.
     'engine=32,great_olm=6': '323407d5',
+    // Version 7, matched to live kills and captures: the claw cycle held through a clench, the P1/P2 Acid
+    // Drip ending at cast + 20, the Flame Wall leap after the player's own step, 5 Lightning bolts in P3,
+    // a falling crystal hitting its own tile for 15 to 25, the auto style drawn fresh at each rise, the
+    // head's periodic top-up before the Head Phase, fallen parts kept until their removal tick, the P3
+    // regen bar going with the other claw's fall, a claw's special on its pending-death tick, multi-hit
+    // and thrall hits under the part rules, a tick-zero change keeping the run, and the phase chips inert
+    // from a head fall to the rise.
+    // None of it touches this opening: the same run.
+    'engine=32,great_olm=7': '323407d5',
   },
   'great_olm/crystal-phase': {
     // Crystal phase added: a Crystal Bomb and a Targeted Falling Crystals cast against the Left Claw.
     'engine=32,great_olm=6': 'e07f7e9b',
+    // Version 7 (listed under 'great_olm/opening-and-turn').
+    // None of it touches this run: the same Crystal Bomb and targeted cast.
+    'engine=32,great_olm=7': 'e07f7e9b',
   },
   'great_olm/acid-spray-and-drip': {
     // Acid Spray (31) and Acid Drip (55) with their pools, judged on the start-of-tick tile.
@@ -445,6 +457,9 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=5': '224eca1c',
     // The same fight; the snapshot gains the Crystal phase's crystalBombs.
     'engine=32,great_olm=6': '879308e1',
+    // Version 7 (listed under 'great_olm/opening-and-turn').
+    // This run's Acid Drip (cast 55) now pools through 75, not 79: the whole change.
+    'engine=32,great_olm=7': 'b318bb11',
   },
   'great_olm/flame-wall-and-douse': {
     // A Flame Wall (cast 31) with a Fire doused (36) by a watering can to walk out through its tile, then a
@@ -452,6 +467,9 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=5': 'd7cd3184',
     // The same fight; the snapshot gains the Crystal phase's crystalBombs.
     'engine=32,great_olm=6': '78237821',
+    // Version 7 (listed under 'great_olm/opening-and-turn').
+    // None of it touches this run: no leap, the player walks out through the doused tile.
+    'engine=32,great_olm=7': '78237821',
   },
   'leviathan/volley-and-debris': {
     // Restarted at 1 for the encounter's first release on main, where no earlier pair was ever published:
