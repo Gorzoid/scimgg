@@ -25,10 +25,15 @@ import type { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { FLAME_WALL_LEAP_LINE, FLAME_WALL_LEAPS } from './fixtures/olmSpecialsCapture';
 import {
   carryItems,
+  castsTargetedCrystals,
   chatLinesOf,
   createOlmHazardEngine,
   graphicsOf,
   headAttackedThisTick,
+  headLaunchesOf,
+  isAmbientFallingCrystal,
+  isBlankHeadAttack,
+  isCrystalBombLob,
   LANCE_GEAR,
   olmState,
   projectilesOf,
@@ -43,14 +48,6 @@ const hasGameMessage = (engine: SimulationEngine, needle: string): boolean =>
 const flameWallsOf = (engine: SimulationEngine) => olmState(engine).flameWalls ?? [];
 const fireCount = (engine: SimulationEngine): number =>
   engine.getState().npcs.filter((n) => n.id.startsWith(OLM_FIRE_WALL_ACTOR_PREFIX)).length;
-/** The projectiles the head launched this tick: every one but the Head Phase's falling crystals. */
-const headProjectilesOf = (events: readonly GameEvent[]): number[] =>
-  events
-    .flatMap((ev) => (isEncounterVisualEvent(ev) ? ev.projectiles.map((p) => p.spotAnimId) : []))
-    .filter((id) => id !== OLM_SPOTANIMS.fallingCrystal);
-/** A head attack that launched nothing and sent no line: a failed Flame Wall. */
-const isBlankHeadAttack = (engine: SimulationEngine, events: readonly GameEvent[]): boolean =>
-  headAttackedThisTick(engine) && headProjectilesOf(events).length === 0 && chatLinesOf(events).length === 0;
 /** Whether the installed arena lets the player onto the tile (a standing wall's tiles block). */
 const isWalkable = (x: number, y: number): boolean => getArenaConfig().walkableTiles?.has(`${x},${y}`) === true;
 
@@ -591,7 +588,8 @@ describe('Great Olm Flame phase', () => {
         if (t === nextSlotTick) {
           // No catch-up on the NULL or SPECIAL slot after a blank attack: no head seq, no projectile.
           expect(snap.head.seqStartTick).not.toBe(t);
-          expect(headProjectilesOf(events)).toEqual([]);
+          expect(headLaunchesOf(events)).toEqual([]);
+          expect(castsTargetedCrystals(events)).toBe(false);
           nextSlotChecks++;
         }
         if (isBlankHeadAttack(liveSkipEngine, events)) {
@@ -606,6 +604,26 @@ describe('Great Olm Flame phase', () => {
     }
   });
 
+  it('tells a silent Crystal Bomb from the ambient crystals falling with it, so it is no failed Flame Wall', () => {
+    // Head Phase waves fall on every head attack's tick, sharing the bomb lob's spotanim `1357`.
+    const engine = createOlmHazardEngine({ olmAttacks: true, olmSpecials: true, olmStartPhase: 'head' }, [33, 44], 7);
+    for (let t = 1; t <= 600; t++) {
+      engine.advanceTick([33, 44]);
+      const events = engine.getLastTickEvents();
+      const sent = projectilesOf(events, OLM_SPOTANIMS.crystalBombProjectile);
+      if (!sent.some(isCrystalBombLob)) continue;
+      expect(headAttackedThisTick(engine)).toBe(true);
+      expect(chatLinesOf(events)).toEqual([]);
+      expect(sent.filter(isAmbientFallingCrystal).length).toBeGreaterThan(0);
+      // Two lobs in the empowered Head Phase, and nothing else the head launched.
+      expect(headLaunchesOf(events)).toEqual(sent.filter(isCrystalBombLob));
+      expect(headLaunchesOf(events)).toHaveLength(2);
+      expect(isBlankHeadAttack(engine, events)).toBe(false);
+      return;
+    }
+    throw new Error('No Crystal Bomb in 600 ticks');
+  });
+
   it('starts no cooldown with a failed Flame Wall, so another special can follow inside the shared 3 head attacks', () => {
     // Live kills: the blank attack with a player on row 51 was followed by a Deep Burn 16 ticks later.
     // On [35, 35] every Flame Wall fails. Life Siphon is left out: the shared cooldown does not hold it.
@@ -614,6 +632,9 @@ describe('Great Olm Flame phase', () => {
       OLM_SPOTANIMS.acidSpit,
       OLM_SPOTANIMS.fireWallTravel1,
     ]);
+    const castsElemental = (events: readonly GameEvent[]) =>
+      castsTargetedCrystals(events) ||
+      headLaunchesOf(events).some((p) => elementalSpots.has(p.spotAnimId) || isCrystalBombLob(p));
     const engine = createOlmHazardEngine({ olmAttacks: true, olmSpecials: true, olmStartPhase: 'head' }, [35, 35], 101);
     const attacks: { tick: number; blank: boolean; elemental: boolean }[] = [];
     for (let t = 1; t <= 600; t++) {
@@ -621,7 +642,7 @@ describe('Great Olm Flame phase', () => {
       if (!headAttackedThisTick(engine)) continue;
       const events = engine.getLastTickEvents();
       const blank = isBlankHeadAttack(engine, events);
-      attacks.push({ tick: t, blank, elemental: headProjectilesOf(events).some((id) => elementalSpots.has(id)) });
+      attacks.push({ tick: t, blank, elemental: castsElemental(events) });
     }
     const followUps = attacks.flatMap((attack, i) => {
       if (!attack.blank) return [];

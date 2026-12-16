@@ -4,14 +4,7 @@ import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import { OLM_HEAD_ACTOR_ID, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { Coordinate } from '../../../types/simulation';
-import {
-  OLM_TARGETED_CRYSTALS_CAST_EVENT,
-  type OlmElement,
-  type OlmElementState,
-  type OlmHeadDirection,
-  type OlmPhase,
-  type OlmSide,
-} from '../constants';
+import type { OlmElement, OlmElementState, OlmHeadDirection, OlmPhase, OlmSide } from '../constants';
 import type { GreatOlmEncounter } from '../GreatOlmEncounter';
 import {
   chooseHeadAttack,
@@ -21,8 +14,11 @@ import {
   startHeadAttackCooldowns,
 } from '../headAttacks';
 import {
+  castsTargetedCrystals,
   createOlmTestEngine,
   headAttackedThisTick,
+  headLaunchesOf,
+  isCrystalBombLob,
   projectilesOf,
   restoreArenaGlobalsAfterEach,
   withArenaGlobalsRestored,
@@ -69,15 +65,14 @@ const ELEMENTAL_ATTACKS: readonly {
     name: 'Crystal Bomb',
     element: 'crystal',
     cooldownAttacks: 6,
-    // The head's lob is delayed, unlike an ambient falling crystal's drop (the same spotanim).
-    castIn: (events) =>
-      projectilesOf(events, OLM_SPOTANIMS.crystalBombProjectile).some((lob) => lob.startDelayCycles > 0),
+    // Told from the ambient falling crystals that share its spotanim.
+    castIn: (events) => headLaunchesOf(events).some(isCrystalBombLob),
   },
   {
     name: 'Targeted Falling Crystals',
     element: 'crystal',
     cooldownAttacks: 10,
-    castIn: (events) => events.some((event) => event.type === OLM_TARGETED_CRYSTALS_CAST_EVENT),
+    castIn: castsTargetedCrystals,
   },
 ];
 const SHARED_COOLDOWN_ATTACKS = 3;

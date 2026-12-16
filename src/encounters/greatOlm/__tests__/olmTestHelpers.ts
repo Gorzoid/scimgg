@@ -10,7 +10,7 @@ import {
 import type { GameEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import { RUNE } from '../../../data/spellRunes';
-import { OLM_SEQS } from '../../../npcs/olm/constants';
+import { OLM_SEQS, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { ObjType } from '../../../rs/config/objtype/ObjType';
 import type { ObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
 import {
@@ -29,6 +29,7 @@ import {
 import { createEmptyInventory } from '../../../types/inventory';
 import type { Coordinate, MechanicsConfig } from '../../../types/simulation';
 import type { SpellbookType } from '../../../types/spellbook';
+import { OLM_TARGETED_CRYSTALS_CAST_EVENT } from '../constants';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 
 const ITEM_PARAMS: Record<number, ReadonlyArray<readonly [number, number]>> = {
@@ -286,6 +287,52 @@ export const OLM_HEAD_ATTACK_SEQS: ReadonlySet<number> = new Set(
 export function headAttackedThisTick(engine: SimulationEngine): boolean {
   const { head } = olmState(engine);
   return head.seqStartTick === engine.currentTick && OLM_HEAD_ATTACK_SEQS.has(head.seqId);
+}
+
+/**
+ * An ambient falling crystal's drop (`1357` from above a tile: no start delay, start height 1000). The
+ * head's Crystal Bomb lob shares the spotanim; it leaves the mouth 32 cycles in ({@link isCrystalBombLob}).
+ */
+export function isAmbientFallingCrystal(projectile: NpcProjectileCue): boolean {
+  return (
+    projectile.spotAnimId === OLM_SPOTANIMS.fallingCrystal &&
+    projectile.startDelayCycles === 0 &&
+    projectile.startHeight === 1000
+  );
+}
+
+/** The head's Crystal Bomb lob (`1357` from the mouth, 32 cycles in). */
+export function isCrystalBombLob(projectile: NpcProjectileCue): boolean {
+  return projectile.spotAnimId === OLM_SPOTANIMS.crystalBombProjectile && projectile.startDelayCycles === 32;
+}
+
+/**
+ * What the head launched this tick: every projectile but the falling crystals (ambient drops and the
+ * Targeted Falling Crystals' `1352` drops), which fall from above and are no head attack.
+ */
+export function headLaunchesOf(events: readonly GameEvent[]): NpcProjectileCue[] {
+  return events
+    .filter(isEncounterVisualEvent)
+    .flatMap((ev) => ev.projectiles)
+    .filter((p) => !isAmbientFallingCrystal(p) && p.spotAnimId !== OLM_SPOTANIMS.targetedCrystal);
+}
+
+/** Whether the head cast Targeted Falling Crystals this tick (it launches nothing itself). */
+export function castsTargetedCrystals(events: readonly GameEvent[]): boolean {
+  return events.some((event) => event.type === OLM_TARGETED_CRYSTALS_CAST_EVENT);
+}
+
+/**
+ * A head attack that launched nothing, cast nothing and sent no line: a failed Flame Wall (every other
+ * head attack shows itself, Crystal Bomb only by its lob).
+ */
+export function isBlankHeadAttack(engine: SimulationEngine, events: readonly GameEvent[]): boolean {
+  return (
+    headAttackedThisTick(engine) &&
+    headLaunchesOf(events).length === 0 &&
+    !castsTargetedCrystals(events) &&
+    chatLinesOf(events).length === 0
+  );
 }
 
 export type ChatLine = { readonly text: string; readonly color?: string };
