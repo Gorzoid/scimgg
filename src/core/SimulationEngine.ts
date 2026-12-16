@@ -4750,6 +4750,7 @@ export class SimulationEngine {
    * HP actually applied.
    */
   public setBossHp(hp: number): number {
+    if (this.encounter.acceptsBossHpChange?.() === false) return 0;
     const npcs = this.worldState.getNpcs();
     const boss = npcs.find((npc) => npc.role === 'boss') ?? npcs[0];
     if (!boss) return 0;

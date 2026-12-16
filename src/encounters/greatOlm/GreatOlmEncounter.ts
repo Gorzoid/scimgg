@@ -1645,10 +1645,19 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
+   * From a P1/P2 head's fall until the rise the practice HP slider and phase chips do nothing
+   * (great-olm-policy.md, Practice Controls), as when no head is spawned: the falling head's NPC stays
+   * its last 2 ticks ({@link OLM_HEAD_FALL_TO_REMOVAL_TICKS}) but is out of the fight.
+   */
+  acceptsBossHpChange(): boolean {
+    return !(this.headState === 'fallen' && this.transitionTicks > 0);
+  }
+
+  /**
    * Rebuilds `targetPhase` from scratch on the current wall: the wall the player chose stays put, and
    * none of its tiles become unwalkable. The `jump-phase` command runs it whatever is in progress, a
    * transition included; a phase chip only reaches it while the head is spawned and alive
-   * (`applyBossHpPreset`), so not from a fallen head's removal until the rise, nor after the kill. The old parts'
+   * (`applyBossHpPreset`), so not from a head's fall until the rise ({@link acceptsBossHpChange}), nor after the kill. The old parts'
    * attacks still in flight are dropped; player debuffs (lightning bind, prayer lockout) are the
    * engine's and stay as they are.
    */

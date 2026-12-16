@@ -2295,6 +2295,41 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(engine.getState().damageHistory.filter((h) => h.tick > 7 && h.source === 'GreatOlm')).toEqual([]);
   });
 
+  it('leaves the phase chips and HP slider inert from a P1 head fall until the rise, its NPC still standing', () => {
+    const preset = buildGreatOlmControls().bossHpPresets?.find((candidate) => candidate.label === 'Head 50%');
+    if (!preset) throw new Error('No Head 50% chip');
+    const engine = makeEngine({ olmAttacks: true, olmSpecials: false, olmMageHandDead: true }, [37, 40], 86);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    let fallTick = -1;
+    for (let i = 0; i < 80 && fallTick < 0; i++) {
+      const tick = stepTick(engine, [37, 40]);
+      if (olmState(engine).head.state === 'fallen') fallTick = tick;
+    }
+    expect(fallTick).toBeGreaterThan(0);
+    engine.setAttackTarget(null);
+    const fallen = world.getNpc(OLM_HEAD_ACTOR_ID)!;
+    const hp = fallen.vitals.hp;
+    const transitionTicks = olmState(engine).transitionTicks;
+    // On the fall tick and the next, the head's NPC is still there: a chip or the slider changes nothing.
+    for (let t = 0; t < 2; t++) {
+      if (t > 0) stepTick(engine, [37, 40]);
+      expect(world.getNpc(OLM_HEAD_ACTOR_ID)).toBe(fallen);
+      engine.applyAction({ type: 'applyBossHpPreset', hp: preset.hp, phase: preset.phase });
+      expect(engine.setBossHp(0)).toBe(0);
+      expect(olmState(engine)).toMatchObject({ phase: 1, transitionTicks: transitionTicks - t });
+      expect(fallen).toMatchObject({ alive: true, vitals: { hp } });
+    }
+    // After the rise the chips work again.
+    for (let i = 0; i < 40 && olmState(engine).phase === 1; i++) stepTick(engine, [37, 40]);
+    expect(olmState(engine).phase).toBe(2);
+    engine.applyAction({ type: 'applyBossHpPreset', hp: preset.hp, phase: preset.phase });
+    expect(olmState(engine).phase).toBe('head');
+  });
+
   it.each(['Head', 'Head 50%'])('rebuilds the Head Phase on the current wall at the %s chip HP', (label) => {
     const preset = buildGreatOlmControls().bossHpPresets?.find((candidate) => candidate.label === label);
     if (!preset) throw new Error(`No ${label} chip`);

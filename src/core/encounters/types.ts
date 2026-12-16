@@ -1084,6 +1084,12 @@ export interface Encounter {
    */
   syncBossHp?(hp: number, ctx: Pick<EncounterContext, 'world'>): void;
   /**
+   * Practice tool: false while the boss HP slider and presets must do nothing although a boss NPC is
+   * still in the world (Great Olm's falling head, kept until its removal but out of the fight). Absent
+   * means they always apply.
+   */
+  acceptsBossHpChange?(): boolean;
+  /**
    * Practice tool: called INSTEAD of a plain HP set when the player picks a named
    * preset from the manifest's {@link EncounterControls.bossHpPresets}. A preset is a
    * FIXED phase: the encounter rebuilds that phase's actors from scratch, so picking
