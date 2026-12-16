@@ -713,6 +713,8 @@ export class GreatOlmEncounter implements Encounter {
   private sidePreference: OlmSidePreference = 'east';
   private elementPreference: OlmElement | 'random' = 'random';
   private startWithMageHandDead = false;
+  /** The setup choices `configureRunStart` last opened the run on, until a reset. */
+  private configuredSetup: string | null = null;
 
   // Encounter state
   private phase: OlmPhase = 1;
@@ -869,29 +871,39 @@ export class GreatOlmEncounter implements Encounter {
     }
     this.random = mulberry32(this.encounterSeed);
     this.outcome = { phase: 'active' };
+    this.configuredSetup = null;
     this.initializeFreshState(0);
     this.reinstallArenaConfig();
   }
 
+  /**
+   * Opens the run on its setup. The engine also calls this on every tick-zero mechanics change, so an
+   * unchanged setup keeps the run as it stands (a practice phase chip's fight included); a changed one
+   * rebuilds the opening. At construction and reset the world has no NPCs yet and `createNpcs` supplies
+   * them.
+   */
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx?: EncounterRunStartContext): void {
-    this.startPhaseOption = parseStartPhase(mechanics[OLM_START_PHASE_KEY]);
-    this.sidePreference = parseSidePreference(mechanics[OLM_SIDE_KEY]);
-    this.elementPreference = parseElementPreference(mechanics[OLM_ELEMENT_KEY]);
-    this.startWithMageHandDead = mechanics.olmMageHandDead === true;
+    const startPhase = parseStartPhase(mechanics[OLM_START_PHASE_KEY]);
+    const side = parseSidePreference(mechanics[OLM_SIDE_KEY]);
+    const element = parseElementPreference(mechanics[OLM_ELEMENT_KEY]);
+    const mageHandDead = mechanics.olmMageHandDead === true;
+    const setup = `${startPhase}|${side}|${element}|${mageHandDead}`;
+    if (setup === this.configuredSetup) return;
+    this.configuredSetup = setup;
+    this.startPhaseOption = startPhase;
+    this.sidePreference = side;
+    this.elementPreference = element;
+    this.startWithMageHandDead = mageHandDead;
 
     this.random = mulberry32(this.encounterSeed);
     this.outcome = { phase: 'active' };
     this.initializeFreshState(0);
     this.reinstallArenaConfig();
 
-    if (ctx) {
-      for (const npc of ctx.world.getNpcs()) {
-        ctx.despawnNpc(npc.id);
-      }
-      for (const npc of this.createNpcs()) {
-        ctx.spawnNpc(npc);
-      }
-    }
+    const opened = ctx?.world.getNpcs() ?? [];
+    if (!ctx || opened.length === 0) return;
+    for (const npc of opened) ctx.despawnNpc(npc.id);
+    for (const npc of this.createNpcs()) ctx.spawnNpc(npc);
   }
 
   createNpcs(): NpcActor[] {
