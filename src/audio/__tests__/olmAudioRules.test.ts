@@ -321,15 +321,48 @@ describe('olmAudioRules', () => {
           delayCycles: 0,
           height: 110,
         },
+        {
+          spotAnimId: OLM_SPOTANIMS.crystalBurstShatter,
+          target: { kind: 'tile', position: [34, 44] },
+          delayCycles: 0,
+          height: 0,
+        },
       ],
     };
-    player.onEvents([event, { eventId: 11, tick: 30, type: OLM_CRYSTAL_BURST_EVENT, position: [34, 44] }], [34, 44]);
+    player.onEvents([event], [34, 44]);
     expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([
       [1021, 'area', undefined],
       [3821, 'area', undefined],
       [740, 'sfx', undefined],
-      [3821, 'area', 600],
+      [3821, 'area', undefined],
     ]);
+  });
+
+  it("plays a Crystal Burst's 3821 with its shatter, heard within 2 tiles, and nothing at its eruption", () => {
+    const rule = olmAudioRules.encounter_visual.resolve;
+    if (typeof rule !== 'function') throw new Error('Expected a resolver for encounter_visual');
+    // RSProx: 3821 undelayed with every 1338, on its tile, range 2 (291/291).
+    expect(
+      rule({
+        type: 'encounter_visual',
+        eventId: 12,
+        tick: 31,
+        animations: [],
+        projectiles: [],
+        graphics: [
+          {
+            spotAnimId: OLM_SPOTANIMS.crystalBurstShatter,
+            target: { kind: 'tile', position: [34, 44] },
+            delayCycles: 0,
+            height: 0,
+          },
+        ],
+      }),
+    ).toEqual({ kind: 'play', sound: [{ id: 3821, position: [34, 44], range: 2, channel: 'area' }] });
+    // A burst cleared between its eruption and its shatter (a phase jump, the head's death) is silent.
+    const { player, playSpy } = createPlayer();
+    player.onEvents([{ eventId: 11, tick: 30, type: OLM_CRYSTAL_BURST_EVENT, position: [34, 44] }], [34, 44]);
+    expect(playSpy).not.toHaveBeenCalled();
   });
 
   it('plays Left Claw special, Auto-Heal end, phase rise/fall (no 1021), and Fire douse sounds', () => {

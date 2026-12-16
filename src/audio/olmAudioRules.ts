@@ -3,7 +3,6 @@ import {
   OLM_ACID_SPLASH_EVENT,
   OLM_AUTO_HEAL_END_EVENT,
   OLM_CLAW_SPECIAL_EVENT,
-  OLM_CRYSTAL_BURST_EVENT,
   OLM_DOUSE_ITEM_METHOD,
   OLM_EXIT_CRYSTAL_EVENT,
   OLM_FIRE_DOUSED_EVENT,
@@ -173,7 +172,15 @@ export const olmAudioRules: Record<string, SoundRule> = {
 
       for (const graphic of event.graphics) {
         const position = graphic.target.kind === 'tile' ? graphic.target.position : undefined;
-        if (graphic.spotAnimId === OLM_SPOTANIMS.targetedCrystalShatter) {
+        if (graphic.spotAnimId === OLM_SPOTANIMS.crystalBurstShatter) {
+          // On the shatter, not the eruption, so a burst cleared in between is silent (RSProx: every
+          // 1338 sends 3821 undelayed on its tile, 291/291).
+          sounds.push({
+            id: 3821,
+            ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
+            ...(position ? { position, range: 2, channel: 'area' as const } : {}),
+          });
+        } else if (graphic.spotAnimId === OLM_SPOTANIMS.targetedCrystalShatter) {
           sounds.push({
             id: 3821,
             ...(graphic.delayCycles > 0 ? { delayCycles: graphic.delayCycles } : {}),
@@ -202,19 +209,6 @@ export const olmAudioRules: Record<string, SoundRule> = {
       return sounds.length > 0 ? play(sounds) : silent;
     },
     preloadIds: [585, 740, 1021, 1784, 3120, 3749, 3750, 3821, 3887],
-  },
-  [OLM_CRYSTAL_BURST_EVENT]: {
-    resolve: (event) => {
-      if (event.type !== OLM_CRYSTAL_BURST_EVENT) return silent;
-      const position = coordinateFrom(event.position);
-      // A tick after the eruption, as its large crystals go.
-      return play({
-        id: 3821,
-        delayCycles: 30,
-        ...(position ? { position, range: 2, channel: 'area' as const } : {}),
-      });
-    },
-    preloadIds: [3821],
   },
   [OLM_CLAW_SPECIAL_EVENT]: areaSoundRule(OLM_CLAW_SPECIAL_EVENT, 1551, 15),
   [OLM_MAGIC_SPLASH_EVENT]: {
