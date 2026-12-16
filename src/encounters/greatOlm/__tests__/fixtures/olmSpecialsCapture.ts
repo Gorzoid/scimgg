@@ -480,3 +480,38 @@ export const CUT_SHORT_CLENCHES: readonly CapturedCutShortClench[] = [
   {"source":"WyrlE3Pn@7245","clench":7245,"mageHandFall":7275,"grip":7279,"headAttacks":[7281,7289,7297,7305,7313],"specials":[[7285,7369],[7301,7366],[7317,7368]],"throughTick":7320},
   {"source":"TD_ZTlJc@3119","clench":3119,"mageHandFall":3139,"grip":3143,"headAttacks":[3147,3155,3163,3171,3179,3187,3195],"specials":[[3151,7369],[3167,7366],[3183,7368],[3199,7369]],"throughTick":3199},
 ];
+
+// ---------------------------------------------------------------------------------------------
+// Flame Wall leaps: every "You leap away from the flame, getting slightly scorched in the process."
+// in the live kills, each with a type-16 splat on the recorder that tick, the tick the wall's
+// blocking LOCs came (cast + 2 in the late timing, + 1 in the early one). A recorder standing on the
+// wall tile through that tick plays seq `1114` the next tick (5 of 6; `mMv5E4-0` shows none) and is
+// one tile further from the corridor (6 of 6); one stepping off the wall that tick (2 tiles at a
+// run, or 1) carries on along its own path with no `1114` and no forced move.
+// ---------------------------------------------------------------------------------------------
+
+export interface CapturedFlameWallLeap {
+  readonly source: string;
+  readonly wallRows: readonly [south: number, north: number];
+  /** The recorder's tile at the end of the tick before the hit, its start-of-tick tile. */
+  readonly startTile: Coordinate;
+  /** The recorder's tile at the end of the hit's tick. */
+  readonly endTile: Coordinate;
+  /** The recorder's tile at the end of the next tick, after the forced move; null without one. */
+  readonly leapTile: Coordinate | null;
+}
+
+export const FLAME_WALL_LEAP_LINE = 'You leap away from the flame, getting slightly scorched in the process.';
+
+// biome-ignore format: one extracted record per line keeps the fixture reviewable
+export const FLAME_WALL_LEAPS: readonly CapturedFlameWallLeap[] = [
+  {"source":"KTDPcgC9@4845","wallRows":[44,46],"startTile":[36,44],"endTile":[36,44],"leapTile":[36,43]},
+  {"source":"9dFJU_M2@5131","wallRows":[46,48],"startTile":[31,46],"endTile":[31,46],"leapTile":[31,45]},
+  {"source":"ZyQwoX6m@2675","wallRows":[48,50],"startTile":[28,50],"endTile":[28,50],"leapTile":[28,51]},
+  {"source":"d3mGPAE2@4803","wallRows":[38,40],"startTile":[37,40],"endTile":[37,40],"leapTile":[37,41]},
+  {"source":"d3mGPAE2@5398","wallRows":[39,41],"startTile":[37,41],"endTile":[37,41],"leapTile":[37,42]},
+  {"source":"mMv5E4-0@5473","wallRows":[49,51],"startTile":[28,51],"endTile":[28,51],"leapTile":[28,52]},
+  {"source":"Hk6dQthj@6173","wallRows":[45,47],"startTile":[28,45],"endTile":[28,43],"leapTile":null},
+  {"source":"kyaBh0bd@7513","wallRows":[46,48],"startTile":[28,48],"endTile":[28,50],"leapTile":null},
+  {"source":"bjNXGuNO@3094","wallRows":[40,42],"startTile":[29,40],"endTile":[30,39],"leapTile":null},
+];

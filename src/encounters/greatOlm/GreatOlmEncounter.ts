@@ -803,6 +803,8 @@ export class GreatOlmEncounter implements Encounter {
   private lifeSiphons: LifeSiphonState[] = [];
   private flameWalls: FlameWallState[] = [];
   private pendingDouses: PendingDouse[] = [];
+  /** A Flame Wall hit the player this tick; the leap waits for their own turn ({@link finishFlameWallLeap}). */
+  private flameWallLeapDue = false;
   /** The tiles every blocking Flame Wall closes, less its open ones ({@link rebuildBlockedFireTiles}). */
   private readonly blockedFireTiles = new Set<string>();
 
@@ -1046,6 +1048,7 @@ export class GreatOlmEncounter implements Encounter {
     this.lifeSiphons = [];
     this.flameWalls = [];
     this.pendingDouses = [];
+    this.flameWallLeapDue = false;
     this.blockedFireTiles.clear();
   }
 
@@ -1463,8 +1466,11 @@ export class GreatOlmEncounter implements Encounter {
         ctx.tickEvents.emit({ type: OLM_LIFE_SIPHON_HIT_EVENT, position: [...OLM_NPC_SPAWNS[this.side].head] });
       }
     }
-    // A player killed earlier this tick is burned no more.
+    const flameWallLeapDue = this.flameWallLeapDue;
+    this.flameWallLeapDue = false;
+    // A player killed earlier this tick is burned no more, nor leaps.
     if (this.isComplete || !player?.alive) return [];
+    if (flameWallLeapDue) this.finishFlameWallLeap(ctx);
     const visuals = createVisualBatch();
     this.stepDeepBurn(ctx, player, visuals);
     emitEncounterVisual(ctx.tickEvents, visuals);
@@ -3171,7 +3177,7 @@ export class GreatOlmEncounter implements Encounter {
    * capped to the HP the player has at the warp, so eating on the next tick survives it (tick eating;
    * great-olm-policy.md, Portal damage).
    * Olm does not heal from it (recordings: 19 casts). The portal can stand on a Flame Wall's tiles or
-   * its corridor; a warp onto a wall tile that already blocks leaps the player off it at once
+   * its corridor; a warp onto a wall tile that already blocks leaps the player off it
    * ({@link leapOffBlockingWallTile}).
    */
   private stepPortals(
@@ -3308,7 +3314,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Flame Walls, in the later delayed-action timing: at cast + 2 the wall tiles block and a player on one
-   * leaps off it; at cast + 4 a Fire stands on each tile still blocking; at cast + 11 the walls and Fires
+   * is scorched and, unless they step off it, leaps ({@link startFlameWallLeap}); at cast + 4 a Fire stands on each tile still blocking; at cast + 11 the walls and Fires
    * go, scorching a player still on the corridor row (great-olm-facts-spec.md). Douses open their tiles
    * here, as does a Fire gone or dead for any other reason (defensive: Fires cannot be attacked).
    */
@@ -3322,7 +3328,7 @@ export class GreatOlmEncounter implements Encounter {
         fw.blocked = true;
         collisionChanged = true;
         this.rebuildBlockedFireTiles();
-        this.leapOffFlameWall(ctx, fw, damages);
+        this.startFlameWallLeap(ctx, fw, damages);
       }
 
       if (!fw.spawned && age >= FLAME_WALL_FIRE_SPAWN_TICKS) {
@@ -3367,23 +3373,38 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * A player on one of the wall's tiles as it starts to block takes 5-10 typeless and leaps one tile
-   * away from the corridor, or into it where that tile is not open floor (the NE rock `(37, 52)`, the
-   * entrance row's walls; {@link flameWallLeapTile}): a forced move with seq 1114. The
-   * game sends the hit and the chat line on this tick and the forced move the next (RSProx `sub-820`);
-   * the simulator moves the player at once. A portal warp onto a blocking wall tile leaps the same way
-   * ({@link leapOffBlockingWallTile}).
+   * A player on one of the wall's tiles as it starts to block takes 5-10 typeless with the leap line
+   * now, then takes their own step; one still on a blocking wall tile after it leaps off
+   * ({@link finishFlameWallLeap}). Live kills: 6 of 6 players standing on the tile were hit and leapt,
+   * 3 of 3 stepping off were hit, finished their step and did not leap. A portal warp onto a blocking
+   * wall tile leaps the same way ({@link leapOffBlockingWallTile}). One leap a tick, so overlapping
+   * walls hit once.
    */
-  private leapOffFlameWall(ctx: EncounterContext, fw: FlameWallState, damages: EnvironmentalDamage[]): void {
+  private startFlameWallLeap(ctx: EncounterContext, fw: FlameWallState, damages: EnvironmentalDamage[]): void {
     const [px, py] = this.livePlayerPos(ctx);
-    if (!wallBlocksTile(fw, px, py)) return;
+    if (this.flameWallLeapDue || !wallBlocksTile(fw, px, py)) return;
     damages.push({
       baseDamage: this.randomInt(FLAME_WALL_LEAP_DAMAGE.min, FLAME_WALL_LEAP_DAMAGE.max),
       attackType: 'typeless',
       source: 'OlmFlameWall',
     });
     emitGameMessage(ctx.tickEvents, 'You leap away from the flame, getting slightly scorched in the process.');
-    ctx.forceMovePlayer(this.flameWallLeapTile(ctx, fw, [px, py]), { sequenceId: OLM_KNOCKBACK_SEQ });
+    this.flameWallLeapDue = true;
+  }
+
+  /**
+   * After the player's own turn, a leap started this tick moves a player still on a blocking wall tile
+   * one tile away from that wall's corridor, or into it where that tile is not open floor (the NE rock
+   * `(37, 52)`, the entrance row's walls; {@link flameWallLeapTile}): a forced move with seq 1114. The
+   * game sends the forced move the tick after the hit (RSProx `sub-820`); the simulator moves the
+   * player at the end of the hit's tick. A player who stepped off keeps their walk.
+   */
+  private finishFlameWallLeap(ctx: EncounterContext): void {
+    const [px, py] = this.livePlayerPos(ctx);
+    // Walls can overlap (debug triggers), so the one that blocks the tile, not one that opened it.
+    const wall = this.flameWalls.find((fw) => wallBlocksTile(fw, px, py));
+    if (!wall) return;
+    ctx.forceMovePlayer(this.flameWallLeapTile(ctx, wall, [px, py]), { sequenceId: OLM_KNOCKBACK_SEQ });
   }
 
   /**
@@ -3414,15 +3435,15 @@ export class GreatOlmEncounter implements Encounter {
   /**
    * A player warped onto a wall tile that already blocks is pushed out of the wall: by a maintainer's
    * recollection of the live game, not yet confirmed by a capture (open question 32). How is simulator
-   * policy mirroring the leap at cast + 2: on the warp's tick, the same destination, damage and chat
-   * line. A wall that only starts to block this tick is left to its own leap ({@link stepFlameWalls},
-   * later in the band), so the player is moved once, and never ends the tick inside a wall.
+   * policy mirroring the leap at cast + 2: on the warp's tick, the same damage, chat line and
+   * destination (the warp ends the walk, so the player is still there after their turn). A wall that
+   * only starts to block this tick is left to its own leap ({@link stepFlameWalls}, later in the band),
+   * so the player is moved once, and never ends the tick inside a wall.
    */
   private leapOffBlockingWallTile(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
     const [px, py] = this.livePlayerPos(ctx);
-    // Walls can overlap (debug triggers), so the one that blocks the tile, not one that opened it.
     const wall = this.flameWalls.find((fw) => wallBlocksTile(fw, px, py));
-    if (wall) this.leapOffFlameWall(ctx, wall, damages);
+    if (wall) this.startFlameWallLeap(ctx, wall, damages);
   }
 
   /** Opens a doused Fire's tile a tick after the douse and despawns the Fire a tick later. */

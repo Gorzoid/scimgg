@@ -22,6 +22,7 @@ import {
   type OlmSide,
 } from '../constants';
 import type { GreatOlmEncounter } from '../GreatOlmEncounter';
+import { FLAME_WALL_LEAP_LINE, FLAME_WALL_LEAPS } from './fixtures/olmSpecialsCapture';
 import {
   carryItems,
   chatLinesOf,
@@ -351,7 +352,7 @@ describe('Great Olm Flame phase', () => {
     outerEngine.advanceTick([33, 45]);
     expect(outerEngine.getState().playerPosition).toEqual([33, 45]);
 
-    outerEngine.advanceTick([33, 44]);
+    outerEngine.advanceTick([33, 45]);
     expect(outerEngine.getState().playerPosition).toEqual([33, 46]);
     expect(outerEngine.didLastTickDiscardWalkTarget()).toBe(true);
     // A forced move with the knockback seq 1114 (RSProx `sub-820`).
@@ -375,6 +376,32 @@ describe('Great Olm Flame phase', () => {
     neRockEngine.advanceTick([37, 51]);
     expect(neRockEngine.getState().playerPosition).toEqual([37, 50]);
     expect(neRockEngine.didLastTickDiscardWalkTarget()).toBe(true);
+  });
+
+  it.each(
+    FLAME_WALL_LEAPS,
+  )('scorches a player on the wall as it blocks and leaps them only if they stay on it ($source)', (rec) => {
+    // Cast from the corridor on tick 0; the player is on the recorded tile by the end of tick 1 and
+    // on tick 2, as the wall blocks, walks to the recorded end tile (standing still for a leap).
+    const corridor: Coordinate = [rec.startTile[0], (rec.wallRows[0] + rec.wallRows[1]) / 2];
+    const engine = createOlmHazardEngine({ olmAttacks: false, olmSpecials: false }, corridor, 93);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([...rec.startTile]);
+    expect(engine.getState().playerPosition).toEqual(rec.startTile);
+    engine.advanceTick([...rec.endTile]);
+    const events = engine.getLastTickEvents();
+    expect(engine.getState().damageHistory.filter((h) => h.source === 'OlmFlameWall')).toHaveLength(1);
+    expect(chatLinesOf(events)).toEqual([{ text: FLAME_WALL_LEAP_LINE }]);
+    const forcedMoves = events.filter((ev) => ev.type === 'player_forced_move');
+    if (rec.leapTile === null) {
+      expect(engine.getState().playerPosition).toEqual(rec.endTile);
+      expect(forcedMoves).toEqual([]);
+      expect(engine.didLastTickDiscardWalkTarget()).toBe(false);
+    } else {
+      expect(engine.getState().playerPosition).toEqual(rec.leapTile);
+      expect(forcedMoves).toMatchObject([{ from: rec.endTile, to: rec.leapTile, sequenceId: OLM_KNOCKBACK_SEQ }]);
+      expect(engine.didLastTickDiscardWalkTarget()).toBe(true);
+    }
   });
 
   it('never leaps the player onto another wall that still blocks, as two debug walls can overlap', () => {
