@@ -1028,7 +1028,7 @@ export class GreatOlmEncounter implements Encounter {
     this.side = this.chooseSide();
     this.element = this.chooseElement(this.phase);
     this.resetCycleState();
-    this.lastAutoStyle = this.random() < 0.5 ? 'magic' : 'range';
+    this.lastAutoStyle = this.drawAutoStyle();
 
     this.transitionTicks = 0;
     this.risingTicks = 0;
@@ -1644,6 +1644,8 @@ export class GreatOlmEncounter implements Encounter {
     this.element = this.chooseElement(targetPhase);
     this.elementLinePending = this.element !== 'empowered';
     this.resetCycleState();
+    // A fresh head, as at a run start or a rise (a jump to the Head Phase too: it is no P3 head carried on).
+    this.lastAutoStyle = this.drawAutoStyle();
 
     // An attack a replaced part already launched would otherwise land from the new fight: by id, as a
     // part despawned at a head fall still has its attacks in flight.
@@ -1851,6 +1853,11 @@ export class GreatOlmEncounter implements Encounter {
       startHeight: this.headProjectileStartHeight(),
       endHeight,
     });
+  }
+
+  /** A fresh head's auto style: magic or ranged, evenly. */
+  private drawAutoStyle(): 'magic' | 'range' {
+    return this.random() < 0.5 ? 'magic' : 'range';
   }
 
   /**
@@ -2674,6 +2681,9 @@ export class GreatOlmEncounter implements Encounter {
     this.phase = prevPhase === 1 ? 2 : 3;
     this.side = this.side === 'east' ? 'west' : 'east';
     this.element = this.chooseElement(this.phase, prevElement);
+    // The fresh head draws its own auto style (live kills: the autos either side of a rise switch 30/50,
+    // within a phase 500/2,363).
+    this.lastAutoStyle = this.drawAutoStyle();
     this.emitElementLine(ctx);
     this.resetCycleState();
     this.resetCooldowns();

@@ -537,3 +537,17 @@ export const FLAME_WALL_LEAPS: readonly CapturedFlameWallLeap[] = [
   {"source":"kyaBh0bd@7513","wallRows":[46,48],"startTile":[28,48],"endTile":[28,50],"leapTile":null},
   {"source":"bjNXGuNO@3094","wallRows":[40,42],"startTile":[29,40],"endTile":[30,39],"leapTile":null},
 ];
+
+/**
+ * The head's auto style across a P1/P2 rise, with no head attack between the last auto before the fall
+ * and the first after the rise: live kills switch 30 of 50 times (magic to ranged 15, ranged to magic
+ * 15, magic kept 9, ranged kept 11), against 500 of 2,363 consecutive autos within a phase (21.2%, the
+ * 1-in-5 switch); RSProx 4 of 7 (`sub-3282@7160`→`7208` ranged to magic, `@7304`→`7352` magic to ranged,
+ * `sub-3285@16478`→`16526` magic to ranged, `sub-843@1516`→`1562` ranged to magic), and the solo
+ * `OeNrkmq8@3445`→`3595` ranged to magic. The fresh head draws its style anew.
+ */
+export const AUTO_STYLE_ACROSS_RISES = {
+  switches: 30,
+  pairs: 50,
+  withinPhase: { switches: 500, pairs: 2363 },
+} as const;

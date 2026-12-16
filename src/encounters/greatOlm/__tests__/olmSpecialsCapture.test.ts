@@ -35,6 +35,7 @@ import {
   OLM_TARGETED_CRYSTALS_CASTS,
 } from './fixtures/olmCrystalPhaseCapture';
 import {
+  AUTO_STYLE_ACROSS_RISES,
   type CapturedBolt,
   CLAW_SPECIAL_SEQ_TICKS,
   CRYSTAL_BURST_SHATTER_GRAPHIC,
@@ -75,6 +76,7 @@ import {
   graphicsOf,
   headAttackedThisTick,
   isInFloorIndexStrata,
+  LANCE_GEAR,
   olmState,
   projectilesOf,
   restoreArenaGlobalsAfterEach,
@@ -201,6 +203,51 @@ describe('Great Olm specials against the recordings', () => {
       // From the 3217 turn on; before it the simulated head has its own history.
       const from = SOLO_HEAD_TRACE.findIndex((s) => s.tick === 3217);
       expect(heads.slice(from)).toEqual(SOLO_HEAD_TRACE.slice(from).map((s) => s.head));
+    });
+
+    /**
+     * The head's auto style just before its last claw dies and once the next phase is up, for `seeds`
+     * runs from `startPhase` with the head still (so only a rise can change the style).
+     */
+    function stylesAcrossPhaseEnd(startPhase: '1' | '3', seeds: number) {
+      return Array.from({ length: seeds }, (_, i) => {
+        const engine = makeEngine(i + 1, {
+          olmAttacks: false,
+          olmStartPhase: startPhase,
+          olmMageHandDead: startPhase === '1',
+        });
+        const world = Reflect.get(engine, 'worldState') as WorldState;
+        const before = olmState(engine).head.lastAutoStyle;
+        if (startPhase === '3') {
+          // P3 needs both claws down: the Mage Hand first, to a trident cast from the stand.
+          engine.setEquipment({ weapon: 12899 });
+          engine.setSelectedAttackStyleIndex(0);
+          world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+          engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
+          for (let t = 0; t < 20 && olmState(engine).rightClaw.state === 'active'; t++) engine.advanceTick([...STAND]);
+          expect(olmState(engine).rightClaw.state).toBe('crippled');
+        }
+        engine.setEquipment(LANCE_GEAR);
+        engine.setSelectedAttackStyleIndex(0);
+        world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+        engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+        const next = startPhase === '1' ? 2 : 'head';
+        for (let t = 0; t < 120 && olmState(engine).phase !== next; t++) engine.advanceTick([37, 40]);
+        expect(olmState(engine).phase).toBe(next);
+        return { before, after: olmState(engine).head.lastAutoStyle };
+      });
+    }
+
+    it(`draws a fresh head's auto style at a P1/P2 rise (live kills: ${AUTO_STYLE_ACROSS_RISES.switches}/${AUTO_STYLE_ACROSS_RISES.pairs} switch)`, () => {
+      const runs = stylesAcrossPhaseEnd('1', 40);
+      const switches = runs.filter(({ before, after }) => before !== after).length;
+      // Even odds, far from the 1-in-5 switch of an auto within a phase (and none without a draw).
+      expect(switches).toBeGreaterThanOrEqual(12);
+      expect(switches).toBeLessThanOrEqual(28);
+    });
+
+    it('keeps the P3 head and its auto style into the Head Phase', () => {
+      for (const { before, after } of stylesAcrossPhaseEnd('3', 6)) expect(after).toBe(before);
     });
 
     it(`returns the head to its idle seq ${HEAD_ACTION_SEQ_TICKS} ticks after each attack or turn (133/133)`, () => {
