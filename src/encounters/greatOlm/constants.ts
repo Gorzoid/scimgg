@@ -14,7 +14,10 @@ import type { Coordinate } from '../../types/simulation';
 export const GREAT_OLM_KIND = 'great_olm';
 
 export const OLM_CLAW_SPECIAL_EVENT = 'olm_claw_special';
-/** A Crystal Burst erupting at `position` (its sound cue; the eruption has no graphic). */
+/**
+ * A Crystal Burst erupting at `position` (no graphic or sound of its own; its `3821` plays with the
+ * shatter's `1338` a tick later).
+ */
 export const OLM_CRYSTAL_BURST_EVENT = 'olm_crystal_burst';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
 /** The Left Claw's Auto-Heal running its course (its end sound). */
