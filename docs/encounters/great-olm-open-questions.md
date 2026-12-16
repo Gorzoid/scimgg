@@ -3,8 +3,10 @@
 Tracked fidelity gaps, resolved verification items, and follow-ups for `great_olm`.
 
 Evidence sources:
-- **"The recordings"**: outside.wiki encounter recordings (local archive, revisions 242/243): nine
-  raids, one solo (P1 only) and the rest groups of 2–5.
+- **"The recordings"**: outside.wiki encounter recordings (local archive, revisions 242/243): at
+  first nine raids, one solo (`cEhyuva1`, P1 only) and the rest groups of 2–5; the "live kills"
+  cited later are the grown archive, with a complete solo kill (`OeNrkmq8`, P1 to the head's death)
+  and group raids up to raid scale 23.
 - **RuneLogs CoX batch**: 228 Normal-mode Chambers of Xeric Olm encounters from `api.runelogs.com`
   (`content=Chambers of Xeric`), including **101 verified unscaled solo Normal** kills
   (`partySize = 1`, claw HP `~600`, head HP `~800`) plus 2–5 player scaled raids (`212` full 3+ phase
@@ -187,9 +189,11 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
 
 ## Remaining Open Items
 
-8. **Sphere chat colour**: `@mes_hl_blu@` renders as `#0000ff` (`CHAT_HIGHLIGHT_COLORS.blue`), the
-   example expansion in RuneLite's `macroExpand` documentation (provisional); no capture shows the
-   expanded colour, nor a transparent-chatbox variant.
+8. **Sphere chat color (resolved)**: `@mes_hl_blu@` renders as `#3366ff`
+   (`CHAT_HIGHLIGHT_COLORS.blue`): the RSProx captures send the magic sphere line as
+   `<col=3366ff>` (`sub-3282`, `sub-3389`: 3/3), and the aggression and accuracy lines in `ff3045`
+   and `229628`, the colors already used for `@mes_hl_red@` and `@mes_hl_gre@`. It replaces the
+   `#0000ff` of RuneLite's `macroExpand` example. A transparent-chatbox variant is not captured.
 
 9. **Group scaling**: only solo values are implemented: `800` head / `600` claw HP, solo 1-portal
    behavior (`8t` duration vs `9–10t` paired group portals in RSProx `sub-820`), `6t` sphere flight
@@ -248,9 +252,12 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     - *Implemented*: When Right Claw dies (`7352`) while Left Claw lives, Left Claw's solo-grip
       transition (`7363` `crippleFromOpen` or `7364` `crippleFromClench`) is scheduled for Olm's
       next 2-tick heartbeat at least 3 ticks after the Right Claw's fall seq (`3` or `4` ticks). If it lands on a `NULL` or `SPECIAL`
-      step, the Left Claw step on that tick is suppressed without advancing `specialIndex`, and
-      `NULL`/`SPECIAL` swap for the rest of the phase (`+8t` special shift while Head `AUTO`s stay
-      unshifted). Left Claw clenches never shift the special slot.
+      step, the Left Claw step on that tick is suppressed without advancing `specialIndex`, and the
+      step repeats its kind: the next claw step is the same kind (`SPECIAL -> AUTO_2 -> SPECIAL`), so
+      the remaining specials come 8 ticks later while Head `AUTO`s stay unshifted. A claw step on
+      which the Left Claw is clenched repeats its kind the same way, so a full 44-tick clench, which
+      holds six claw steps, shifts nothing, and one cut short by the Mage Hand's death keeps the kind
+      it started on.
     - *Evidence (RSProx all 5 raids + outside.wiki)*:
       - `7352 -> 7363/7364` lands on `nextHeartbeatTick(fall + 3)` on **22/22** Right Claw deaths
         (20/20 RSProx, 2/2 outside.wiki; including `dt = 4` whenever `fall + 3` is off-beat), measured
@@ -266,8 +273,11 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         `7366@7466` + 13 specials at `m16 = 8`), and `sub-3282 P1` (`7364@7140` on `NULL` ->
         no special at `7148`, Crystal Burst `7366@7156`).
       - **0/16** grips landing on `AUTO` (`0/6`) or `2 mod 4` half-beats (`0/10`), and **0/2**
-        Left Claw clenches (`sub-3285 P1` at `16322` `SPECIAL` and `16378` `NULL`), shifted the
+        full Left Claw clenches (`sub-3285 P1` at `16322` `SPECIAL` and `16378` `NULL`), shifted the
         special slot.
+      - Four recorded clenches cut short by the Mage Hand's death kept the kind they started on, the
+        same special coming next (`WyrlE3Pn@7245`, `TD_ZTlJc@3119`, `LN8ExE-X@5275`,
+        `NGECvgVC@4597`), and the rule fits all 68 recorded grips.
 
 14. **Capture-fitted hazard values (partially resolved)**:
     - *Resolved (implemented)*:
@@ -299,17 +309,25 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         last claw's fall seq (`3` or `4` ticks; outside.wiki: 42/42 head falls, 21/21 final
         stands), which determines both `fall + 6` opening polarity (`0 mod 4` fall -> `3`,
         `2 mod 4` fall -> `1`) and whether `rise + 10` shifts the next phase's 4-tick clock by `+2`.
-      - *Head Phase opening*: in all 21 recorded final stands (19 raids, all group) the message and
-        the first Head Phase wave share a tick, `3` (13) or `4` (8) ticks after the last claw's
+      - *Head Phase opening*: in all 21 recorded final stands (19 raids; `OeNrkmq8@4029` is a solo
+        kill's) the message and the first Head Phase wave share a tick, `3` (13) or `4` (8) ticks after the last claw's
         fall seq, on the heartbeat: `1` crystal on an action beat (11), `3` between (10). The head
         acts through the wait, and on that tick already as the Head Phase head (`NGECvgVC@5261`
         casts Life Siphon on it).
       - *Lightning start rows*: a bolt starts on its column's floor row furthest from where it
         heads, the entrance row `y = 34` in the barrier columns `x = 31..34` (10/10 solo bolts
         there; every barrier-column bolt in the group recordings as well).
-      - *Lightning chat*: "You've been electrocuted to the spot!" (untagged) and then
+      - *Lightning chat*: "You've been electrocuted to the spot!" (sent `<col=ff0000>`, RSProx
+        19/19; the recordings strip color tags, so they cannot show it) and then
         `@mes_hl_red@`"You've been injured and can't use protection prayers!" on the hit tick, in
-        all 12 recorded hits (1 solo, 11 group).
+        all 12 recorded hits (1 solo, 11 group). The Targeted Falling Crystals target line is sent
+        `<col=ff0000>` too (RSProx 2/2).
+      - *Lightning bolt count*: 4 bolts in P1/P2 and 5 in P3, each in its own column (live kills:
+        P1 118/118, P2 109/109, P3 140/140 casts; the solo kill's P3 cast `OeNrkmq8@4007` and RSProx
+        at raid scale 1, P3 5/5).
+      - *Falling crystal damage on its tile*: `15–25` (live kills: 62 isolated on-tile hits, the
+        `15`s at `KTDPcgC9@4188` at raid scale 3, `gUS5-fHs@5324` at scale 2 and `wrMmy1fb@10225`
+        at scale 23, with no trend by scale). The 8 tiles around it keep `10–16`.
     - *Still provisional / open*:
       - *Claw fall seq anchor*: the claw's fall seq (`7370` / `7352`) starts on the tick of its
         death (lethal splat and NPC death) or one tick later. The splats on the lethal tick K
@@ -325,9 +343,9 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         21/21 final stands, 48/48 grips); counting every projectile that had not landed by K as
         queued, the simulator's timing matches 41/42 head falls, 19/21 final stands and 46/48
         grips from the death, where starting every fall seq on K matched 35/42, 18/21 and 44/48.
-      - *Life Siphon damage*: kept at `floor(HP / 5) + 1`; exact on 5 of 7 outside.wiki hits (the
-        other two were 1 higher) and corroborated by RSProx head heals (`sub-3282@7504` `preHp = 47
-        -> heal 50 = 5 × 10`; `sub-3389@5044` `preHp = 56 -> heal 60 = 5 × 12`; `outside-fight@5645`
+      - *Life Siphon damage*: kept at `floor(HP / 5) + 1`; exact on 17 of 26 recorded hits (7 one
+        higher, 2 five to six higher; item 24) and corroborated by RSProx head heals
+        (`sub-3282@7504` `preHp = 47 -> heal 50 = 5 × 10`; `sub-3389@5044` `preHp = 56 -> heal 60 = 5 × 12`; `outside-fight@5645`
         `16 -> heal 80`), though `sub-820@9230` (`preHp = 124 -> hit 24, team heal 350`) leaves
         overhealed/group rounding unverified.
       - *Delayed-action timing (Crystal Burst detonation, falling crystal landing, Life Siphon
@@ -340,9 +358,10 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         also land at `+ 3`, Life Siphon pools are re-sent at `+ 2, + 5`, and the head and Left Claw
         seqs return to idle after `2` ticks, and each lightning bolt shows its start tile and the next
         on the cast tick (542/542); in a `+ 4` stretch, `+ 4`, `+ 3, + 6`, `3` and the start tile
-        only (268/268, the solo raid's 40 included)
-        (recorded eruptions: 268 at `+ 3`, all group; 169 at `+ 4`, the solo raid's 3 included;
-        the solo raid is in the `+ 4` timing throughout).
+        only (268/268, `cEhyuva1`'s 40 included)
+        (recorded eruptions: 268 at `+ 3`, all group; 169 at `+ 4`, `cEhyuva1`'s 3 included;
+        that solo P1 raid is in the `+ 4` timing throughout, while the later solo kill `OeNrkmq8`
+        shows both, its head seqs returning after 3 ticks 181 times and after 2 ticks 12 times).
         Both timings come within one Head Phase on an unchanged heartbeat (`NnQw7JNV`: `+ 3` from
         3997, `+ 4` from 4025, `+ 3` again from 4095), so heartbeat parity does not select it; what
         does is unidentified, so the simulator keeps the `+ 4` timing
@@ -358,11 +377,6 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         protection prayer, so whether the red line also comes with none on (or with only
         Redemption, Smite or Retribution) is unrecorded; the simulator sends it only when a
         protection prayer is on at the hit.
-      - *Falling crystal damage*: kept at `16–25` on the tile and `10–16` on the 8 around it, the
-        solo values. The 29 on-tile splats in the outside.wiki recordings attributable to one
-        crystal (the start-of-tick tile its target, a single splat) span `15–25`, the two `15`s
-        both in duos (`gUS5-fHs@5321`, `KTDPcgC9@4184`); none are solo, so whether `15` is the
-        solo minimum or a group value (item 9) is open.
 
 15. **Crystal Burst shove as `exactmove` with knockback animation (implemented)**: Crystal Burst shoves
     are forced moves (`exactmove`), not walked steps and not snapping teleports.
@@ -466,8 +480,12 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     13 and `K + 3` in 8). The simulator now does the same (the fall seq with the head's queued death
     processing, the exit 2 ticks later). The game lets the hazards in flight play out (fresh shatters
     after the death in 22/22 full views; in RSProx `sub-3285` a Flame Wall's walls and Fires stood 6
-    ticks past the head's death, to their expiry); the simulator clears them at the death, the fight
-    being over.
+    ticks past the head's death, to their expiry), though not all still hurt: landed Crystal Bombs
+    stay until their scheduled detonation tick and then go with no `40`, and unlanded ones never
+    show (`f-Q3pySF@6844`, 2 casts in 3 views); a targeted crystal landing on the death tick still
+    hits (`AyZjVdOD@6265+22` for 10, `0cnnUfM1@7303+20` for 8), and later landings hit no one. The
+    simulator clears every hazard at the death, the fight being over, and matches the game on
+    damage, since its landing step runs before the death is adjudicated.
 
 20. **Lightning lockout and Redemption (provisional)**: the lightning hit's protection-prayer
     lockout goes through the engine's shared lockout, which also clears and refuses Redemption. No
@@ -501,12 +519,14 @@ extrapolated because those lifetimes could include healing-hand HP gains. Apply 
 add + 101 policy until there is direct evidence for a different first opportunity. This concerns
 small recurring gains, separate from the pre-final head damage restoration in item 11.
 
-24. **Life Siphon damage and pools (provisional)**: `floor(HP / 5) + 1` matches 6 of the 10 local
-    saps in the current recordings; the 4 misses are each 1 low (`LN8ExE-X@5815+8`: 97 HP → 21;
-    `ZyQwoX6m@2725+8`: 92 → 20). The head heals five times the HP the hit took, capped by the HP the
-    player had. The two pools are always 1–6 columns and 2–9 rows apart in the 23 recorded views,
-    which only 259 of 500 simulated pairs satisfy; the bounds come from that sample (group raids),
-    so the simulator keeps independent random pools.
+24. **Life Siphon damage (provisional)**: `floor(HP / 5) + 1` matches 17 of the 26 recorded hits;
+    7 are one higher (`LN8ExE-X@5815+8`: 97 HP → 21; `ZyQwoX6m@2725+8`: 92 → 20) and 2 are 5–6
+    higher (`AyZjVdOD@6209`, `wrMmy1fb@13152`). It is not a function of the current HP alone: a
+    steady 79 HP gave 16 at `Cd7I0k8V@7790`, and a steady 77 gave 17 at `wrMmy1fb@13024`. Every
+    recorded hit is from a group raid. The head heals five times the HP the hit took, capped by the
+    HP the player had. The two pools are the stratified pick in the
+    [facts](./great-olm-facts-spec.md), one in each half of the floor the head faces (41/41 live
+    casts).
 
 25. **First special after a P3 Left Claw regain (fitted)**: all 3 observable first casts after a
     regain are Crystal Burst (`aubQPjl1`: Lightning 6133, regain 6175, no cast on the 6181 SPECIAL,
@@ -515,11 +535,13 @@ small recurring gains, separate from the pre-final head damage restoration in it
     up, the SPECIAL step during the rise (until regain + 7); the claw neither casts nor grips while it
     rises. Two of the three cases distinguish this from a rotation that keeps running.
 
-26. **Lethal environmental hits show uncapped damage (shared, not changed)**: a lethal portal warp
-    shows a splat of the HP the player had (`kyaBh0bd@5288`: d9 with 14 HP shows 14; `@6304`: d8 with
-    8 HP shows 8); the engine caps the HP at 0 but shows the full hit (45 and 40). This is the shared
-    environmental-damage path, and the evidence is portal-only: it does not settle when the cap
-    applies or whether other hazards do the same. Left as is.
+26. **Lethal environmental hits show uncapped damage (portal resolved; shared, not changed)**: a
+    lethal portal warp shows a splat of the HP the player had (`kyaBh0bd@5288`: d9 with 14 HP shows
+    14; `@6304`: d8 with 8 HP shows 8). The portal part is resolved: its hit is now capped at the HP
+    the player holds at the warp (item 33, `EnvironmentalDamage.hpAtCalculation`), so it shows that
+    HP rather than the full 45 or 40. Other environmental hits still go through the shared path,
+    which caps the HP at 0 but shows the full hit; the evidence is portal-only and does not settle
+    whether other hazards do the same. Left as is.
 
 27. **Trimmed cache**: spotanims `147` and `1337`, seq `7506`, LOC `30028`, NPCs `7556` and `7557`
     and sounds `124`, `200`, `3834` and `3887` are new roots; the trimmed cache must be re-trimmed
@@ -565,10 +587,14 @@ small recurring gains, separate from the pre-final head damage restoration in it
       weights), up to 12 in group raids at hidden scales 2–15 and up to 15 (mostly 13) in `sub-820` at
       hidden scale 53. It probably grows with the hidden scale, but how is not known, and the scale-1
       sample is small.
-    - **The drip's last tick**: RSProx splits. `sub-3285@16906` and `sub-3282@7488` pool the
-      player's tiles on cast + 24, but in `sub-3285@16802` a run on cast + 23 is not pooled on
-      cast + 24, so that drip ends by cast + 23. Nothing captured shows what decides it; the
-      simulator keeps cast + 24 as policy.
+    - **The drip's last tick**: in P1/P2 live kills end it at cast + 20 (20 of 26 drips end
+      exactly there, 5 more are consistent with an end from + 20 to + 23, 1 ends at + 22, and none
+      pools at + 23 or + 24), while the RSProx P1/P2 drips, on Grid Master and Leagues worlds, ran
+      to + 21 and + 22. In P3 and the Head Phase 11 of 22 reach + 24, 10 end at + 23 and 1 at + 21;
+      the two RSProx drips that pool at + 24 (`sub-3282@7488`, `sub-3285@16906`) are P3 ones.
+      Nothing recorded shows what decides between + 23 and + 24, or why the one P1/P2 drip ran to
+      + 22; the simulator ends P1/P2 drips at + 20 and the others at + 24
+      ([policy](./great-olm-policy.md)).
     - **Pool lifetimes**: drip pools stand 15 ticks and spray pools 14 in every capture; whether that
       is one server lifetime seen through different packet timing is not known.
     - **Repeats within a phase**: Mod Ash
@@ -589,11 +615,6 @@ small recurring gains, separate from the pre-final head damage restoration in it
       live (300 simulated Head Phases of 1,200 ticks, a player standing in view).
     - **Life Siphon's own cooldown**: 10 head attacks like the long tier, but the closest pair in live
       kills is 11 attacks (88 ticks) apart, from only 7 pairs, so 11 is not ruled out.
-    - **The phase-start lockout**: the simulator locks out the first 3 head attacks of a phase. In 4 of
-      the 10 live P1s whose first attack came at rise + 13 instead of + 6, an elemental attack was the
-      second attack, at rise + 29, as if the lockout counted the beat at rise + 5 that had no attack.
-      None of the 20 P1s that opened at + 6 had one earlier than the fourth attack. The simulator's
-      first attack always comes at rise + 7, so this does not show in it.
     - **A late special**: in P3 and the Head Phase, an elemental attack eligible for 4 attacks in a
       row without one comes more often than `1/2` on the next (20 of 24 and 9 of 12). P1/P2 shows no
       such rise (68 of 230, against `1/3`), and the samples are small; the simulator keeps a flat
@@ -679,18 +700,25 @@ small recurring gains, separate from the pre-final head damage restoration in it
       all stood off its rows (one cast while a wall stood, two warping before or on the tick of a wall's
       cast); the eight solo RSProx warps (`sub-3282`, `sub-3285`) all come before or after every wall.
       How the push works is simulator policy mirroring the leap, with nothing recorded to settle it: on
-      the warp's tick, one tile away from the corridor (into it where that tile is not open floor or is
-      a wall tile), a forced move with seq `1114`, 5–10 typeless and the leap's chat line, and the walk
-      target dropped. A warp onto a wall tile before it blocks (even a tick after the wall's cast) is
+      the warp's tick 5–10 typeless and the leap's chat line, and at the end of that tick a forced move
+      with seq `1114` one tile away from the corridor (into it where that tile is not open floor or is
+      a wall tile), the warp having dropped the walk target; at most one leap a tick. A warp onto a wall tile before it blocks (even a tick after the wall's cast) is
       left to the ordinary leap at cast + 2, and a warp into the corridor leaves the player there,
       scorched at expiry if still on the row. Acid Spray and Life Siphon tiles are also picked whether
       or not a wall stands on them; no recording has either cast while a wall stands.
     - *A shove onto a wall*: a Crystal Burst erupting on the tick a wall starts to block never shoves
       the player onto that wall in the simulator, so one tick does not move them twice (shoved, then
       leaped); the game's order is unknown ([policy](./great-olm-policy.md)).
-    - *Leap destination*: where the tile one step outward is not open floor (the NE rock `(37, 52)`)
-      the simulator leaps the player into the corridor (or, where overlapping debug walls close that
-      too, onto the nearest open floor tile); no recording shows the game's choice.
+    - *Leap destination*: where the tile one step outward is not open floor the simulator leaps the
+      player into the corridor (or, where overlapping debug walls close that too, onto the nearest
+      open floor tile); no recording shows the game's choice. That is the NE rock `(37, 52)`, and
+      with `corridorY = 36` the row 35 tiles at `x = 28–30` and `35–37`, which have no floor at row
+      34 (only the entrance's `x = 31..34` does).
+    - *Leap timing*: the hit and chat line come on the blocking tick, judged on the start-of-tick
+      tile, and the leap only if the player is still on a blocking wall tile after their own step
+      (live kills: 6/6 standing players leapt, 3/3 stepping off did not and kept their walk). The
+      game sends the forced move a tick later; the simulator moves the player at the end of the
+      blocking tick ([policy](./great-olm-policy.md)).
     - *Trimmed cache*: NPC `7558`, spotanims `1347`–`1349` and `1351`, and sounds `585`, `740`, `1876`
       and `3750` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.
@@ -712,9 +740,12 @@ small recurring gains, separate from the pre-final head damage restoration in it
       (15 at 3 tiles, 30 at 2, a clean 45 at 1 at raid scale 7, and 39 at 1 that killed a player at
       39 HP) and the Wiki's "increasing by an additional 15 damage for every tile closer". No
       recorded player was on a bomb at detonation, though players do stand on landed bombs, so the
-      simulator's 60 there is extrapolated. The RSProx captures read 13 and 26 at raid scales 1 and 54 alike, which are 15
-      and 30 under the 15% damage reduction found for Crystal Burst (item 14), and are not used for
-      damage.
+      simulator's 60 there is extrapolated. The RSProx captures read 13 at raid scale 1 (one hit,
+      `sub-3282@7155`) and 13 and 26 at raid scale 54 (`sub-820`), which are 15 and 30 under the
+      15% damage reduction found for Crystal Burst (item 14), and are not used for damage.
+    - *Bombs at a head fall*: bombs that landed before a P1/P2 head fall still detonate on schedule,
+      on one distinct cast in live kills; no recorded bomb was still in flight at a fall. The
+      simulator lets a bomb in flight land and detonate too.
     - *Targeted crystal damage range*: live kills show 10–20 on 73 of 74 lone hits, pooled across
       observed raid scales 1–23 with no clear scale-dependent difference (lone hits by scale: 1: 2,
       14–19; 2: 17, 9–20; 3: 16, 10–20; 4: 8, 11–18; 5: 8, 10–19; 7: 12, 10–18; 9: 1, 14; 15: 5,
@@ -722,8 +753,9 @@ small recurring gains, separate from the pre-final head damage restoration in it
       Wiki gives "up to 15-20". The simulator rolls 10–20; the minimum at raid scale 1 stays
       provisional on two hits.
     - *Bomb count by raid scale*: the count follows the raid's scale (varbit `9540`), not its party
-      size. It is 1 in P1/P2 and 2 in P3 and the Head Phase at raid scale 1 (RSProx `sub-843`,
-      `sub-3282`, `sub-3285`) and at every scale through 7 in live kills (the counts by scale are in
+      size. It is 1 in P1/P2 and 2 in P3 and the Head Phase at raid scale 1 (P1/P2: RSProx
+      `sub-3282`, `sub-3285`; P3 and the Head Phase: RSProx `sub-843`'s Head Phase cast and the solo
+      kill's P3 casts `OeNrkmq8@3779` and `@4011`) and at every scale through 7 in live kills (the counts by scale are in
       the facts spec), except one P1/P2 cast at scale 3 that threw 2 with the ordinary P1/P2 seq
       `7346` (1 of 76 live P1/P2 casts at scales 2–7), unexplained. Higher scales throw more, always
       one more with the P3/Head Phase seqs: 3 in P3 and the Head Phase at scale 9, 2 and 3 at scale
@@ -744,3 +776,10 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - *Trimmed cache*: spotanims `40`, `246`, `1352` and `1353`, LOC `29766` and sounds `324` and
       `3120` are new roots; the trimmed cache must be re-trimmed (`fetch-cache`) before they show and
       play in a build.
+
+35. **Camera shake jitter (policy)**: the falling crystal waves' `cam_shake` (axes 0–2, random
+    2–5, amplitude 0, rate 0) and its `cam_reset` are captured ([facts](./great-olm-facts-spec.md)),
+    but not how the client turns a random `R` into each cycle's offset. The simulator draws a hashed
+    offset within `±R` each client cycle, as for Sol Heredit's landing
+    ([policy](./great-olm-policy.md)). An in-game side-by-side or a client-side frame capture would
+    settle it.
