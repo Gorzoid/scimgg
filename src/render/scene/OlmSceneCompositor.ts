@@ -64,6 +64,15 @@ const OLM_STALE_CUE_SPOT_ANIM_IDS: ReadonlySet<number> = new Set(
   OLM_SPOT_ANIM_IDS.filter((id) => id !== OLM_SPOTANIMS.exitCrystalShatter && id !== OLM_SPOTANIMS.lifeSiphonHit),
 );
 
+/**
+ * The arena's floor per active wall, without Flame Walls: the overlays' tiles. Built once, since
+ * `buildOlmArenaConfig` also builds the room's collision map, which only the simulation needs.
+ */
+const OLM_FLOOR_TILES: Readonly<Record<OlmSide, ReadonlySet<string>>> = {
+  east: new Set(buildOlmArenaConfig('east').walkableTiles),
+  west: new Set(buildOlmArenaConfig('west').walkableTiles),
+};
+
 /** Full 5×5 tile half-extent (`2.5 * 128 = 320` OSRS units) for Olm claw clickboxes. */
 const OLM_CLAW_CLICKBOX_HALF_EXTENT = (OLM_SIZE * 128) / 2;
 const DEFAULT_OLM_CLAW_CLICKBOX_HEIGHT = 128;
@@ -370,10 +379,10 @@ export class OlmSceneCompositor extends SceneCompositor {
       const toCoord = (p: { readonly x: number; readonly y: number }): Coordinate => [p.x, p.y];
       // Every arena tile on the corridor row scorches at expiry, the active Shadow alcove included.
       const flameCorridorTiles: Coordinate[] = [];
-      const arenaTiles = state.flameWalls.length > 0 ? buildOlmArenaConfig(state.side).walkableTiles : null;
+      const floor = OLM_FLOOR_TILES[state.side];
       for (const fw of state.flameWalls) {
         for (let x = OLM_WEST_ALCOVE[0]; x <= OLM_EAST_ALCOVE[0]; x++) {
-          if (arenaTiles?.has(`${x},${fw.corridorY}`)) flameCorridorTiles.push([x, fw.corridorY]);
+          if (floor.has(`${x},${fw.corridorY}`)) flameCorridorTiles.push([x, fw.corridorY]);
         }
       }
       // Painted in this order (2D draws same-z commands in queue order): the Flame corridor's wide tint
@@ -394,11 +403,11 @@ export class OlmSceneCompositor extends SceneCompositor {
     }
 
     if (visuals.showFovOverlay && state.head.state === 'active') {
-      const walkable = buildOlmArenaConfig(state.side).walkableTiles;
+      const floor = OLM_FLOOR_TILES[state.side];
       const fovTiles: Coordinate[] = [];
       for (let x = OLM_WEST_ALCOVE[0]; x <= OLM_EAST_ALCOVE[0]; x++) {
         for (let y = OLM_ENTRANCE_Y; y <= OLM_ARENA_RECT.maxY; y++) {
-          if (!walkable?.has(`${x},${y}`)) continue;
+          if (!floor.has(`${x},${y}`)) continue;
           if (isInOlmFov(state.headDirection, state.side, [x, y])) {
             fovTiles.push([x, y]);
           }

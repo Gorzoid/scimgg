@@ -12,7 +12,12 @@ import {
   WATER_STRIKE_RUNES,
 } from '../../../encounters/greatOlm/__tests__/olmTestHelpers';
 import { asReplayVersion1Frame } from '../../../encounters/greatOlm/__tests__/recordedOlmFrames';
-import { OLM_NPC_SPAWNS, OLM_WALL_LOC_PLACEMENTS } from '../../../encounters/greatOlm/constants';
+import {
+  buildOlmArenaConfig,
+  isInOlmFov,
+  OLM_NPC_SPAWNS,
+  OLM_WALL_LOC_PLACEMENTS,
+} from '../../../encounters/greatOlm/constants';
 import { OLM_SIDE_KEY, OLM_START_PHASE_KEY } from '../../../encounters/greatOlm/controls';
 import { GreatOlmEncounter } from '../../../encounters/greatOlm/GreatOlmEncounter';
 import {
@@ -63,6 +68,12 @@ import { getEncounterRenderConfig } from '../encounterRenderConfig';
 import { type NpcActorResolver, pickNpcsAtScreen } from '../npcPick';
 import { OlmSceneCompositor } from '../OlmSceneCompositor';
 import type { NpcHitTestData, RenderContext, SceneOptions } from '../types';
+
+// Counted, not changed: the overlays must not build the arena (and its collision map) every frame.
+vi.mock('../../../encounters/greatOlm/constants', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../encounters/greatOlm/constants')>();
+  return { ...actual, buildOlmArenaConfig: vi.fn(actual.buildOlmArenaConfig) };
+});
 
 restoreArenaGlobalsAfterEach();
 
@@ -1066,6 +1077,43 @@ describe('OlmSceneCompositor stale cues', () => {
       );
     expect(at(stand)).toHaveLength(1);
     expect(at(alcove)).toHaveLength(painted);
+    compositor.dispose();
+  });
+
+  it("paints the Flame corridor and the Head's FOV from the arena's floor without rebuilding the arena", () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'east', olmStartPhase: '1', olmShowFov: true },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+    engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    expect(state.encounter.state.flameWalls).toEqual([{ corridorY: 44 }]);
+    const compositor = new OlmSceneCompositor();
+    const tilesOf = (meshKeyFill: { readonly a: number }) => {
+      const queue = createQueue();
+      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, state, 0, true, {});
+      return queue.commands.flatMap((cmd) =>
+        cmd.kind === 'poly2d' && cmd.fill && 'a' in cmd.fill && cmd.fill.a === meshKeyFill.a
+          ? [`${cmd.points[0]!.x / 10},${cmd.points[0]!.y / 10}`]
+          : [],
+      );
+    };
+    vi.mocked(buildOlmArenaConfig).mockClear();
+    const floor = new Set(buildOlmArenaConfig('east').walkableTiles);
+    // The corridor (alpha 0.24) is every floor tile of its row; the FOV (alpha 0.11) every floor tile in it.
+    expect(new Set(tilesOf({ a: 0.24 }))).toEqual(new Set([...floor].filter((key) => key.endsWith(',44'))));
+    const { headDirection } = state.encounter.state;
+    const inFov = [...floor].filter((key) => {
+      const [x, y] = key.split(',').map(Number);
+      return isInOlmFov(headDirection, 'east', [x!, y!]);
+    });
+    expect(inFov.length).toBeGreaterThan(0);
+    expect(new Set(tilesOf({ a: 0.11 }))).toEqual(new Set(inFov));
+    // Once above, for the expectation; never by the overlays.
+    expect(buildOlmArenaConfig).toHaveBeenCalledTimes(1);
     compositor.dispose();
   });
 
