@@ -190,6 +190,15 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
         attackKind: firstHit.attackKind,
         accurate: accuracySucceeded,
         rolledDamage: firstHit.damage,
+        ...(remainingHits.length === 0
+          ? {}
+          : {
+              additionalHits: remainingHits.map((hit) => ({
+                attackType: hit.style,
+                accurate: !forcedMiss && hit.accurate,
+                rolledDamage: hit.damage,
+              })),
+            }),
         ...(input.spellId === undefined ? {} : { spellId: input.spellId }),
       });
     },

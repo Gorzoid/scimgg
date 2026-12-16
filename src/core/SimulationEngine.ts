@@ -976,6 +976,7 @@ export class SimulationEngine {
       outgoingDamageMultiplier: resolveDynamic(rules?.outgoingDamageMultiplier, ctx),
       specDamageMultiplier: resolveDynamic(rules?.specialAttacks?.damageMultiplier, ctx),
       resolveTargetHitDamage: this.targetHitResolver(),
+      resolveCreditedTargetHits: rules?.resolveCreditedTargetHits === true,
       npcHitProtectionOverride: this.npcHitProtectionRule(),
       onDamageApplied: (info) => this.onCombatDamageApplied(info),
       onSourceSelfDamageApplied: () => this.tryRedemption(this.worldState.tick),

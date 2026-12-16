@@ -237,6 +237,8 @@ export interface TargetHitParams {
    * spells), so an encounter can match a hit to its launch; an undelayed hit's is the tick it lands.
    */
   readonly launchTick: number;
+  /** Set on a hit of the player's thrall, which is asked about only under `resolveCreditedTargetHits`. */
+  readonly via?: 'thrall';
 }
 
 /** A queued NPC hit on the player at its prayer check, as `EncounterEngineRules.npcHitProtectionOverride` sees it. */
@@ -259,6 +261,8 @@ export interface CombatBridge {
   specDamageMultiplier?: number;
   /** The encounter's `EncounterEngineRules.resolveTargetHitDamage`, bound to its context. */
   resolveTargetHitDamage?(hit: TargetHitParams): TargetHitResolution;
+  /** The encounter's `EncounterEngineRules.resolveCreditedTargetHits`. */
+  resolveCreditedTargetHits?: boolean;
   /** The encounter's `EncounterEngineRules.npcHitProtectionOverride`, bound to its context. */
   npcHitProtectionOverride?(hit: NpcHitPrayerCheck): PrayerReduction | null;
   getAttackSpeed?(attacker: ActorBase): number;
@@ -1233,9 +1237,12 @@ export class CombatSystem {
       rolledDamage === scaleRoll(attack.maxDamage);
 
     let blockStatDrains = false;
+    // A thrall's hit, credited to the player: the encounter's target-hit rule sees it only if it asks to.
+    const thrallHit =
+      !this.isPlayerActor(source) && isPlayerCredited({ sourceId: source.id, creditedToId: attack.creditedToId });
     if (
       damageMode === 'standard' &&
-      this.isPlayerActor(source) &&
+      (this.isPlayerActor(source) || (thrallHit && bridge.resolveCreditedTargetHits === true)) &&
       this.isNpcActor(target) &&
       bridge.resolveTargetHitDamage
     ) {
@@ -1246,6 +1253,7 @@ export class CombatSystem {
         damage: baseDamage,
         accurate: attack.accuracySucceeded,
         launchTick,
+        ...(thrallHit ? { via: 'thrall' as const } : {}),
       });
       if (targetHit.kind === 'heal') {
         this.applyHealingImpact(world, source, target, attack, bridge, targetHit.amount);
@@ -1425,13 +1433,13 @@ export class CombatSystem {
   }
 
   /**
-   * A player hit the target absorbs as healing (`EncounterEngineRules.resolveTargetHitDamage`): it
-   * heals the target instead of damaging it, showing a block splat when that heals nothing, and is
+   * A player (or credited thrall) hit the target absorbs as healing (`EncounterEngineRules.resolveTargetHitDamage`):
+   * it heals the target instead of damaging it, showing a block splat when that heals nothing, and is
    * reported as a 0-damage hit. Like a zero impact it has no further effect.
    */
   private applyHealingImpact(
     world: WorldState,
-    source: PlayerActor,
+    source: ActorBase,
     target: NpcActor,
     attack: AttackResolution,
     bridge: CombatBridge,
@@ -1469,6 +1477,8 @@ export class CombatSystem {
       hpBefore,
       hpAfter: target.vitals.hp,
       expectedHit: attack.expectedHit,
+      ...(this.isNpcActor(source) ? { sourceNpcTypeId: source.npcTypeId } : {}),
+      ...(attack.creditedToId === undefined ? {} : { creditedToId: attack.creditedToId }),
     });
   }
 

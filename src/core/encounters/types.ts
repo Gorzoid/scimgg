@@ -168,6 +168,13 @@ export interface EncounterEngineRules {
    */
   resolveTargetHitDamage?(hit: TargetHitParams, ctx: EncounterEngineContext): TargetHitResolution;
   /**
+   * Also resolve hits credited to the player through `resolveTargetHitDamage` (the player's thrall's,
+   * marked `via: 'thrall'`). Off by default: a thrall's hit is otherwise left as it rolled. The hit
+   * keeps its own roll, so a thrall's 0 stays 0 (no player minimum), and a `heal` resolution heals the
+   * target as for a player hit.
+   */
+  readonly resolveCreditedTargetHits?: boolean;
+  /**
    * How the protection prayer judged against a queued NPC hit on the player reduces it, in place of the
    * attack's own `prayerReduction`. Asked once per hit, on its prayer-check tick
    * (`AttackResolution.prayerCheckAt`), in the player's hit-queue pass, so `ctx` holds the NPCs after this
@@ -549,10 +556,24 @@ export interface EncounterPlayerAttackStartedInfo {
    */
   readonly accurate: boolean;
   readonly rolledDamage: number;
+  /**
+   * The attack's later hits on this same target, in landing order, with the launch-time meaning of
+   * `accurate` and `rolledDamage` above: a Scythe of vitur's second and third hits, the later splats of a
+   * claw special, a second hit that rolls its own accuracy. Absent for a single hit. Other targets' hits
+   * (a Burst, a Sweep) are not here. It is still one launch: an encounter that counts attacks counts it once.
+   */
+  readonly additionalHits?: readonly EncounterPlayerAttackHitRoll[];
   /** The spell cast, by its catalog name, when the attack is one. */
   readonly spellId?: string;
   /** See {@link EncounterPlayerAttackInfo.via}. */
   readonly via?: 'thrall';
+}
+
+/** One more hit of a launch on its target; see {@link EncounterPlayerAttackStartedInfo.additionalHits}. */
+export interface EncounterPlayerAttackHitRoll {
+  readonly attackType: DamageType;
+  readonly accurate: boolean;
+  readonly rolledDamage: number;
 }
 
 export interface NpcAttackRequest {

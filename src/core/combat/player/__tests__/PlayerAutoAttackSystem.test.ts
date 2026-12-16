@@ -1150,6 +1150,49 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
     ]);
   });
 
+  it('tells the encounter about every Scythe hit on its target in the one launch notification', () => {
+    const world = makeWorld(10, { size: 3, formulaStats: FIRST_PARTY_TARGET_STATS });
+    const player = getRequiredPlayer(world);
+    player.equipment = { weapon: SCYTHE_OF_VITUR };
+    player.equipmentStats = createEmptyStats();
+    // Accuracy then damage per hit: [miss, hit for 5, miss], as solo OeNrkmq8@3811's [0, 14, 0].
+    const random = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(0.999_999)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.999)
+      .mockReturnValueOnce(0.999_999)
+      .mockReturnValue(0);
+    const deps = { ...makeDeps(world, new CombatSystem()), random, onPlayerAttackStarted: vi.fn() };
+
+    processPlayerAutoAttack(player, deps);
+
+    expect(deps.onPlayerAttackStarted).toHaveBeenCalledOnce();
+    expect(deps.onPlayerAttackStarted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: 'yama',
+        attackType: 'melee',
+        accurate: false,
+        additionalHits: [
+          { attackType: 'melee', accurate: true, rolledDamage: 5 },
+          { attackType: 'melee', accurate: false, rolledDamage: 0 },
+        ],
+      }),
+    );
+  });
+
+  it('reports no additional hits for a single-hit attack', () => {
+    const world = makeWorld(10);
+    const player = getRequiredPlayer(world);
+    player.equipment = { weapon: AGS };
+    const deps = { ...makeDeps(world, new CombatSystem()), onPlayerAttackStarted: vi.fn() };
+
+    processPlayerAutoAttack(player, deps);
+
+    expect(deps.onPlayerAttackStarted).toHaveBeenCalledOnce();
+    expect(deps.onPlayerAttackStarted.mock.calls[0]?.[0]).not.toHaveProperty('additionalHits');
+  });
+
   it('resolves Dual macuahuitl hit one at base impact and queues hit two one tick later with its own accuracy', () => {
     const world = makeWorld(10, { size: 3, formulaStats: FIRST_PARTY_TARGET_STATS });
     const player = getRequiredPlayer(world);
