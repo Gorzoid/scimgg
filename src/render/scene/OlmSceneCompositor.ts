@@ -1,6 +1,7 @@
 import type { LocWithType } from '../../cache/CacheManager';
 import { isGreatOlmSnapshot } from '../../core/encounters/snapshot';
 import type { EncounterGraphicCue } from '../../core/events/encounterVisual';
+import { olmCameraShake } from '../../encounters/greatOlm/cameraShake';
 import {
   buildOlmArenaConfig,
   isInOlmFov,
@@ -45,7 +46,7 @@ import {
 } from '../environment/locPlacement';
 import { resolveSeqFrameIndex } from '../graphics/SceneObjectRenderer';
 import { SceneCompositor } from './SceneCompositor';
-import type { NpcHitTestData, RenderContext } from './types';
+import type { NpcHitTestData, RenderContext, SceneCutsceneFrame } from './types';
 
 const CLIENT_TICKS_PER_GAME_TICK = GAME_TICK_MS / CLIENT_TICK_MS;
 /** Sub-model 0 of LOC 29881 is Olm's animated head (sub-model 1 is the static cave wall). */
@@ -183,6 +184,15 @@ export class OlmSceneCompositor extends SceneCompositor {
       : null;
     this.currentInterpolatedTick = ctx.interpolatedTick;
     return super.build(ctx, projection, viewport);
+  }
+
+  /** The falling-crystal waves' shake of the player's own camera (`olmCameraShake`); no fade or scripted view. */
+  getCutsceneFrame(state: SimulationState, interpolatedTick: number): SceneCutsceneFrame | null {
+    if (!isGreatOlmSnapshot(state.encounter)) return null;
+    const shake = olmCameraShake(olmPresentationState(state.encounter.state), state.currentTick, interpolatedTick);
+    if (!shake) return null;
+    // OSRS axes 0-2 are east, height (negative up) and north.
+    return { fadeOpacity: 0, camera: null, orbitShake: { x: shake[0] / 128, y: shake[2] / 128, z: -shake[1] / 128 } };
   }
 
   /**
