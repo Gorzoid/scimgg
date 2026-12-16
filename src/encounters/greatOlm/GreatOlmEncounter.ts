@@ -268,8 +268,11 @@ const OLM_ACID_SPRAY_COUNT_WEIGHTS: readonly (readonly [count: number, weight: n
   [10, 1],
 ];
 const OLM_ACID_DRIP_MESSAGE = 'The Great Olm has smothered you in acid. It starts to drip off slowly.';
-/** Sent as `<col=ff0000>` (RSProx). */
-const OLM_ACID_DRIP_MESSAGE_COLOR = '#ff0000';
+/**
+ * Lines Olm sends as `<col=ff0000>` (RSProx): Acid Drip's, the Targeted Falling Crystals target line
+ * (2/2) and the lightning hit's "You've been electrocuted to the spot!" (19/19).
+ */
+const OLM_RED_LINE_COLOR = '#ff0000';
 /** Lightning bolt damage, typeless: 5–15 in P1/P2, 5–16 (floor(15 * 1.08)) in P3 (90 solo/group Normal RuneLogs single hits). */
 const OLM_LIGHTNING_MIN_DAMAGE = 5;
 const OLM_LIGHTNING_MAX_DAMAGE_P1_P2 = 15;
@@ -2137,7 +2140,7 @@ export class GreatOlmEncounter implements Encounter {
   /** Acid Drip: a spit at the player on an auto's flight, the red chat line, then pools ({@link stepAcidPools}). */
   private fireAcidDrip(player: PlayerActor, ctx: EncounterContext, visuals: VisualBatch): void {
     this.startAcidDrip(ctx.tick);
-    emitGameMessage(ctx.tickEvents, OLM_ACID_DRIP_MESSAGE, OLM_ACID_DRIP_MESSAGE_COLOR);
+    emitGameMessage(ctx.tickEvents, OLM_ACID_DRIP_MESSAGE, OLM_RED_LINE_COLOR);
     const dist = chebyshevDistance(olmMouthTile(this.side, this.headDirection), ctx.playerPos);
     this.pushHeadProjectile(
       visuals,
@@ -2249,11 +2252,7 @@ export class GreatOlmEncounter implements Encounter {
     this.targetedCrystalsRemaining = OLM_TARGETED_CRYSTAL_DROPS;
     this.nextTargetedCrystalTick = ctx.tick + OLM_TARGETED_CRYSTAL_FIRST_DROP_TICKS;
     emitGameMessage(ctx.tickEvents, 'The Great Olm sounds a cry...');
-    emitGameMessage(
-      ctx.tickEvents,
-      'The Great Olm has chosen you as its target - watch out!',
-      CHAT_HIGHLIGHT_COLORS.red,
-    );
+    emitGameMessage(ctx.tickEvents, 'The Great Olm has chosen you as its target - watch out!', OLM_RED_LINE_COLOR);
     ctx.tickEvents.emit({
       type: OLM_TARGETED_CRYSTALS_CAST_EVENT,
       position: [...olmMouthTile(this.side, this.headDirection)],
@@ -3160,9 +3159,10 @@ export class GreatOlmEncounter implements Encounter {
         disablesProtectionPrayersForTicks: OLM_LIGHTNING_PRAYER_LOCKOUT_TICKS,
       });
       ctx.bindPlayerMovementUntil(ctx.tick + olmLightningBindTicks(this.phase));
-      // Untagged, then red (12/12 recorded hits). Every recorded hit dropped a protection prayer, so
-      // the injury line is sent only when there is one to drop (great-olm-open-questions.md 14).
-      emitGameMessage(ctx.tickEvents, "You've been electrocuted to the spot!");
+      // `<col=ff0000>` (RSProx 19/19), then the injury line in `@mes_hl_red@` (live kills 41/41), in that
+      // order in all 12 recorded hits. Every recorded hit dropped a protection prayer, so the injury line
+      // is sent only when there is one to drop (great-olm-open-questions.md 14).
+      emitGameMessage(ctx.tickEvents, "You've been electrocuted to the spot!", OLM_RED_LINE_COLOR);
       if (player.activePrayer !== null && PROTECTION_PRAYERS.has(player.activePrayer)) {
         emitGameMessage(
           ctx.tickEvents,

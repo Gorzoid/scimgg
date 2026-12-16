@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chebyshevDistance } from '../../../core/coordinates';
 import type { EncounterGraphicCue, NpcProjectileCue } from '../../../core/events/encounterVisual';
-import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import { OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID, OLM_SPOTANIMS } from '../../../npcs/olm/constants';
@@ -56,7 +55,8 @@ describe('Great Olm Crystal phase', () => {
     const snap = olmState(engine);
     expect(chatLinesOf(castEvents).filter((line) => line.text.includes('Great Olm'))).toEqual([
       { text: 'The Great Olm sounds a cry...' },
-      { text: 'The Great Olm has chosen you as its target - watch out!', color: CHAT_HIGHLIGHT_COLORS.red },
+      // `<col=ff0000>` (RSProx 2/2).
+      { text: 'The Great Olm has chosen you as its target - watch out!', color: '#ff0000' },
     ]);
     // Its launch sound's origin: the mouth tile (RSProx: every cast).
     expect(castEvents.filter((ev) => ev.type === OLM_TARGETED_CRYSTALS_CAST_EVENT).map(positionOf)).toEqual([

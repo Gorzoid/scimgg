@@ -388,9 +388,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(hit?.tick).toBe(3);
     expect(hit?.baseDamage).toBeGreaterThanOrEqual(minDmg);
     expect(hit?.baseDamage).toBeLessThanOrEqual(maxDmg);
-    // With a protection prayer on, the red injury line follows (12/12 recorded hits, each protected).
+    // In `<col=ff0000>` (RSProx 19/19); with a protection prayer on, the red injury line follows (12/12
+    // recorded hits, each protected).
     expect(chatLinesOf(stepOut.getLastTickEvents())).toEqual([
-      { text: "You've been electrocuted to the spot!" },
+      { text: "You've been electrocuted to the spot!", color: '#ff0000' },
       { text: "You've been injured and can't use protection prayers!", color: CHAT_HIGHLIGHT_COLORS.red },
     ]);
     // Bound from the hit tick: this tick's step is held too.
@@ -432,7 +433,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         // with the element's rise line on this first tick.
         expect(chatLinesOf(e.getLastTickEvents())).toEqual([
           ...(phase === '1' ? riseLine(olmState(e).element) : []),
-          { text: "You've been electrocuted to the spot!" },
+          { text: "You've been electrocuted to the spot!", color: '#ff0000' },
         ]);
       }
     }
@@ -1264,7 +1265,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(launched.stats.prayer.current).toBeLessThanOrEqual(Math.ceil(statBefore / 2));
     expect(chatLinesOf(engine.getLastTickEvents())).toContainEqual({
       text: 'The Great Olm fires a sphere of magical power your way. Your prayers have been sapped.',
-      color: CHAT_HIGHLIGHT_COLORS.blue,
+      // `<col=3366ff>` (RSProx 3/3), which `@mes_hl_blu@` is taken to resolve to.
+      color: '#3366ff',
     });
     const sphereProjectile = engine
       .getLastTickEvents()

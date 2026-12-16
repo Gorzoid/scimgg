@@ -119,9 +119,10 @@ export const SOLO_LIGHTNING_WAVES: readonly CapturedLightningWave[] = [
 /**
  * The one solo hit (`cEhyuva1@3051`, wave `@3041`): the column-36 northbound bolt reached row 45
  * on `T + 10`, the player's start-of-tick (and end-of-tick) tile. Protect from Magic was on through
- * `T + 9` and off from the hit tick. The two lines came in this order, the first untagged and the
- * second `@mes_hl_red@`, in all 12 recorded hits (each with a protection prayer on; none recorded
- * without one).
+ * `T + 9` and off from the hit tick. The two lines came in this order in all 12 recorded hits (each
+ * with a protection prayer on; none recorded without one), the second as `@mes_hl_red@` (41/41 in the
+ * live kills). The recordings strip `<col>` tags, so the first line's `<col=ff0000>` is the RSProx
+ * captures' (19/19).
  */
 export const SOLO_LIGHTNING_HIT = {
   source: 'cEhyuva1@3051',
@@ -131,7 +132,7 @@ export const SOLO_LIGHTNING_HIT = {
   startTile: [36, 45] as Coordinate,
   amount: 5,
   messages: [
-    "You've been electrocuted to the spot!",
+    "<col=ff0000>You've been electrocuted to the spot!",
     "@mes_hl_red@You've been injured and can't use protection prayers!",
   ],
 } as const;

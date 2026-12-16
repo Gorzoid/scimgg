@@ -100,10 +100,15 @@ function messagesOf(events: readonly GameEvent[]): string[] {
   return chatLinesOf(events).map((line) => line.text);
 }
 
-/** A recorded chat line as the simulator sends it: the colour tag becomes the segment's colour. */
+/**
+ * A recorded chat line as the simulator sends it: the colour tag (`@mes_hl_red@` or `<col=rrggbb>`)
+ * becomes the segment's colour.
+ */
 function fromRecordedChat(line: string): ChatLine {
   const tag = '@mes_hl_red@';
-  return line.startsWith(tag) ? { text: line.slice(tag.length), color: CHAT_HIGHLIGHT_COLORS.red } : { text: line };
+  if (line.startsWith(tag)) return { text: line.slice(tag.length), color: CHAT_HIGHLIGHT_COLORS.red };
+  const col = /^<col=([0-9a-f]{6})>/.exec(line);
+  return col ? { text: line.slice(col[0].length), color: `#${col[1]}` } : { text: line };
 }
 
 const sourceTileOf = (projectile: NpcProjectileCue): Coordinate => [
@@ -544,7 +549,7 @@ describe('Great Olm specials against the recordings', () => {
       expect(engine.getState().activePrayer).toBeNull();
     });
 
-    it('sends the recorded lines in order with the hit, the injury line in red (12/12 hits, each with a protection prayer on)', () => {
+    it('sends the recorded lines in order with the hit, both red (12/12 hits, each with a protection prayer on)', () => {
       const { events } = lightningHit();
       expect(chatLinesOf(events)).toEqual(SOLO_LIGHTNING_HIT.messages.map(fromRecordedChat));
     });
