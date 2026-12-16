@@ -11,6 +11,7 @@ import {
   restoreArenaGlobalsAfterEach,
   WATER_STRIKE_RUNES,
 } from '../../../encounters/greatOlm/__tests__/olmTestHelpers';
+import { asReplayVersion1Frame } from '../../../encounters/greatOlm/__tests__/recordedOlmFrames';
 import { OLM_NPC_SPAWNS, OLM_WALL_LOC_PLACEMENTS } from '../../../encounters/greatOlm/constants';
 import { OLM_SIDE_KEY, OLM_START_PHASE_KEY } from '../../../encounters/greatOlm/controls';
 import { GreatOlmEncounter } from '../../../encounters/greatOlm/GreatOlmEncounter';
@@ -1014,6 +1015,29 @@ describe('OlmSceneCompositor stale cues', () => {
     };
     expect(bombPolygons(state)).toHaveLength(1);
     expect(bombPolygons({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
+    compositor.dispose();
+  });
+
+  it('reads a frame from a replayVersion 1 or 2 recording, before the specials, as one without hazards', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1', olmShowFov: true },
+    });
+    engine.advanceTick([32, 44]);
+    const current = engine.getState();
+    const recorded = asReplayVersion1Frame(current);
+    const compositor = new OlmSceneCompositor();
+    // No cue cut: every cue plays.
+    expect(compositor['encounterEffectFilter'](recorded)).toBeUndefined();
+    const overlays = (frame: typeof current) => {
+      const queue = createQueue();
+      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, frame, 0, true, {});
+      return queue.commands;
+    };
+    // The Head's FOV, which the frame still carries.
+    expect(overlays(current).length).toBeGreaterThan(0);
+    expect(overlays(recorded)).toEqual(overlays(current));
     compositor.dispose();
   });
 

@@ -36,6 +36,7 @@ import {
   OLM_WALL_LOC_PLACEMENTS,
   type OlmSide,
 } from './constants';
+import { olmPresentationState } from './presentationState';
 
 /** Each part's wall objects by the kind the snapshot publishes (`OlmPartLoc`). */
 const OLM_PART_LOC_IDS = {
@@ -119,7 +120,7 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
     const snapshot = context.state.encounter;
     if (snapshot.kind !== GREAT_OLM_KIND) return [];
 
-    const s = snapshot.state;
+    const s = olmPresentationState(snapshot.state);
     const specs: SceneObjectSpec<SceneObjectLocData>[] = [];
 
     const activeSide = s.side;
@@ -174,7 +175,7 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
     );
 
     // Always placed unrotated (RSProx: shape 10, rotation 0 on every pool).
-    for (const pool of s.acidPools ?? []) {
+    for (const pool of s.acidPools) {
       specs.push(
         makeLocSpec(`olm-acid-${pool.x}-${pool.y}`, OLM_ACID_POOL_LOC_ID, pool.x, pool.y, 0, {
           classification: 'groundDecal',
@@ -195,7 +196,7 @@ export class OlmSceneObjectController implements SceneObjectController<Simulatio
       );
     }
 
-    for (const bomb of s.crystalBombs ?? []) {
+    for (const bomb of s.crystalBombs) {
       specs.push(makeLocSpec(`olm-cbomb-${bomb.x}-${bomb.y}`, OLM_CRYSTAL_BOMB_LOC_ID, bomb.x, bomb.y, 0));
     }
 

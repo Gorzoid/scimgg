@@ -3,19 +3,24 @@ import { isGreatOlmSnapshot } from '../../../core/encounters/snapshot';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
   OLM_ACID_POOL_LOC_ID,
+  OLM_CHEST_CRYSTAL_LOC_ID,
   OLM_CRYSTAL_BOMB_LOC_ID,
+  OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_LARGE_CRYSTALS_LOC_ID,
   OLM_LEFT_CLAW_ACTIVE_LOC_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
+  OLM_LEFT_CLAW_HIDDEN_LOC_ID,
   OLM_RIGHT_CLAW_ACTIVE_LOC_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
+  OLM_RIGHT_CLAW_HIDDEN_LOC_ID,
   OLM_SMALL_CRYSTALS_LOC_ID,
 } from '../../../npcs/olm/constants';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
 import { restoreArenaGlobalsAfterEach } from './olmTestHelpers';
+import { asReplayVersion1Frame } from './recordedOlmFrames';
 
 restoreArenaGlobalsAfterEach();
 
@@ -221,5 +226,74 @@ describe('OlmSceneObjectController', () => {
         .filter((spec) => spec.data?.locId === OLM_CRYSTAL_BOMB_LOC_ID);
     expect(bombLocs(state)).toHaveLength(1);
     expect(bombLocs({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
+  });
+
+  describe('a frame from a replayVersion 1 or 2 recording, before the specials', () => {
+    const frameAt = () => {
+      const engine = new SimulationEngine({
+        encounter: new GreatOlmEncounter(123),
+        mechanics: { olmSide: 'east', olmStartPhase: '1' },
+        combatSeed: 123,
+      });
+      engine.advanceTick([32, 44]);
+      return engine.getState();
+    };
+    const wallOf = (frame: ReturnType<typeof frameAt>) => {
+      const specs = new OlmSceneObjectController().update({
+        currentTick: frame.currentTick,
+        interpolatedTick: frame.currentTick,
+        state: frame,
+        terrainHeights: null,
+      });
+      return Object.fromEntries(
+        specs.map((spec) => [spec.id, [spec.data?.locId, spec.data?.seqId, spec.data?.animationStartTick]]),
+      );
+    };
+
+    it('shows the parts its states imply, the exit crystal and no hazards', () => {
+      const current = frameAt();
+      if (!isGreatOlmSnapshot(current.encounter)) throw new Error('not a Great Olm snapshot');
+      const { head, leftClaw, rightClaw } = current.encounter.state;
+      expect(wallOf(asReplayVersion1Frame(current))).toEqual({
+        'olm-wall-west-head': [OLM_HEAD_EMPTY_LOC_ID, -1, undefined],
+        'olm-wall-west-left': [OLM_LEFT_CLAW_EMPTY_LOC_ID, -1, undefined],
+        'olm-wall-west-right': [OLM_RIGHT_CLAW_EMPTY_LOC_ID, -1, undefined],
+        'olm-wall-east-head': [OLM_HEAD_ACTIVE_LOC_ID, head.seqId, head.seqStartTick],
+        'olm-wall-east-left': [OLM_LEFT_CLAW_ACTIVE_LOC_ID, leftClaw.seqId, leftClaw.seqStartTick],
+        'olm-wall-east-right': [OLM_RIGHT_CLAW_ACTIVE_LOC_ID, rightClaw.seqId, rightClaw.seqStartTick],
+        'olm-exit-crystal': [OLM_EXIT_CRYSTAL_LOC_ID, -1, undefined],
+        'olm-chest': [OLM_CHEST_CRYSTAL_LOC_ID, -1, undefined],
+      });
+    });
+
+    it("shows a defeated claw's hidden LOC, and empty walls between the fall and the rise", () => {
+      const current = frameAt();
+      if (!isGreatOlmSnapshot(current.encounter)) throw new Error('not a Great Olm snapshot');
+      const { leftClaw, rightClaw } = current.encounter.state;
+      const defeated = wallOf(
+        asReplayVersion1Frame(current, (v1) => ({
+          ...v1,
+          leftClaw: { ...v1.leftClaw, state: 'defeated' },
+          rightClaw: { ...v1.rightClaw, state: 'hidden' },
+        })),
+      );
+      expect(defeated['olm-wall-east-left']).toEqual([
+        OLM_LEFT_CLAW_HIDDEN_LOC_ID,
+        leftClaw.seqId,
+        leftClaw.seqStartTick,
+      ]);
+      expect(defeated['olm-wall-east-right']).toEqual([
+        OLM_RIGHT_CLAW_HIDDEN_LOC_ID,
+        rightClaw.seqId,
+        rightClaw.seqStartTick,
+      ]);
+
+      const betweenWalls = wallOf(
+        asReplayVersion1Frame(current, (v1) => ({ ...v1, transitionTicks: 10, head: { ...v1.head, state: 'hidden' } })),
+      );
+      expect(betweenWalls['olm-wall-east-head']).toEqual([OLM_HEAD_EMPTY_LOC_ID, -1, undefined]);
+      expect(betweenWalls['olm-wall-east-left']).toEqual([OLM_LEFT_CLAW_EMPTY_LOC_ID, -1, undefined]);
+      expect(betweenWalls['olm-wall-east-right']).toEqual([OLM_RIGHT_CLAW_EMPTY_LOC_ID, -1, undefined]);
+    });
   });
 });

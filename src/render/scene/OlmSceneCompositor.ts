@@ -11,7 +11,7 @@ import {
   OLM_WEST_ALCOVE,
   type OlmSide,
 } from '../../encounters/greatOlm/constants';
-import type { GreatOlmPublicState } from '../../encounters/greatOlm/snapshot';
+import { type OlmPresentationState, olmPresentationState } from '../../encounters/greatOlm/presentationState';
 import {
   OLM_HEAD_ACTIVE_LOC_ID,
   OLM_HEAD_ACTOR_ID,
@@ -143,7 +143,7 @@ const FOV_BORDER = {
  * and the Head FOV overlay.
  */
 export class OlmSceneCompositor extends SceneCompositor {
-  private currentOlmState: GreatOlmPublicState | null = null;
+  private currentOlmState: OlmPresentationState | null = null;
   private currentInterpolatedTick = 0;
   private locModelLoader: LocModelLoader | null = null;
   private readonly olmPartPoseCache = new Map<string, AnimatedLocPartPoseFrames | null>();
@@ -170,7 +170,7 @@ export class OlmSceneCompositor extends SceneCompositor {
 
   override build(ctx: RenderContext, projection: Projection2D, viewport: Viewport): RenderQueue {
     this.currentOlmState = isGreatOlmSnapshot(ctx.simulationState.encounter)
-      ? ctx.simulationState.encounter.state
+      ? olmPresentationState(ctx.simulationState.encounter.state)
       : null;
     this.currentInterpolatedTick = ctx.interpolatedTick;
     return super.build(ctx, projection, viewport);
@@ -182,7 +182,7 @@ export class OlmSceneCompositor extends SceneCompositor {
    */
   protected override encounterEffectFilter(state: SimulationState): EncounterEffectFilter | undefined {
     if (!isGreatOlmSnapshot(state.encounter)) return undefined;
-    const cut = state.encounter.state.cueCut;
+    const cut = olmPresentationState(state.encounter.state).cueCut;
     if (cut === null) return undefined;
     return (spotAnimId, tick) =>
       tick >= cut.beforeTick ||
@@ -363,15 +363,15 @@ export class OlmSceneCompositor extends SceneCompositor {
   ): void {
     if (!isGreatOlmSnapshot(simulationState.encounter)) return;
     if (!is2D && !this.terrainHeights) return;
-    const { state, visuals } = simulationState.encounter;
+    const { visuals } = simulationState.encounter;
+    const state = olmPresentationState(simulationState.encounter.state);
 
     if (is2D) {
       const toCoord = (p: { readonly x: number; readonly y: number }): Coordinate => [p.x, p.y];
       // Every arena tile on the corridor row scorches at expiry, the active Shadow alcove included.
       const flameCorridorTiles: Coordinate[] = [];
-      const flameWalls = state.flameWalls ?? [];
-      const arenaTiles = flameWalls.length > 0 ? buildOlmArenaConfig(state.side).walkableTiles : null;
-      for (const fw of flameWalls) {
+      const arenaTiles = state.flameWalls.length > 0 ? buildOlmArenaConfig(state.side).walkableTiles : null;
+      for (const fw of state.flameWalls) {
         for (let x = OLM_WEST_ALCOVE[0]; x <= OLM_EAST_ALCOVE[0]; x++) {
           if (arenaTiles?.has(`${x},${fw.corridorY}`)) flameCorridorTiles.push([x, fw.corridorY]);
         }
@@ -379,10 +379,10 @@ export class OlmSceneCompositor extends SceneCompositor {
       // Painted in this order (2D draws same-z commands in queue order): the Flame corridor's wide tint
       // under the smaller hazards, so it never hides a burst, bolt, portal or crystal on its row.
       const hazardLayers = [
-        [(state.acidPools ?? []).map(toCoord), OVERLAY_COLORS.acid, 'olm-acid', 0.006],
+        [state.acidPools.map(toCoord), OVERLAY_COLORS.acid, 'olm-acid', 0.006],
         [flameCorridorTiles, OVERLAY_COLORS.flame, 'olm-flame', 0.007],
         [state.crystalBursts.map(toCoord), OVERLAY_COLORS.crystal, 'olm-cburst', 0.008],
-        [(state.crystalBombs ?? []).map(toCoord), OVERLAY_COLORS.bomb, 'olm-cbomb', 0.009],
+        [state.crystalBombs.map(toCoord), OVERLAY_COLORS.bomb, 'olm-cbomb', 0.009],
         [state.lightningBolts.map(toCoord), OVERLAY_COLORS.lightning, 'olm-lightning', 0.01],
         [state.portals.map(toCoord), OVERLAY_COLORS.portal, 'olm-portal', 0.011],
         [state.fallingCrystals.map(toCoord), OVERLAY_COLORS.crystal, 'olm-fcrystal', 0.01],

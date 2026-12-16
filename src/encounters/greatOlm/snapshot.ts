@@ -84,7 +84,9 @@ export interface OlmFlameWallSnapshot {
 }
 
 /**
- * Plain, `structuredClone`-safe snapshot published by {@link GreatOlmEncounter} every tick.
+ * Plain, `structuredClone`-safe snapshot published by {@link GreatOlmEncounter} every tick. A recording's
+ * frames can predate some of its fields (`RecordedOlmState`), so presentation reads it through
+ * `olmPresentationState`.
  */
 export interface GreatOlmPublicState {
   readonly phase: OlmPhase;
