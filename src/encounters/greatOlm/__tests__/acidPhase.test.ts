@@ -78,8 +78,18 @@ const mouthOf = (spit: NpcProjectileCue): Coordinate => [spit.sourcePosition[0] 
 const tileOfSpit = (spit: NpcProjectileCue): Coordinate => tileOf(spit.target);
 
 describe('Great Olm Acid phase', () => {
-  it('pools the tile under the dripping player from the tick after the cast, a run’s middle tile too, through cast + 24', () => {
-    const engine = acidEngine([32, 44]);
+  // Live kills: 20 of 26 P1/P2 drips pool last on cast + 20 and none on + 23 or + 24; in P3 and the
+  // Head Phase 11 of 22 reach + 24 (10 end on + 23).
+  it.each([
+    { phase: '1', lastTick: 20 },
+    { phase: '2', lastTick: 20 },
+    { phase: '3', lastTick: 24 },
+    { phase: 'head', lastTick: 24 },
+  ] as const)('pools the tile under the dripping player from the tick after the cast, a run’s middle tile too, through cast + $lastTick in phase $phase', ({
+    phase,
+    lastTick,
+  }) => {
+    const engine = acidEngine([32, 44], 31, { olmStartPhase: phase });
     engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
     expect(poolTiles(engine)).toEqual([]);
     step(engine, [32, 44]);
@@ -90,10 +100,10 @@ describe('Great Olm Acid phase', () => {
     step(engine, [32, 46]);
     expect(poolTiles(engine)).toEqual(['32,44', '32,45', '32,46']);
 
-    while (engine.currentTick < 22) step(engine, [32, 46]);
-    // A step on cast + 23 is pooled on cast + 24, the drip's last tick; one on cast + 24 is not.
+    while (engine.currentTick < lastTick - 2) step(engine, [32, 46]);
+    // A step the tick before the drip's last is pooled on its last; one on its last is not.
     step(engine, [33, 46]);
-    expect(step(engine, [34, 46])).toBe(24);
+    expect(step(engine, [34, 46])).toBe(lastTick);
     expect(poolTiles(engine)).toContain('33,46');
     expect(olmState(engine).acidDripTicks).toBe(0);
     step(engine, [34, 46]);

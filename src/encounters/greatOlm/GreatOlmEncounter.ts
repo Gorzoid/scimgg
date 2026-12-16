@@ -246,8 +246,13 @@ const OLM_P1_FIRST_ACTION_TICKS = 7;
 const OLM_PRAYER_SPHERE_DELAY_TICKS = 6;
 /** Minimum spacing between Prayer Spheres: blocks +4/+8/+12/+16 ticks (16t CD), earliest next at +20t via catch-up (RuneLogs 1,385 saps). */
 const OLM_PRAYER_SPHERE_COOLDOWN_TICKS = 20;
-/** Acid Drip pools on cast + 1 through cast + 24 (policy: one capture ends by + 23; open question 30). */
-const OLM_ACID_DRIP_TICKS = 24;
+/**
+ * Acid Drip pools on cast + 1 through cast + 20 in P1/P2 (live kills: 20 of 26 drips end exactly there,
+ * none pools at + 23 or + 24) and through cast + 24 in P3 and the Head Phase, where 11 of 22 reach + 24
+ * and 10 end at + 23; the simulator keeps the later end there (great-olm-policy.md).
+ */
+const OLM_ACID_DRIP_TICKS_P1_P2 = 20;
+const OLM_ACID_DRIP_TICKS_EMPOWERED = 24;
 /** An acid pool stands this many ticks from its LOC add to its delete: 15 for a drip pool, 14 for a spray pool (RSProx). */
 const OLM_ACID_DRIP_POOL_TICKS = 15;
 const OLM_ACID_SPRAY_POOL_TICKS = 14;
@@ -2129,7 +2134,8 @@ export class GreatOlmEncounter implements Encounter {
 
   /** The drip adds its first pool on the next tick, whatever the projectile's flight. */
   private startAcidDrip(castTick: number): void {
-    this.acidDrip = { castTick, endTick: castTick + OLM_ACID_DRIP_TICKS };
+    const ticks = this.isEmpowered() ? OLM_ACID_DRIP_TICKS_EMPOWERED : OLM_ACID_DRIP_TICKS_P1_P2;
+    this.acidDrip = { castTick, endTick: castTick + ticks };
   }
 
   /**
