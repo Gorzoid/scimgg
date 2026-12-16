@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isNpcTargetable, type NpcActor } from '../../core/actors/NpcActor';
 import type { PlayerActor } from '../../core/actors/PlayerActor';
-import type { ActorId } from '../../core/actors/types';
+import type { ActorId, DamageType } from '../../core/actors/types';
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
 import type { TargetHitParams, TargetHitResolution } from '../../core/combat/CombatSystem';
 import { lookupPrayerMultipliersFromState } from '../../core/combat/formulaInputs';
@@ -25,6 +25,7 @@ import type {
   EncounterNpcDefeat,
   EncounterNpcInteraction,
   EncounterPlayerAttackContext,
+  EncounterPlayerAttackHitRoll,
   EncounterPlayerAttackInfo,
   EncounterPlayerAttackResolvedContext,
   EncounterPlayerAttackStartedInfo,
@@ -1173,6 +1174,8 @@ export class GreatOlmEncounter implements Encounter {
         return null;
       },
       resolveTargetHitDamage: (params, ctx) => this.resolvePlayerHitOnOlm(params, ctx.tick),
+      // Thrall hits take the same part rules (ghost thralls, `outside-wiki-cox` recordings: see `resolvePlayerHitOnOlm`).
+      resolveCreditedTargetHits: true,
       onPlayerDamageTaken: (info) => (info.source === 'OlmLifeSiphon' ? this.onLifeSiphonHit(info) : null),
     };
   }
@@ -1263,10 +1266,12 @@ export class GreatOlmEncounter implements Encounter {
       if (this.leftClawState !== 'active') {
         return { kind: 'damage', damage: 0, blockStatDrains: true };
       }
-      if (this.isLeftClawAutoHealing(tick)) {
-        return { kind: 'heal', amount: Math.abs(damage) };
-      }
       const adjusted = style === 'melee' ? damage : Math.floor(damage / 3);
+      if (this.isLeftClawAutoHealing(tick)) {
+        // A ghost thrall's hit heals what it would have dealt off-style, never more than 1 (`ByLHHnoS@4573`).
+        // The player's own off-style hits keep healing their full roll, which no recording has checked.
+        return { kind: 'heal', amount: Math.abs(params.via === 'thrall' ? adjusted : damage) };
+      }
       return { kind: 'damage', damage: adjusted };
     }
 
@@ -1301,22 +1306,29 @@ export class GreatOlmEncounter implements Encounter {
   onPlayerAttackStarted(info: EncounterPlayerAttackStartedInfo, _ctx: EncounterPlayerAttackContext): void {
     if (this.transitionTicks > 0 || this.isComplete) return;
 
-    // Project Rebalance boosts an accurate player roll of 0 to 1 damage (CombatSystem.ts),
-    // while off-style hits on a claw are divided by 3 (floor(damage / 3)).
-    if (!info.accurate) return;
-    const baseHit = Math.max(1, info.rolledDamage);
-
+    // Any hit of the attack counts, not just its first: a Scythe swing of [0, 14, 0] on the Left Claw
+    // turns the head (solo `OeNrkmq8@3811`, turn at 3815).
+    const hits = [info, ...(info.additionalHits ?? [])];
     if (info.targetId === OLM_RIGHT_CLAW_ACTOR_ID && this.rightClawState === 'active') {
-      const effectiveHit = info.attackType === 'magic' ? baseHit : Math.floor(baseHit / 3);
-      if (effectiveHit > 0) this.leftSideHit = true;
+      if (hits.some((hit) => this.hitTurnsHead(hit, 'magic'))) this.leftSideHit = true;
     } else if (
       info.targetId === OLM_LEFT_CLAW_ACTOR_ID &&
       this.leftClawState === 'active' &&
       !this.isLeftClawAutoHealing(info.tick)
     ) {
-      const effectiveHit = info.attackType === 'melee' ? baseHit : Math.floor(baseHit / 3);
-      if (effectiveHit > 0) this.rightSideHit = true;
+      if (hits.some((hit) => this.hitTurnsHead(hit, 'melee'))) this.rightSideHit = true;
     }
+  }
+
+  /**
+   * Whether a launched hit on a claw would deal damage: Project Rebalance boosts an accurate player
+   * roll of 0 to 1 (CombatSystem.ts), and an off-style hit deals floor(damage / 3). A thrall's 0 is
+   * read the same way, though it lands as 0 (great-olm-open-questions.md 10).
+   */
+  private hitTurnsHead(hit: EncounterPlayerAttackHitRoll, onStyle: DamageType): boolean {
+    if (!hit.accurate) return false;
+    const baseHit = Math.max(1, hit.rolledDamage);
+    return (hit.attackType === onStyle ? baseHit : Math.floor(baseHit / 3)) > 0;
   }
 
   resolveHazards(): EnvironmentalDamage[] {
