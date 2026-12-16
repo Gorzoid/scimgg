@@ -884,6 +884,39 @@ describe('Great Olm Flame phase', () => {
       ]);
     });
 
+    it('leaps off the wall that blocks a shared row tile, not an overlapping one whose Fire there was doused', () => {
+      // Debug walls: A around row 44 (rows 43 and 45), cast on tick 0; B around row 46 (rows 45 and 47),
+      // cast on tick 1 once the player has run into its corridor. A's Fire on [33, 45] is doused, so
+      // only B closes that tile; a warp onto it leaps away from B's corridor, to [33, 44].
+      const engine = createOlmHazardEngine({ olmAttacks: false, olmSpecials: false }, [33, 44], 97);
+      carryItems(engine, WATER_STRIKE_RUNES);
+      const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      engine.advanceTick([33, 46]);
+      expect(engine.getState().playerPosition).toEqual([33, 46]);
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      engine.advanceTick([33, 46]);
+      engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+      const portals = Reflect.get(encounter, 'portals') as { x: number; y: number; castTick: number }[];
+      portals[0] = { ...portals[0], x: 33, y: 45 };
+      while (engine.currentTick < 4) engine.advanceTick([33, 46]);
+      const walls = Reflect.get(encounter, 'flameWalls') as {
+        corridorY: number;
+        fires: { actorId: string; tile: Coordinate }[];
+      }[];
+      expect(walls.map((fw) => fw.corridorY)).toEqual([44, 46]);
+      const doused = walls[0].fires.find((fire) => fire.tile[0] === 33 && fire.tile[1] === 45);
+      if (!doused) throw new Error('No Fire of wall A on [33, 45]');
+      engine.applyAction({ type: 'npcInteraction', targetId: doused.actorId });
+      engine.advanceTick([33, 46]);
+      expect(hasGameMessage(engine, 'You douse the flame.')).toBe(true);
+      while (engine.currentTick < portals[0].castTick + 8) engine.advanceTick([33, 46]);
+      expect(isWalkable(33, 45)).toBe(false);
+      expect(engine.getLastTickEvents().filter((ev) => ev.type === 'player_forced_move')).toMatchObject([
+        { from: [33, 45], to: [33, 44], sequenceId: OLM_KNOCKBACK_SEQ },
+      ]);
+    });
+
     it('leaves a player warped into the corridor there, to be scorched at expiry', () => {
       const { engine, wallCast } = portalOnWall([30, 44], 0);
       expect(engine.getState().playerPosition).toEqual([30, 44]);

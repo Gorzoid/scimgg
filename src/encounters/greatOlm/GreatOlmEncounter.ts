@@ -534,6 +534,11 @@ interface FlameWallState {
   spawned: boolean;
 }
 
+/** Whether `fw` closes `(x, y)`: one of its tiles, once it blocks, unless that tile has opened. */
+function wallBlocksTile(fw: FlameWallState, x: number, y: number): boolean {
+  return fw.blocked && !fw.openTiles.has(tileKey(x, y)) && fw.tiles.some(([tx, ty]) => tx === x && ty === y);
+}
+
 /** A doused Fire: its tile opens on `unblockTick`, and the Fire goes on `despawnTick`. */
 interface PendingDouse {
   readonly actorId: string;
@@ -3371,7 +3376,7 @@ export class GreatOlmEncounter implements Encounter {
    */
   private leapOffFlameWall(ctx: EncounterContext, fw: FlameWallState, damages: EnvironmentalDamage[]): void {
     const [px, py] = this.livePlayerPos(ctx);
-    if (!fw.tiles.some(([x, y]) => x === px && y === py)) return;
+    if (!wallBlocksTile(fw, px, py)) return;
     damages.push({
       baseDamage: this.randomInt(FLAME_WALL_LEAP_DAMAGE.min, FLAME_WALL_LEAP_DAMAGE.max),
       attackType: 'typeless',
@@ -3415,8 +3420,8 @@ export class GreatOlmEncounter implements Encounter {
    */
   private leapOffBlockingWallTile(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
     const [px, py] = this.livePlayerPos(ctx);
-    if (!this.blockedFireTiles.has(tileKey(px, py))) return;
-    const wall = this.flameWalls.find((fw) => fw.blocked && fw.tiles.some(([x, y]) => x === px && y === py));
+    // Walls can overlap (debug triggers), so the one that blocks the tile, not one that opened it.
+    const wall = this.flameWalls.find((fw) => wallBlocksTile(fw, px, py));
     if (wall) this.leapOffFlameWall(ctx, wall, damages);
   }
 
@@ -3463,10 +3468,8 @@ export class GreatOlmEncounter implements Encounter {
   private rebuildBlockedFireTiles(): void {
     this.blockedFireTiles.clear();
     for (const fw of this.flameWalls) {
-      if (!fw.blocked) continue;
       for (const [x, y] of fw.tiles) {
-        const key = tileKey(x, y);
-        if (!fw.openTiles.has(key)) this.blockedFireTiles.add(key);
+        if (wallBlocksTile(fw, x, y)) this.blockedFireTiles.add(tileKey(x, y));
       }
     }
   }
