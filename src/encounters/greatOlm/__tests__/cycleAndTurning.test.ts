@@ -12,7 +12,14 @@ import {
   type OlmSide,
 } from '../constants';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
-import { createOlmTestEngine, createOlmTestObjTypeLoader, olmState } from './olmTestHelpers';
+import {
+  createOlmTestEngine,
+  createOlmTestObjTypeLoader,
+  olmState,
+  restoreArenaGlobalsAfterEach,
+} from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
   it('computes exact OSRS LOS boundaries for East, West, and Shadow alcoves', () => {

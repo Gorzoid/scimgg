@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID, OLM_RIGHT_CLAW_ACTOR_ID } from '../../../npcs/olm/constants';
 import type { PlayerEquipment } from '../../../rs/model/PlayerModelLoader';
 import type { Coordinate } from '../../../types/simulation';
-import { createOlmTestEngine } from './olmTestHelpers';
+import { createOlmTestEngine, restoreArenaGlobalsAfterEach } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 const SHADOW_GEAR: PlayerEquipment = { weapon: 27275, head: 21018, body: 21021, legs: 21024, amulet: 12002 };
 

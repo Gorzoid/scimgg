@@ -10,7 +10,9 @@ import {
 import type { PlayerEquipment } from '../../../rs/model/PlayerModelLoader';
 import { type Coordinate, type MechanicsConfig, PrayerType } from '../../../types/simulation';
 import { OLM_EAST_ALCOVE, OLM_WEST_ALCOVE, type OlmHeadDirection } from '../constants';
-import { createOlmTestEngine, olmState } from './olmTestHelpers';
+import { createOlmTestEngine, olmState, restoreArenaGlobalsAfterEach } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 const TRIDENT_GEAR: PlayerEquipment = { weapon: 12899, head: 21018, body: 21021, legs: 21024, amulet: 12002 };
 const SANG_GEAR: PlayerEquipment = {
