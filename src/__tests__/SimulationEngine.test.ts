@@ -5305,6 +5305,41 @@ describe('SimulationEngine', () => {
       expect(player.poisonState.poisonTickCounter).toBe(POISON_TICK_INTERVAL);
     });
 
+    it('says "You have been poisoned!" on the poisoning hit, but not when a later hit refreshes it', () => {
+      const eng = new SimulationEngine({ encounter: new YamaEncounter(), startPos: safePos });
+      eng.setMechanicsConfig({ yamaMageRange: false, waves: false, fireballs: false, voidFlares: false });
+      const world = getWorldState(eng);
+      const poisonedLines = () =>
+        eng
+          .getLastTickEvents()
+          .filter(
+            (event) => event.type === 'game_message' && JSON.stringify(event).includes('You have been poisoned!'),
+          );
+      const poisonHit = () =>
+        enqueueEnginePendingHit(eng, {
+          sourceId: 'yama',
+          targetId: 'player',
+          style: 'melee',
+          attackKind: 'melee_crush',
+          launchTick: world.tick,
+          impactTick: world.tick + 1,
+          rolledDamage: 0,
+          accuracySucceeded: true,
+          applyPoison: 30,
+        });
+
+      poisonHit();
+      eng.advanceTick(safePos);
+      expect(poisonedLines()).toEqual([
+        expect.objectContaining({ kind: 'game', segments: [{ text: 'You have been poisoned!' }] }),
+      ]);
+
+      poisonHit();
+      eng.advanceTick(safePos);
+      expect(getWorldState(eng).getPlayer()!.poisonState.poisonVarp).toBe(30);
+      expect(poisonedLines()).toEqual([]);
+    });
+
     it('lets venom through once a drunk cure counts up to the venom cutoff', () => {
       // Antidote++ sets -40 and anti-venom -41; venom lands from -38. A step is 30 ticks from the
       // drink, and a hit lands before that tick's timer band, so it takes one tick past the step.
