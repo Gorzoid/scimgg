@@ -49,6 +49,7 @@ import {
   HEAD_PHASE_CRYSTAL_WAVES,
   HEAD_PHASE_MESSAGE,
   HEAD_PHASE_OPENINGS,
+  HEAD_TOP_UPS,
   LIFE_SIPHON_CAST,
   LIFE_SIPHON_CAST_MESSAGE,
   LIFE_SIPHON_HIT_MESSAGE,
@@ -248,6 +249,28 @@ describe('Great Olm specials against the recordings', () => {
 
     it('keeps the P3 head and its auto style into the Head Phase', () => {
       for (const { before, after } of stylesAcrossPhaseEnd('3', 6)) expect(after).toBe(before);
+    });
+
+    it.each(HEAD_TOP_UPS)('tops the head up on the recorded tick after its hits ($source)', ({
+      appear,
+      hits,
+      heal,
+    }) => {
+      // A run started on P1 counts from tick 0 as a rise counts from its parts appearing.
+      const engine = makeEngine(1, { olmAttacks: false, olmSpecials: false });
+      const head = (Reflect.get(engine, 'worldState') as WorldState).getNpc(OLM_HEAD_ACTOR_ID)!;
+      const healTicks: number[] = [];
+      while (tick(engine) < heal[0] - appear) {
+        // Each hit as the engine's hit pass at the start of its tick gives it.
+        for (const [at, amount] of hits) if (at - appear === tick(engine) + 1) head.vitals.hp -= amount;
+        engine.advanceTick([...STAND]);
+        const heals = engine
+          .getLastTickEvents()
+          .filter((ev) => isCoreEvent(ev, 'hitsplat_spawned') && ev.targetId === OLM_HEAD_ACTOR_ID);
+        if (heals.some((ev) => (ev as { hitsplatType?: string }).hitsplatType === 'heal')) healTicks.push(tick(engine));
+      }
+      expect(healTicks.map((t) => t + appear)).toEqual([heal[0]]);
+      expect(head.vitals.hp).toBe(head.vitals.maxHp);
     });
 
     it(`returns the head to its idle seq ${HEAD_ACTION_SEQ_TICKS} ticks after each attack or turn (133/133)`, () => {

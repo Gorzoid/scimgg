@@ -1482,7 +1482,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(sphereStyleSwitches).toBeGreaterThan(0);
   });
 
-  it('lets the head take hits outside the head phase and heals them back in full on the next tick', () => {
+  it('lets the head take hits outside the head phase and heals them back in full on its next top-up', () => {
     const engine = makeEngine({ olmStartPhase: '1', olmAttacks: false }, [33, 44], 52);
     engine.setEquipment({ weapon: 20997 });
     engine.setSelectedAttackStyleIndex(1);
@@ -1507,7 +1507,20 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(damage).toBeGreaterThan(0);
     engine.setAttackTarget(null);
 
-    engine.advanceTick([33, 44]);
+    // Not until the next top-up (6, 16, 26 ... in a run started on P1), then all of it at once.
+    const hitTick = engine.currentTick;
+    const topUp = hitTick + 1 + ((((6 - hitTick - 1) % 10) + 10) % 10);
+    const healTicks: number[] = [];
+    while (engine.currentTick < topUp) {
+      engine.advanceTick([33, 44]);
+      const heals = engine
+        .getLastTickEvents()
+        .filter(
+          (ev) => ev.type === 'hitsplat_spawned' && ev.targetId === OLM_HEAD_ACTOR_ID && ev.hitsplatType === 'heal',
+        );
+      if (heals.length > 0) healTicks.push(engine.currentTick);
+    }
+    expect(healTicks).toEqual([topUp]);
     const head = engine.getState().npcs.find((n) => n.id === OLM_HEAD_ACTOR_ID);
     expect(head?.hp).toBe(head?.maxHp);
     expect(engine.getLastTickEvents()).toContainEqual(
@@ -1552,7 +1565,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const drain = head.debuffs?.defenceDrain;
     expect(head.vitals.hp).toBeLessThan(head.vitals.maxHp);
     engine.setAttackTarget(null);
-    engine.advanceTick([38, 44]);
+    // Restored on the head's next top-up (6, 16, 26 ... from the run's start).
+    while ((engine.currentTick - 6) % 10 !== 0) engine.advanceTick([38, 44]);
     expect(head.vitals.hp).toBe(head.vitals.maxHp);
     expect(head.debuffs?.defenceDrain).toBe(drain);
 
@@ -2033,20 +2047,24 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
   });
 
   it.each([
-    // [case, hit tick relative to the final stand, healed back]
-    ['on the final stand tick stays (ByLHHnoS@4679)', 0, false],
-    ['before the final stand is healed back the next tick (Hk6dQthj@5992)', -1, true],
-  ] as const)('a head hit landing %s', (_, offset, healed) => {
+    // [case, hit tick relative to the final stand]
+    ['on the final stand tick stays (ByLHHnoS@4679)', 0],
+    // Policy (no capture): no top-up from the stand on, so the damage since the last one stays.
+    ['the tick before the final stand stays unless a top-up comes on it', -1],
+  ] as const)('a head hit landing %s', (_, offset) => {
     const probe = killLastP3Claw();
     let standTick = -1;
     for (let t = 0; t < 8 && standTick < 0; t++) {
       const tick = stepTick(probe, [37, 40]);
       if (chatLinesOf(probe.getLastTickEvents()).some((m) => m.text === HEAD_PHASE_STAND_MESSAGE)) standTick = tick;
     }
+    const hitTick = standTick + offset;
+    // A direct P3 start counts its top-ups from tick 0 (6, 16, 26 ...); one on the hit's own tick sees it.
+    const isTopUp = (t: number) => t >= 6 && (t - 6) % 10 === 0;
+    const healed = Array.from({ length: standTick - hitTick }, (_, k) => hitTick + k).some(isTopUp);
     const engine = killLastP3Claw();
     const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
     const head = (Reflect.get(engine, 'worldState') as WorldState).getNpc(OLM_HEAD_ACTOR_ID)!;
-    const hitTick = standTick + offset;
     advanceToTick(engine, hitTick - 1, [37, 40]);
     // The hit's damage and its report, as the engine's hit pass at the start of `hitTick` gives them.
     head.vitals.hp -= 16;

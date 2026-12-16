@@ -238,6 +238,9 @@ const OLM_FALL_TO_RISE_TICKS = 34;
 const OLM_RISE_ANIM_TICKS = 5;
 /** A risen or regained part's active object returns when its rise seq ends. */
 const OLM_RISE_TO_ACTIVE_LOC_TICKS = OLM_RISE_SEQ_DELAY_TICKS + OLM_RISE_ANIM_TICKS;
+/** The head's top-ups before the Head Phase: from its phase's parts appearing + 6, every 10 ticks ({@link GreatOlmEncounter.topUpHead}). */
+const OLM_HEAD_TOP_UP_FIRST_TICKS = 6;
+const OLM_HEAD_TOP_UP_INTERVAL_TICKS = 10;
 /** Ticks between head actions; after a P2/P3 rise the first action follows the 6t unattackable window by 4t (+10t total). */
 const OLM_ACTION_INTERVAL_TICKS = 4;
 /** Phase 1 opening first head action timing (+7t after rise; 5/5 RSProx, 7/9 outside.wiki recordings, d3mGPAE2M9C0wqIw0EclVA). */
@@ -772,8 +775,8 @@ export class GreatOlmEncounter implements Encounter {
   private rightClawCrippleTicks = 0;
   private rightClawAnim: PartAnimState = createPartAnim(OLM_SEQS.rightClaw.idle);
 
-  /** Hits the head took outside the head phase, each healed back in full on the tick after it landed. */
-  private pendingHeadHeals: { readonly tick: number; readonly amount: number }[] = [];
+  /** The tick this phase's head appeared: its top-ups before the Head Phase count from it ({@link topUpHead}). */
+  private headTopUpAnchorTick = 0;
   /** The head's heal from each Life Siphon hit landed this tick, applied with its cues in `processPostTick`. */
   private landedLifeSiphonHeals: number[] = [];
   /** The head's death: its fall seq tick, the exit's and the win's (`completeVictory`). */
@@ -1029,6 +1032,7 @@ export class GreatOlmEncounter implements Encounter {
     this.element = this.chooseElement(this.phase);
     this.resetCycleState();
     this.lastAutoStyle = this.drawAutoStyle();
+    this.headTopUpAnchorTick = tick;
 
     this.transitionTicks = 0;
     this.risingTicks = 0;
@@ -1054,7 +1058,6 @@ export class GreatOlmEncounter implements Encounter {
     this.pendingSpheres = [];
     this.pendingHazardDamage = [];
     this.queuedDebugSpheres = [];
-    this.pendingHeadHeals = [];
     this.landedLifeSiphonHeals = [];
     this.acidDrip = null;
     this.pendingAcidSplashes = [];
@@ -1281,14 +1284,6 @@ export class GreatOlmEncounter implements Encounter {
   onPlayerAttackResolved(info: EncounterPlayerAttackInfo, _ctx: EncounterPlayerAttackResolvedContext): void {
     if (this.transitionTicks > 0 || this.isComplete || info.effectiveDamage <= 0) return;
 
-    // A hit landing on the final stand's tick is already a Head Phase hit and stays (`ByLHHnoS@4679`).
-    const headPhaseHit =
-      this.phase === 'head' || (this.headPhaseStartTick !== null && info.tick >= this.headPhaseStartTick);
-    if (info.targetId === OLM_HEAD_ACTOR_ID && !headPhaseHit) {
-      this.pendingHeadHeals.push({ tick: info.tick, amount: info.effectiveDamage });
-      return;
-    }
-
     if (
       info.targetId === OLM_LEFT_CLAW_ACTOR_ID &&
       this.leftClawState === 'active' &&
@@ -1363,13 +1358,7 @@ export class GreatOlmEncounter implements Encounter {
     this.tickPartAnimReturn(this.leftClawAnim, ctx.tick);
     this.tickPartAnimReturn(this.rightClawAnim, ctx.tick);
 
-    // A hit on the head can land earlier in this band (on its own turn), so only earlier ticks heal now.
-    let dueHeal = 0;
-    for (const heal of this.pendingHeadHeals) if (heal.tick < ctx.tick) dueHeal += heal.amount;
-    if (dueHeal > 0) {
-      applyNpcHealing(ctx.world.getNpc(OLM_HEAD_ACTOR_ID), dueHeal, ctx.tickEvents);
-    }
-    this.pendingHeadHeals = this.pendingHeadHeals.filter((heal) => heal.tick >= ctx.tick);
+    this.topUpHead(ctx);
 
     // Step claw clench / auto-heal / cripple timers.
     this.stepClawTimers(ctx);
@@ -1646,6 +1635,7 @@ export class GreatOlmEncounter implements Encounter {
     this.resetCycleState();
     // A fresh head, as at a run start or a rise (a jump to the Head Phase too: it is no P3 head carried on).
     this.lastAutoStyle = this.drawAutoStyle();
+    this.headTopUpAnchorTick = ctx.tick;
 
     // An attack a replaced part already launched would otherwise land from the new fight: by id, as a
     // part despawned at a head fall still has its attacks in flight.
@@ -2413,6 +2403,26 @@ export class GreatOlmEncounter implements Encounter {
     if (claw) claw.attackBlockedUntilTick = undefined;
   }
 
+  /**
+   * Before the Head Phase the head is restored to full every {@link OLM_HEAD_TOP_UP_INTERVAL_TICKS} ticks,
+   * from {@link OLM_HEAD_TOP_UP_FIRST_TICKS} after its phase's parts appeared, with one heal splat for
+   * whatever it is missing then; natural regeneration runs as for any NPC. Live kills and RSProx: every
+   * recorded heal splat lands on `appear + 6 (mod 10)` and restores the whole deficit, 1 to 9 ticks after
+   * the hits (great-olm-facts-spec.md). A run start or a phase jump counts from its own tick. Policy (no
+   * capture): from the final stand's tick there is no top-up, so a hit landing on it stays (`ByLHHnoS@4679`)
+   * and so does any damage since the last top-up; a top-up sees the hits that landed earlier in its band.
+   */
+  private topUpHead(ctx: EncounterContext): void {
+    if (this.phase === 'head' || (this.headPhaseStartTick !== null && ctx.tick >= this.headPhaseStartTick)) return;
+    const sinceAppear = ctx.tick - this.headTopUpAnchorTick;
+    if (sinceAppear < OLM_HEAD_TOP_UP_FIRST_TICKS) return;
+    if ((sinceAppear - OLM_HEAD_TOP_UP_FIRST_TICKS) % OLM_HEAD_TOP_UP_INTERVAL_TICKS !== 0) return;
+    const head = ctx.world.getNpc(OLM_HEAD_ACTOR_ID);
+    if (!head?.alive || head.vitals.hp <= 0) return;
+    const deficit = head.vitals.maxHp - head.vitals.hp;
+    if (deficit > 0) applyNpcHealing(head, deficit, ctx.tickEvents);
+  }
+
   private stepClawTimers(ctx: EncounterContext): void {
     if (ctx.tick === this.leftClawAutoHealEndTick) {
       ctx.tickEvents.emit({ type: OLM_AUTO_HEAL_END_EVENT, position: [...OLM_SOUND_ORIGINS[this.side].autoHeal] });
@@ -2684,6 +2694,7 @@ export class GreatOlmEncounter implements Encounter {
     // The fresh head draws its own auto style (live kills: the autos either side of a rise switch 30/50,
     // within a phase 500/2,363).
     this.lastAutoStyle = this.drawAutoStyle();
+    this.headTopUpAnchorTick = ctx.tick;
     this.emitElementLine(ctx);
     this.resetCycleState();
     this.resetCooldowns();
@@ -2891,7 +2902,6 @@ export class GreatOlmEncounter implements Encounter {
     // A Targeted Falling Crystals stream runs on to its 11th drop (live kills: every cast running at a
     // fall), so it is not cleared here.
     this.queuedDebugSpheres = [];
-    this.pendingHeadHeals = [];
     this.lifeSiphons = [];
   }
 

@@ -551,3 +551,32 @@ export const AUTO_STYLE_ACROSS_RISES = {
   pairs: 50,
   withinPhase: { switches: 500, pairs: 2363 },
 } as const;
+
+// ---------------------------------------------------------------------------------------------
+// The head's top-ups before the Head Phase: every heal splat on the head outside the Head Phase in the
+// live kills (4) and RSProx `sub-820` (5). `appear` is the tick its phase's parts appeared (the claws'
+// NPCs added and the wall's hidden LOCs placed; the rise seqs follow 1 or 2 ticks later). Each heal
+// lands on `appear + 6 (mod 10)` and restores the whole deficit then: `f-Q3pySF@6596` heals 17 of 18
+// because natural regeneration had already restored 1. Group raids (raid scale 2 to 54).
+// ---------------------------------------------------------------------------------------------
+
+export interface CapturedHeadTopUp {
+  readonly source: string;
+  readonly appear: number;
+  /** The head's damage splats since the previous top-up. */
+  readonly hits: readonly (readonly [tick: number, amount: number])[];
+  readonly heal: readonly [tick: number, amount: number];
+}
+
+// biome-ignore format: one extracted record per line keeps the fixture reviewable
+export const HEAD_TOP_UPS: readonly CapturedHeadTopUp[] = [
+  {"source":"Hk6dQthj@5993","appear":5777,"hits":[[5992,21],[5992,14]],"heal":[5993,35]},
+  {"source":"EoxO6hOl@12471","appear":12215,"hits":[[12467,1]],"heal":[12471,1]},
+  {"source":"f-Q3pySF@6596","appear":6290,"hits":[[6587,18]],"heal":[6596,17]},
+  {"source":"f-Q3pySF@6606","appear":6290,"hits":[[6603,2],[6603,7]],"heal":[6606,9]},
+  {"source":"sub-820@5588","appear":5292,"hits":[[5582,19],[5584,6]],"heal":[5588,25]},
+  {"source":"sub-820@6364","appear":6258,"hits":[[6361,3]],"heal":[6364,3]},
+  {"source":"sub-820@6504","appear":6258,"hits":[[6503,33]],"heal":[6504,33]},
+  {"source":"sub-820@8432","appear":8186,"hits":[[8426,6]],"heal":[8432,6]},
+  {"source":"sub-820@8988","appear":8652,"hits":[[8980,3]],"heal":[8988,3]},
+];
