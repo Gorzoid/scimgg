@@ -452,9 +452,10 @@ describe('Great Olm Crystal phase', () => {
     }
     const trace = OLM_TARGETED_CRYSTALS_FALL_TRACE;
     expect(trace.dropTiles).toHaveLength(11);
-    // A drop on the fall tick itself, and a landing after the fall that hit.
-    expect(trace.dropTiles[(trace.fallOffset - 2) / 2]).toEqual(trace.hit.tile);
-    expect(trace.hit.offset).toBe(trace.fallOffset + 2);
+    // Each hit is its drop's landing (2 ticks after it) on that drop's tile; one is the drop on the fall
+    // tick itself, landing after the fall.
+    for (const hit of trace.hits) expect(trace.dropTiles[(hit.offset - 4) / 2]).toEqual(hit.tile);
+    expect(trace.hits.map((hit) => hit.offset)).toContain(trace.fallOffset + 2);
     expect(trace.lastShatterOffset).toBe(24);
 
     const stand: Coordinate = [37, 40];

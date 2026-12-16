@@ -7,7 +7,8 @@ import type { Coordinate } from '../../../../types/simulation';
 //
 // `idle` is the tick, after the cast, of the head's return to its idle seq: 3 in Olm's later delayed-action
 // timing (the one the simulator keeps, great-olm-policy.md), 2 in the other; `null` when none followed
-// (the head turned, or `sub-843`'s Olm died the tick after). `empowered` marks a cast with the P3/Head
+// (`sub-820@7670`'s head fell at + 2, its last claw having died the tick before the cast; `sub-843`'s Olm
+// died the tick after). `empowered` marks a cast with the P3/Head
 // Phase attack seqs (`7371`/`7373`). These worlds scale damage down, so no damage figure is taken from them.
 
 export interface OlmCrystalBombCapture {
@@ -239,9 +240,10 @@ export const OLM_TARGETED_CRYSTALS_THROUGH_FALLS: readonly OlmTargetedCrystalsTh
 ];
 
 /**
- * The fall at cast + 6 above, in full (observed in a live kill; tiles local to region 12889). The drops
- * followed the target, another player, across the west side of the room; the recording player, who stepped
- * onto the cast + 6 drop's tile on that tick and stayed, was hit by it on landing.
+ * The fall at cast + 6 above, in full (`ZyQwoX6m@2237`; tiles local to region 12889). The drops followed
+ * the target, another player, across the west side of the room. The recording player was hit by two of
+ * them on landing, each on the tile it started that tick on: the cast + 2 drop's, which it stepped back
+ * onto at + 3, and the cast + 6 drop's, which a portal swap put it on at + 6.
  */
 export const OLM_TARGETED_CRYSTALS_FALL_TRACE = {
   fallOffset: 6,
@@ -259,7 +261,10 @@ export const OLM_TARGETED_CRYSTALS_FALL_TRACE = {
     [31, 35],
     [29, 36],
   ] as readonly Coordinate[],
-  /** The hit on the player standing on the cast + 6 drop's tile at the start of its landing tick. */
-  hit: { offset: 8, damage: 15, tile: [29, 50] as Coordinate },
+  /** The hits on the recording player, each from the drop on its start-of-tick tile. */
+  hits: [
+    { offset: 4, damage: 19, tile: [28, 51] as Coordinate },
+    { offset: 8, damage: 15, tile: [29, 50] as Coordinate },
+  ],
   lastShatterOffset: 24,
 } as const;
