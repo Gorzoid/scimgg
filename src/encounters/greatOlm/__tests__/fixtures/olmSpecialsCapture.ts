@@ -580,3 +580,23 @@ export const HEAD_TOP_UPS: readonly CapturedHeadTopUp[] = [
   {"source":"sub-820@8432","appear":8186,"hits":[[8426,6]],"heal":[8432,6]},
   {"source":"sub-820@8988","appear":8652,"hits":[[8980,3]],"heal":[8988,3]},
 ];
+
+// ---------------------------------------------------------------------------------------------
+// How long a fallen part's NPC stays: ticks from its fall seq (claws `7370`/`7352`, head `7348`) to
+// the NPC's removal, over every fall in the live kills. Claws 275/275 on + 3 (3 more falls have no
+// removal recorded: `GyeFCvdb@3613`, `@3787`, `@4130`), a head that rises again 93/93 on + 2, the
+// dead head 44/45 on + 3 (`grXcuVYT@3745` on + 1). No hit lands on a part after its fall tick (0 of
+// every recorded fall).
+// ---------------------------------------------------------------------------------------------
+
+export const PART_REMOVAL_AFTER_FALL = { claw: 3, risingHead: 2, deadHead: 3 } as const;
+
+// biome-ignore format: one extracted record per line keeps the fixture reviewable
+export const PART_REMOVAL_EXAMPLES: readonly { readonly source: string; readonly part: keyof typeof PART_REMOVAL_AFTER_FALL; readonly fall: number; readonly removed: number }[] = [
+  {"source":"-25VcTB5@1978","part":"claw","fall":1978,"removed":1981},
+  {"source":"-25VcTB5@2056","part":"claw","fall":2056,"removed":2059},
+  {"source":"-25VcTB5@2059","part":"risingHead","fall":2059,"removed":2061},
+  {"source":"-25VcTB5@2293","part":"risingHead","fall":2293,"removed":2295},
+  {"source":"-25VcTB5@2833","part":"deadHead","fall":2833,"removed":2836},
+  {"source":"0ImMZv2P@3498","part":"deadHead","fall":3498,"removed":3501},
+];

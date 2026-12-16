@@ -227,6 +227,14 @@ const OLM_EXIT_SHATTER_GRAPHIC_DELAY_CYCLES = 5;
 const OLM_LIFE_SIPHON_HIT_GRAPHIC_HEIGHT = 124;
 /** A fallen part's active object becomes the empty pocket this many ticks after its fall seq (recordings: 44/44 head falls). */
 const OLM_FALL_TO_EMPTY_LOC_TICKS = 2;
+/**
+ * A fallen part's NPC stays, unattackable and idle, until this many ticks after its fall seq
+ * ({@link GreatOlmEncounter.removeNpcIfDue}); live kills: claws 275/275, a head that rises again 93/93,
+ * the dead head 44/45 (great-olm-facts-spec.md).
+ */
+const OLM_CLAW_FALL_TO_REMOVAL_TICKS = 3;
+const OLM_HEAD_FALL_TO_REMOVAL_TICKS = 2;
+const OLM_DEAD_HEAD_FALL_TO_REMOVAL_TICKS = 3;
 /** Phase 3 Left Claw Auto-Heal absorption window (16 ticks; https://oldschool.runescape.wiki/w/Great_Olm#Claw_mechanics). */
 const OLM_AUTO_HEAL_DURATION_TICKS = 16;
 /** A regained claw, and every part after a rise, cannot be attacked for this many ticks. */
@@ -776,6 +784,8 @@ export class GreatOlmEncounter implements Encounter {
   private rightClawCrippleTicks = 0;
   private rightClawAnim: PartAnimState = createPartAnim(OLM_SEQS.rightClaw.idle);
 
+  /** Each fallen part's NPC instance and the tick it is removed ({@link removeNpcIfDue}). */
+  private partRemovalTicks = new Map<NpcActor, number>();
   /** The tick this phase's head appeared: its top-ups before the Head Phase count from it ({@link topUpHead}). */
   private headTopUpAnchorTick = 0;
   /** The head's heal from each Life Siphon hit landed this tick, applied with its cues in `processPostTick`. */
@@ -1041,6 +1051,7 @@ export class GreatOlmEncounter implements Encounter {
     this.isComplete = false;
     this.victory = null;
     this.cueCut = null;
+    this.partRemovalTicks.clear();
 
     this.resetCooldowns();
     this.clearAllHazardState();
@@ -1502,6 +1513,19 @@ export class GreatOlmEncounter implements Encounter {
     return [];
   }
 
+  /** A fallen part goes in its own turn, before that turn's hits land (none do in the recordings). */
+  removeNpcIfDue(actor: NpcActor, ctx: EncounterContext): void {
+    const removalTick = this.partRemovalTicks.get(actor);
+    if (removalTick === undefined || ctx.tick < removalTick) return;
+    this.partRemovalTicks.delete(actor);
+    ctx.despawnNpc(actor.id);
+  }
+
+  private schedulePartRemoval(id: ActorId, removalTick: number, ctx: Pick<EncounterContext, 'world'>): void {
+    const part = ctx.world.getNpc(id);
+    if (part) this.partRemovalTicks.set(part, removalTick);
+  }
+
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
     if (this.isComplete || this.transitionTicks > 0) return;
     // A defeat adjudicated after a `jump-phase` rebuilt the fight names a part that has since been
@@ -1623,7 +1647,7 @@ export class GreatOlmEncounter implements Encounter {
    * Rebuilds `targetPhase` from scratch on the current wall: the wall the player chose stays put, and
    * none of its tiles become unwalkable. The `jump-phase` command runs it whatever is in progress, a
    * transition included; a phase chip only reaches it while the head is spawned and alive
-   * (`applyBossHpPreset`), so not between a head fall and the rise, nor after the kill. The old parts'
+   * (`applyBossHpPreset`), so not from a fallen head's removal until the rise, nor after the kill. The old parts'
    * attacks still in flight are dropped; player debuffs (lightning bind, prayer lockout) are the
    * engine's and stay as they are.
    */
@@ -1655,6 +1679,7 @@ export class GreatOlmEncounter implements Encounter {
       ctx.world.removePendingHitsBySource(id);
     }
     for (const npc of ctx.world.getNpcs()) ctx.despawnNpc(npc.id);
+    this.partRemovalTicks.clear();
 
     this.initPartStatesForPhase(ctx.tick, false);
     const hasClaws = targetPhase !== 'head';
@@ -2425,7 +2450,12 @@ export class GreatOlmEncounter implements Encounter {
    * and so does any damage since the last top-up; a top-up sees the hits that landed earlier in its band.
    */
   private topUpHead(ctx: EncounterContext): void {
-    if (this.phase === 'head' || (this.headPhaseStartTick !== null && ctx.tick >= this.headPhaseStartTick)) return;
+    if (
+      this.headState === 'fallen' ||
+      this.phase === 'head' ||
+      (this.headPhaseStartTick !== null && ctx.tick >= this.headPhaseStartTick)
+    )
+      return;
     const sinceAppear = ctx.tick - this.headTopUpAnchorTick;
     if (sinceAppear < OLM_HEAD_TOP_UP_FIRST_TICKS) return;
     if ((sinceAppear - OLM_HEAD_TOP_UP_FIRST_TICKS) % OLM_HEAD_TOP_UP_INTERVAL_TICKS !== 0) return;
@@ -2595,17 +2625,15 @@ export class GreatOlmEncounter implements Encounter {
         this.leftClawClenchTicks = 0;
         this.leftClawGripping = false;
         this.endLeftClawAutoHeal();
-        this.scheduleClawFall('left', fallTick, tick);
-        ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
+        this.scheduleClawFall('left', fallTick, tick, ctx);
       } else {
         if (this.rightClawState === 'defeated') return;
         this.rightClawState = 'defeated';
-        this.scheduleClawFall('right', fallTick, tick);
-        ctx.despawnNpc(OLM_RIGHT_CLAW_ACTOR_ID);
+        this.scheduleClawFall('right', fallTick, tick, ctx);
       }
 
       if (this.leftClawState === 'defeated' && this.rightClawState === 'defeated') {
-        this.beginPhaseTransition(fallOffset, ctx);
+        this.beginPhaseTransition(fallOffset);
       }
       return;
     }
@@ -2617,13 +2645,11 @@ export class GreatOlmEncounter implements Encounter {
           : this.leftClawState === 'crippled' || this.leftClawState === 'defeated';
 
       // Only the dying claw falls; one already down stays down (recordings: `NGECvgVC@5257`).
-      this.scheduleClawFall(hand, fallTick, tick);
+      this.scheduleClawFall(hand, fallTick, tick, ctx);
       if (otherAlreadyDown) {
         this.leftClawState = 'defeated';
         this.rightClawState = 'defeated';
         this.resetClawTimers();
-        if (ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
-        if (ctx.world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_RIGHT_CLAW_ACTOR_ID);
         this.despawnRegenBars(ctx);
         // The final stand comes on the heartbeat a P1/P2 head fall would (see transitionFallDelay), the head
         // acting through the wait.
@@ -2635,17 +2661,22 @@ export class GreatOlmEncounter implements Encounter {
         this.leftClawClenchTicks = 0;
         this.leftClawGripping = false;
         this.endLeftClawAutoHeal();
-        ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
       } else {
         this.rightClawState = 'crippled';
         this.rightClawCrippleTicks = OLM_CRIPPLE_FALL_TO_REGAIN_TICKS + ownFallOffset;
-        ctx.despawnNpc(OLM_RIGHT_CLAW_ACTOR_ID);
       }
     }
   }
 
-  /** A defeated or crippled claw's fall seq (`7370` / `7352`), from its death processing. */
-  private scheduleClawFall(hand: 'left' | 'right', fallTick: number, tick: number): void {
+  /** A defeated or crippled claw's fall seq (`7370` / `7352`), from its death processing, and its NPC's removal. */
+  private scheduleClawFall(
+    hand: 'left' | 'right',
+    fallTick: number,
+    tick: number,
+    ctx: Pick<EncounterContext, 'world'>,
+  ): void {
+    const id = hand === 'left' ? OLM_LEFT_CLAW_ACTOR_ID : OLM_RIGHT_CLAW_ACTOR_ID;
+    this.schedulePartRemoval(id, fallTick + OLM_CLAW_FALL_TO_REMOVAL_TICKS, ctx);
     this.setPartLoc(hand === 'left' ? 'leftClaw' : 'rightClaw', tick, null, {
       kind: 'empty',
       tick: fallTick + OLM_FALL_TO_EMPTY_LOC_TICKS,
@@ -2660,11 +2691,9 @@ export class GreatOlmEncounter implements Encounter {
    * next 2-tick heartbeat at least 3 ticks after the claw's fall seq ({@link transitionFallDelay}) and
    * rises on the other wall {@link OLM_FALL_TO_RISE_TICKS} later (`completeNpcBand` counts down).
    */
-  private beginPhaseTransition(fallOffset: number, ctx: EncounterContext): void {
+  private beginPhaseTransition(fallOffset: number): void {
     this.transitionTicks = this.transitionFallDelay(fallOffset) + OLM_FALL_TO_RISE_TICKS;
     this.leftClawGripping = false;
-    if (ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_LEFT_CLAW_ACTOR_ID);
-    if (ctx.world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)) ctx.despawnNpc(OLM_RIGHT_CLAW_ACTOR_ID);
     this.reinstallArenaConfig();
   }
 
@@ -2674,7 +2703,11 @@ export class GreatOlmEncounter implements Encounter {
     this.setPartOneShotAnim(this.headAnim, OLM_SEQS.headNormal.fall, ctx.tick, 3, OLM_SEQS.headNormal.hidden);
     this.emitPhaseAnimSound(ctx, 'fall');
     this.clearTemporaryEffects();
-    if (ctx.world.getNpc(OLM_HEAD_ACTOR_ID)) ctx.despawnNpc(OLM_HEAD_ACTOR_ID);
+    const head = ctx.world.getNpc(OLM_HEAD_ACTOR_ID);
+    if (head) {
+      head.untargetable = true;
+      this.schedulePartRemoval(OLM_HEAD_ACTOR_ID, ctx.tick + OLM_HEAD_FALL_TO_REMOVAL_TICKS, ctx);
+    }
     // Waves from fall + 6 through the rise (fall + 34): 15 waves (recordings: 22/22 transitions).
     // The action clock ran until this tick (not on it): `fall + 6` is an action beat when the timer,
     // which would reach 0 on `fall + headActionTimer - 1`, is 3 mod 4 now.
@@ -2839,6 +2872,7 @@ export class GreatOlmEncounter implements Encounter {
       4,
       OLM_SEQS.headNormal.hidden,
     );
+    this.schedulePartRemoval(OLM_HEAD_ACTOR_ID, fallTick + OLM_DEAD_HEAD_FALL_TO_REMOVAL_TICKS, ctx);
     const exitTick = fallTick + OLM_FALL_TO_EMPTY_LOC_TICKS;
     const completionTick = exitTick + OLM_EXIT_CRYSTAL_SHATTER_TICKS;
     this.setPartLoc('head', tick, null, { kind: 'empty', tick: exitTick });

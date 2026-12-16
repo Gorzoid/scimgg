@@ -476,7 +476,7 @@ describe('Great Olm Crystal phase', () => {
     while (engine.currentTick < cast + 26) {
       const tick = stepTick(engine, stand);
       const events = engine.getLastTickEvents();
-      if (fallTick < 0 && !engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)) fallTick = tick;
+      if (fallTick < 0 && olmState(engine).head.state === 'fallen') fallTick = tick;
       for (const p of projectilesOf(events, OLM_SPOTANIMS.targetedCrystal)) {
         expect(tileOf(p.target)).toEqual(stand);
         drops.push(tick);

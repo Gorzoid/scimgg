@@ -55,6 +55,8 @@ import {
   LIFE_SIPHON_HIT_MESSAGE,
   LIFE_SIPHON_OTHER_PATTERN,
   LIGHTNING_BOLTS_BY_PHASE,
+  PART_REMOVAL_AFTER_FALL,
+  PART_REMOVAL_EXAMPLES,
   PORTAL_CAST_MESSAGE,
   SOLO_CRYSTAL_BURSTS,
   SOLO_HEAD_TRACE,
@@ -249,6 +251,14 @@ describe('Great Olm specials against the recordings', () => {
 
     it('keeps the P3 head and its auto style into the Head Phase', () => {
       for (const { before, after } of stylesAcrossPhaseEnd('3', 6)) expect(after).toBe(before);
+    });
+
+    it.each(PART_REMOVAL_EXAMPLES)('records $source removing its $part on the counted tick', ({
+      part,
+      fall,
+      removed,
+    }) => {
+      expect(removed - fall).toBe(PART_REMOVAL_AFTER_FALL[part]);
     });
 
     it.each(HEAD_TOP_UPS)('tops the head up on the recorded tick after its hits ($source)', ({

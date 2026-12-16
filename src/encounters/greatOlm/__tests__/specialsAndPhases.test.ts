@@ -49,6 +49,7 @@ import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
 import { OLM_BURST_SHOVE_ATTACKS } from './fixtures/olmBurstShoveCapture';
+import { PART_REMOVAL_AFTER_FALL } from './fixtures/olmSpecialsCapture';
 import {
   advanceToTick,
   type ChatLine,
@@ -1578,7 +1579,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     engine.setSelectedAttackStyleIndex(0);
     engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
     for (let i = 0; i < 100 && world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)?.alive; i++) engine.advanceTick([37, 48]);
-    expect(world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)).toBeNull();
+    expect(olmState(engine).rightClaw.state).toBe(phase === '3' ? 'crippled' : 'defeated');
     world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
     engine.setEquipment(LANCE_GEAR);
     engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
@@ -1930,6 +1931,41 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     return engine;
   }
 
+  it("keeps a fallen claw's NPC, dead, from its lethal hit until its removal after the fall seq", () => {
+    const engine = makeEngine({ olmStartPhase: '3', olmAttacks: true, olmSpecials: false }, [37, 40], 7);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    // Lower the claw's HP only to shorten the setup; the kill is a real hit.
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    let lethalTick = -1;
+    let fallTick = -1;
+    const present: { tick: number; alive: boolean }[] = [];
+    for (let i = 0; i < 80 && (fallTick < 0 || engine.currentTick < fallTick + 4); i++) {
+      const tick = stepTick(engine, [37, 40]);
+      const claw = engine.getState().npcs.find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID);
+      if (lethalTick < 0 && claw && !claw.alive) {
+        lethalTick = tick;
+        // The lethal splat is drawn on an NPC still in the scene.
+        expect(engine.getLastTickEvents()).toContainEqual(
+          expect.objectContaining({ type: 'hitsplat_spawned', targetId: OLM_LEFT_CLAW_ACTOR_ID }),
+        );
+      }
+      const snap = olmState(engine);
+      if (snap.leftClaw.seqStartTick === tick && snap.leftClaw.seqId === OLM_SEQS.leftClaw.fall) fallTick = tick;
+      if (lethalTick >= 0 && claw) present.push({ tick, alive: claw.alive });
+    }
+    expect(olmState(engine).leftClaw.state).toBe('crippled');
+    expect(fallTick).toBeGreaterThanOrEqual(lethalTick);
+    expect(present).toEqual(
+      Array.from({ length: fallTick + PART_REMOVAL_AFTER_FALL.claw - lethalTick }, (_, k) => ({
+        tick: lethalTick + k,
+        alive: false,
+      })),
+    );
+  });
+
   it('ignores a head defeat left over from before a jump-phase rebuilt the fight', () => {
     const engine = makeEngine({ olmAttacks: true }, [33, 44], 7);
     engine.advanceTick([33, 44]);
@@ -1990,6 +2026,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       animationStartTick: 7,
     });
     expect(atExit.get('olm-chest')?.locId).toBe(OLM_CHEST_CRYSTAL_LOC_ID);
+    // The dead head's NPC goes 3 ticks after its fall seq.
+    expect(PART_REMOVAL_AFTER_FALL.deadHead).toBe(3);
+    expect(engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)).toBe(true);
+    advanceToTick(engine, 5 + PART_REMOVAL_AFTER_FALL.deadHead, [33, 44]);
+    expect(engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)).toBe(false);
     advanceToTick(engine, 10, [33, 44]);
     expect(engine.getEncounterOutcome().phase).toBe('resolving');
     expect(locs().get('olm-exit-crystal')).toBeDefined();
@@ -2842,6 +2883,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const headActions: number[] = [];
     const clawFalls: number[] = [];
     let headPresentUntil = deathTick;
+    let clawPresentUntil = deathTick;
+    const targetableHeadTicks: number[] = [];
     let riseTick = -1;
     const actionSeqs = new Set<number>([
       OLM_SEQS.headNormal.attackMiddle,
@@ -2859,7 +2902,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         // Their sound's origin on the wall they happen on (recordings: East [38, 44], West [25, 44]).
         expect(ev.position).toEqual(ev.kind === 'fall' ? [38, 44] : [25, 44]);
       }
-      if (snap.phase === 1 && engine.getState().npcs.some((n) => n.id === OLM_HEAD_ACTOR_ID)) headPresentUntil = tick;
+      const npcs = engine.getState().npcs;
+      const head = npcs.find((n) => n.id === OLM_HEAD_ACTOR_ID);
+      if (snap.phase === 1 && head) headPresentUntil = tick;
+      if (snap.phase === 1 && head && !head.untargetable) targetableHeadTicks.push(tick);
+      if (snap.phase === 1 && npcs.some((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID)) clawPresentUntil = tick;
       if (snap.phase === 2 && riseTick < 0) riseTick = tick;
       if (snap.head.seqStartTick === tick && actionSeqs.has(snap.head.seqId)) headActions.push(tick);
       if (snap.leftClaw.seqStartTick === tick && snap.leftClaw.seqId === OLM_SEQS.leftClaw.fall) clawFalls.push(tick);
@@ -2871,7 +2918,10 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     }
 
     expect(clawFalls).toEqual([clawFallTick]);
-    expect(headPresentUntil).toBe(expectedFallTick - 1);
+    // Each part's NPC outlasts its fall seq; the falling head's is unattackable from the fall.
+    expect(clawPresentUntil).toBe(clawFallTick + PART_REMOVAL_AFTER_FALL.claw - 1);
+    expect(headPresentUntil).toBe(expectedFallTick + PART_REMOVAL_AFTER_FALL.risingHead - 1);
+    expect(Math.max(...targetableHeadTicks)).toBe(expectedFallTick - 1);
     expect(fallEvents).toEqual([expectedFallTick]);
     expect(riseTick).toBe(expectedFallTick + 34);
     // The rise animation (and its sound) starts 2 ticks after the parts appear (the later
