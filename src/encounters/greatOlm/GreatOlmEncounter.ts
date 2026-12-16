@@ -300,6 +300,12 @@ const OLM_FALLING_CRYSTAL_LAND_TICKS = 4;
  * against `-800` for every shadow `1447`, bolt `1356`, portal `1359` and pool `1363`.
  */
 const OLM_FALLING_CRYSTAL_SHATTER_HEIGHT = 20;
+/**
+ * A falling crystal hits 15–25 typeless on its own tile (live kills: 62 isolated on-tile hits span
+ * 15–25, at raid scales 1 to 23 with no trend) and 10–16 on the 8 around it.
+ */
+const OLM_FALLING_CRYSTAL_DAMAGE = { min: 15, max: 25 } as const;
+const OLM_FALLING_CRYSTAL_SPLASH_DAMAGE = { min: 10, max: 16 } as const;
 /** Falling crystal waves come every 2 ticks, alternating 1 crystal on the player and 3 on random tiles. */
 const OLM_CRYSTAL_WAVE_INTERVAL_TICKS = 2;
 /** A falling crystal triple: 3 stratified picks over the whole floor (`pickStratifiedFloorTiles`). */
@@ -3230,8 +3236,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Lands {@link OLM_FALLING_CRYSTAL_LAND_TICKS} ticks after its wave: 16–25 on the tile, 10–16 on the 8
-   * around it. A targeted crystal lands {@link OLM_TARGETED_CRYSTAL_LAND_TICKS} after its drop and hits
+   * Lands {@link OLM_FALLING_CRYSTAL_LAND_TICKS} ticks after its wave: 15–25 on the tile, 10–16 on the 8
+   * around it ({@link OLM_FALLING_CRYSTAL_DAMAGE}). A targeted crystal lands {@link OLM_TARGETED_CRYSTAL_LAND_TICKS} after its drop and hits
    * its own tile only, judged and dealt on landing like a Crystal Bomb's (no `hpAtCalculation`).
    */
   private stepFallingCrystals(
@@ -3272,9 +3278,11 @@ export class GreatOlmEncounter implements Encounter {
         tileGraphic(OLM_SPOTANIMS.fallingCrystalShatter, crystal.x, crystal.y, 0, OLM_FALLING_CRYSTAL_SHATTER_HEIGHT),
       );
       if (dx === 0 && dy === 0) {
-        damages.push({ baseDamage: this.randomInt(16, 25), attackType: 'typeless', source: 'OlmFallingCrystal' });
+        const { min, max } = OLM_FALLING_CRYSTAL_DAMAGE;
+        damages.push({ baseDamage: this.randomInt(min, max), attackType: 'typeless', source: 'OlmFallingCrystal' });
       } else if (dx <= 1 && dy <= 1) {
-        damages.push({ baseDamage: this.randomInt(10, 16), attackType: 'typeless', source: 'OlmFallingCrystal' });
+        const { min, max } = OLM_FALLING_CRYSTAL_SPLASH_DAMAGE;
+        damages.push({ baseDamage: this.randomInt(min, max), attackType: 'typeless', source: 'OlmFallingCrystal' });
       }
     }
     this.fallingCrystals = remaining;

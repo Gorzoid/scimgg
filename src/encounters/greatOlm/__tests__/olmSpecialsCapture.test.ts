@@ -41,6 +41,7 @@ import {
   CUT_SHORT_CLENCHES,
   FACED_FLOOR_INDEX_RANGES,
   FALLING_CRYSTAL_HIT,
+  FALLING_CRYSTAL_ON_TILE_DAMAGE,
   FALLING_CRYSTAL_PROJECTILE,
   FALLING_CRYSTAL_SHATTER_HEIGHT,
   HEAD_ACTION_SEQ_TICKS,
@@ -708,6 +709,25 @@ describe('Great Olm specials against the recordings', () => {
           (h) => h.source === 'OlmFallingCrystal' && h.tick <= single.tick + FALLING_CRYSTAL_HIT.offset,
         );
       expect(crystalHits.map((h) => h.tick - single.tick)).toEqual([FALLING_CRYSTAL_HIT.offset]);
+    });
+
+    it('hits its own tile for every value of the recorded 15–25 range, and nothing outside it', () => {
+      const engine = makeEngine(5, { olmAttacks: false, olmSpecials: false });
+      const encounter = Reflect.get(engine, 'encounter') as GreatOlmEncounter;
+      const amounts = new Set<number>();
+      for (let i = 0; i < 300; i++) {
+        // An ambient crystal on the player's tile landing on the next tick.
+        const crystals = Reflect.get(encounter, 'fallingCrystals') as unknown[];
+        crystals.push({ id: `test-${i}`, x: STAND[0], y: STAND[1], landTick: tick(engine) + 1 });
+        engine.advanceTick([...STAND]);
+        const hits = engine
+          .getState()
+          .damageHistory.filter((h) => h.source === 'OlmFallingCrystal' && h.tick === tick(engine));
+        expect(hits).toHaveLength(1);
+        amounts.add(hits[0].baseDamage);
+      }
+      const { min, max } = FALLING_CRYSTAL_ON_TILE_DAMAGE;
+      expect([...amounts].sort((a, b) => a - b)).toEqual(Array.from({ length: max - min + 1 }, (_, k) => min + k));
     });
 
     it.todo('lands crystals at + 3 in the stretches where the recordings do (3,288 of 5,438 crystals)');

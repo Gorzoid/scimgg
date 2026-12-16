@@ -39,9 +39,6 @@
  *   Both timings come within one Head Phase on an unchanged heartbeat (`NnQw7JNV`: `+ 3` from 3997,
  *   `+ 4` from 4025, `+ 3` from 4095), and nothing recorded shows what selects one, so the
  *   simulator keeps the late one throughout (great-olm-policy.md).
- * - On-tile falling-crystal splats of 15 (`gUS5-fHs@5321`, `KTDPcgC9@4184`, both duos), below the
- *   simulator's 16–25. All 29 attributable on-tile splats span 15–25 and the 82 adjacent ones
- *   10–16, in raids of 2–5 (great-olm-open-questions.md 14).
  */
 import type { Coordinate } from '../../../../types/simulation';
 
@@ -280,6 +277,13 @@ export const FALLING_CRYSTAL_HIT = {
   offset: 4,
   amount: 17,
 } as const;
+
+/**
+ * A falling crystal's splat on its own tile: the 62 on-tile hits with no other crystal near span 15–25
+ * at raid scales 1 to 23, with no trend by scale; the 15s are `KTDPcgC9@4188` (scale 3), `gUS5-fHs@5324`
+ * (2) and `wrMmy1fb@10225` (23).
+ */
+export const FALLING_CRYSTAL_ON_TILE_DAMAGE = { min: 15, max: 25 } as const;
 
 // ---------------------------------------------------------------------------------------------
 // Life Siphon: one Head Phase cast seen by two members of the same trio. `LkQFdwRQ@4017` and

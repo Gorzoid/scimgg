@@ -559,7 +559,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(stepOut.getState().playerPosition).not.toEqual([33, 44]);
     const [hit] = crystalHits(stepOut);
     expect(hit?.tick).toBe(8);
-    expect(hit?.baseDamage).toBeGreaterThanOrEqual(16);
+    expect(hit?.baseDamage).toBeGreaterThanOrEqual(15);
     expect(hit?.baseDamage).toBeLessThanOrEqual(25);
 
     // Starting tick 8 two tiles away and stepping next to it does not.
