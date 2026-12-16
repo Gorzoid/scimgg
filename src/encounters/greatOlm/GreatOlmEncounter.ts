@@ -282,6 +282,9 @@ const OLM_LIGHTNING_PRAYER_LOCKOUT_TICKS = 8;
 /** Lightning movement bind: 4 ticks in P1/P2, 6 ticks in P3 (100 Normal RuneLogs hits: 42 P1/P2, 58 P3). */
 const OLM_LIGHTNING_BIND_TICKS_P1_P2 = 4;
 const OLM_LIGHTNING_BIND_TICKS_P3 = 6;
+/** Bolts per Lightning cast, each in its own column: 4 in P1/P2, 5 in P3 (live kills: 118/118, 109/109, 140/140). */
+const OLM_LIGHTNING_BOLTS_P1_P2 = 4;
+const OLM_LIGHTNING_BOLTS_P3 = 5;
 /** Crystal Burst damage, typeless: 20–40 (RSProx 17–34 under 15% DR; main-game solo Normal RuneLogs up to 40). */
 const OLM_CRYSTAL_BURST_MIN_DAMAGE = 20;
 const OLM_CRYSTAL_BURST_MAX_DAMAGE = 40;
@@ -2080,8 +2083,8 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Four bolts in distinct columns, each heading north or south at random (recordings: solo waves
-   * split 2/2, 3/1, 1/3 and 4/0). A bolt starts on its column's floor row furthest from where it heads:
+   * Four bolts in P1/P2, five in P3, in distinct columns, each heading north or south at random
+   * (recordings: solo waves split 2/2, 3/1, 1/3 and 4/0). A bolt starts on its column's floor row furthest from where it heads:
    * southbound on the northernmost, northbound on the southernmost, the entrance row `y = 34` in the
    * barrier columns `x = 31..34` (10/10 solo bolts there). Each bolt's graphic is re-sent on its tile
    * every tick (`stepLightningBolts`).
@@ -2092,7 +2095,8 @@ export class GreatOlmEncounter implements Encounter {
       columns.push(x);
     }
     this.shuffleInPlace(columns);
-    for (const x of columns.slice(0, 4)) {
+    const bolts = this.isEmpowered() ? OLM_LIGHTNING_BOLTS_P3 : OLM_LIGHTNING_BOLTS_P1_P2;
+    for (const x of columns.slice(0, bolts)) {
       const dy = this.random() < 0.5 ? 1 : -1;
       const northStartY = isOlmMainFloorTile(x, OLM_ARENA_RECT.maxY) ? OLM_ARENA_RECT.maxY : OLM_ARENA_RECT.maxY - 1;
       const southStartY = isOlmMainFloorTile(x, OLM_ENTRANCE_Y) ? OLM_ENTRANCE_Y : OLM_ARENA_RECT.minY;

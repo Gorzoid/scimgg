@@ -52,12 +52,14 @@ import {
   LIFE_SIPHON_CAST_MESSAGE,
   LIFE_SIPHON_HIT_MESSAGE,
   LIFE_SIPHON_OTHER_PATTERN,
+  LIGHTNING_BOLTS_BY_PHASE,
   PORTAL_CAST_MESSAGE,
   SOLO_CRYSTAL_BURSTS,
   SOLO_HEAD_TRACE,
   SOLO_HEAD_TRACE_START,
   SOLO_HEAD_TRACE_TICK_OFFSET,
   SOLO_LIGHTNING_HIT,
+  SOLO_LIGHTNING_WAVE_STARTS,
   SOLO_LIGHTNING_WAVES,
   SOLO_MAGE_HAND_DEATH,
   SOLO_PORTAL_CASTS,
@@ -494,6 +496,30 @@ describe('Great Olm specials against the recordings', () => {
 
     it('runs barrier-column bolts (x = 31..34) to and from the entrance row y = 34 (10/10 solo bolts)', () => {
       expectRecordedBolts(isBarrierColumn);
+    });
+
+    it.each(
+      SOLO_LIGHTNING_WAVE_STARTS,
+    )('sends P$phase waves of the recorded size from the recorded start rows ($source)', ({
+      phase,
+      bolts: recorded,
+    }) => {
+      const count = phase === 3 ? LIGHTNING_BOLTS_BY_PHASE.p3 : LIGHTNING_BOLTS_BY_PHASE.p1p2;
+      expect(recorded).toHaveLength(count);
+      const recordedStarts = new Map(recorded.map(([x, dy, firstY]) => [`${x},${dy}`, firstY]));
+      const seen = new Set<string>();
+      for (let seed = 1; seed <= 12; seed++) {
+        const { bolts } = castWave(makeEngine(seed, { olmStartPhase: String(phase) as '2' | '3' }));
+        expect(bolts).toHaveLength(count);
+        expect(new Set(bolts.map(([x]) => x)).size).toBe(count);
+        for (const [x, dy, firstY] of bolts) {
+          const start = recordedStarts.get(`${x},${dy}`);
+          if (start === undefined) continue;
+          expect(firstY, `${x},${dy}`).toBe(start);
+          seen.add(`${x},${dy}`);
+        }
+      }
+      expect(seen.size).toBeGreaterThan(0);
     });
 
     it.each([false, true])('plays the recorded claw seq for 3 ticks (mage hand down: %s)', (mageHandDown) => {

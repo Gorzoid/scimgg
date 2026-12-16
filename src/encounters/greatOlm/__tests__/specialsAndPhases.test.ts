@@ -927,7 +927,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       }
     }
     expect(castTick).toBeGreaterThan(0);
-    expect(messages).toEqual([]);
+    // A Targeted Falling Crystals drop landing on the player that tick sends its own line.
+    expect(messages.filter((line) => line.text !== 'The falling crystal shatters into you.')).toEqual([]);
     expect(olmState(engine).leftClaw.autoHealTicks).toBe(16);
 
     const claw = encounter.createNpcs().find((n) => n.id === OLM_LEFT_CLAW_ACTOR_ID);

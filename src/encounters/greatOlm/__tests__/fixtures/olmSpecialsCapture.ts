@@ -137,6 +137,23 @@ export const SOLO_LIGHTNING_HIT = {
   ],
 } as const;
 
+/**
+ * Lightning by phase, from the live kills: every cast (Left Claw seq `7358`/`7368`) sends its `1356`
+ * graphics on the cast tick in distinct columns, 4 in P1 (118/118 casts) and P2 (109/109) and 5 in P3
+ * (140/140), each on its column's start row (650/650 bolts in the casts sent once). The scale-1 solo
+ * `OeNrkmq8` below: each bolt as its column, direction and first row.
+ */
+export const LIGHTNING_BOLTS_BY_PHASE = { p1p2: 4, p3: 5 } as const;
+
+// biome-ignore format: one extracted record per line keeps the fixture reviewable
+export const SOLO_LIGHTNING_WAVE_STARTS: readonly { readonly source: string; readonly phase: 2 | 3; readonly bolts: readonly (readonly [x: number, dy: 1 | -1, firstY: number])[] }[] = [
+  {"source":"OeNrkmq8@3671","phase":2,"bolts":[[28,-1,52],[29,1,35],[35,-1,52],[36,1,35]]},
+  {"source":"OeNrkmq8@3751","phase":3,"bolts":[[30,1,35],[31,-1,52],[32,-1,52],[33,-1,52],[34,-1,52]]},
+  {"source":"OeNrkmq8@3815","phase":3,"bolts":[[29,1,35],[30,-1,52],[34,-1,52],[35,-1,52],[37,-1,51]]},
+  {"source":"OeNrkmq8@3879","phase":3,"bolts":[[29,1,35],[31,-1,52],[33,1,34],[34,-1,52],[35,1,35]]},
+  {"source":"OeNrkmq8@4007","phase":3,"bolts":[[28,1,35],[33,1,34],[34,-1,52],[36,1,35],[37,-1,51]]},
+];
+
 // ---------------------------------------------------------------------------------------------
 // Crystal Burst (solo): every cast in `cEhyuva1`. The player had left the tile by the eruption
 // each time, so none shows the shove.
