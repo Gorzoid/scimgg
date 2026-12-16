@@ -46,6 +46,7 @@ import {
 import { CHAT_HIGHLIGHT_COLORS } from '../../core/events/gameMessages';
 import type { TickEvents } from '../../core/events/TickEvents';
 import { type AttackKind, PLAYER_OVERHEAD_TEXT_CYCLES } from '../../core/events/types';
+import { canNpcActThisTurn } from '../../core/npcDeath';
 import { NpcDefinitionCollection } from '../../core/npcs';
 import { mulberry32 } from '../../core/rng';
 import { drainStat, withStatCurrent } from '../../core/statLevels';
@@ -1836,12 +1837,20 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
+  /**
+   * A claw killed this tick still casts a special due on it while its death is pending (its fall seq
+   * next tick), not once its death has started (its fall seq this tick), as `canNpcActThisTurn` rules
+   * for any queued death. Live kills, lethal tick on a SPECIAL step: 1/1 pending cast
+   * (`wrMmy1fb@11720`, Lightning; fall 11721), 5/5 started did not.
+   */
   private canLeftClawPerformSpecials(ctx: EncounterContext): boolean {
+    const claw = ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID);
     return (
       this.leftClawState === 'active' &&
       this.transitionTicks <= 0 &&
       !this.isComplete &&
-      ctx.world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)?.alive === true
+      claw !== null &&
+      canNpcActThisTurn(claw, ctx.tick)
     );
   }
 

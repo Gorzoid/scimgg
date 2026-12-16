@@ -1997,6 +1997,41 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     for (const { falls, barGone } of STANDING_REGEN_BAR_REMOVALS) expect(barGone).toBe(falls[1]);
   });
 
+  it.each([
+    // [case, death processing promoted to the lethal tick, cast]
+    ['still casts a special due on its lethal tick while its death is pending (wrMmy1fb@11720)', false, true],
+    ['casts no special once its death has started on that tick (5/5 live kills)', true, false],
+  ] as const)('a P3 Left Claw killed on a SPECIAL step %s', (_, started, cast) => {
+    const specSeqs = new Set<number>(
+      Object.entries(OLM_SEQS.leftClaw)
+        .filter(([name]) => name.endsWith('Spec'))
+        .map(([, seqId]) => seqId),
+    );
+    const setup = () =>
+      makeEngine({ olmStartPhase: '3', olmMageHandDead: true, olmAttacks: true, olmSpecials: true }, [37, 40], 7);
+    const castOn = (engine: SimulationEngine, tick: number) =>
+      olmState(engine).leftClaw.seqStartTick === tick && specSeqs.has(olmState(engine).leftClaw.seqId);
+    // The first special's tick, from an undisturbed run of the same fight.
+    const probe = setup();
+    let specialTick = -1;
+    for (let i = 0; i < 80 && specialTick < 0; i++) {
+      const tick = stepTick(probe, [37, 40]);
+      if (castOn(probe, tick)) specialTick = tick;
+    }
+    expect(specialTick).toBeGreaterThan(0);
+
+    const engine = setup();
+    advanceToTick(engine, specialTick - 1, [37, 40]);
+    // Killed in its own hit pass on the special's tick, ahead of Olm's action: by a lone hit (its death
+    // processed next tick) or with another hit queued (processed at once).
+    const claw = (Reflect.get(engine, 'worldState') as WorldState).getNpc(OLM_LEFT_CLAW_ACTOR_ID)!;
+    claw.vitals.hp = 0;
+    recordNpcLethalTransition(claw, specialTick, 'hit-queue');
+    if (started) promoteHitQueueDeath(claw, specialTick);
+    stepTick(engine, [37, 40]);
+    expect(castOn(engine, specialTick)).toBe(cast);
+  });
+
   it('ignores a head defeat left over from before a jump-phase rebuilt the fight', () => {
     const engine = makeEngine({ olmAttacks: true }, [33, 44], 7);
     engine.advanceTick([33, 44]);
