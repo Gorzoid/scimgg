@@ -39,7 +39,7 @@ import { GRAARDOR_ACTOR_ID } from '../bandos/BandosEncounter';
 import { BANDOS_ALTAR_KEY, BANDOS_DOOR_KEY, BANDOS_PLAYER_START } from '../bandos/constants';
 import { BANDOS_APPEARANCE_KEY } from '../bandos/controls';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
-import { OLM_FIRE_DOUSED_EVENT } from '../greatOlm/constants';
+import { OLM_BARRIER_KEY, OLM_FIRE_DOUSED_EVENT, OLM_PLAYER_START } from '../greatOlm/constants';
 import { LEVIATHAN_STUN_TICKS } from '../leviathan/constants';
 import { LEVIATHAN_START_PHASE_KEY } from '../leviathan/controls';
 import { PATHFINDER_NPC_ID } from '../leviathan/pathfinder';
@@ -1143,6 +1143,40 @@ const SCENARIOS: readonly Scenario[] = [
         run.states.some((state) => state.npcs.filter((npc) => npc.npcTypeId === VARDORVIS_NPC_IDS.head).length === 2),
         'a pair in flight',
       ).toBe(true);
+    },
+  },
+  {
+    // Starts outside the Mystical Barrier, Quick-passes through (p_arrivedelay + 1-tick post-cross bind),
+    // runs north into the room while Olm rises on the 4-tick room clock, and engages Left Claw.
+    id: 'great_olm/barrier-entry',
+    kind: 'great_olm',
+    mechanics: { olmSide: 'east', olmStartPhase: '1', olmElement: 'flame', olmAttacks: true, olmSpecials: true },
+    seeds: { encounterSeed: 0x0130 },
+    combatSeed: 0x0131,
+    startPosition: OLM_PLAYER_START,
+    equipment: { weapon: DRAGON_HUNTER_LANCE },
+    ticks: 45,
+    script: {
+      1: { object: OLM_BARRIER_KEY },
+      4: { walk: [32, 44], actions: [protect(PrayerType.ProtectMagic)] },
+      13: { walk: [37, 38] },
+      20: { actions: [attack(OLM_LEFT_CLAW_ACTOR_ID)] },
+    },
+    verify(run) {
+      const olm = (state: SimulationState) => (state.encounter.kind === 'great_olm' ? state.encounter.state : null);
+      expect(run.states[0].playerPosition).toEqual(OLM_PLAYER_START);
+      expect(olm(run.states[0])?.awaitingEntry).toBe(true);
+      expect(run.states[0].npcs).toEqual([]);
+      // Tick 1 walks to [32, 32] (p_arrivedelay); tick 2 crosses to [32, 34]; tick 3 stays bound; tick 4 runs north.
+      expect(run.states[1].playerPosition).toEqual([32, 32]);
+      expect(run.states[2].playerPosition).toEqual([32, 34]);
+      expect(olm(run.states[2])?.awaitingEntry).toBe(false);
+      expect(run.states[3].playerPosition).toEqual([32, 34]);
+      expect(run.states[4].playerPosition[1]).toBeGreaterThan(34);
+      const spawnTick = run.states.find((state) => state.npcs.length > 0)?.currentTick ?? -1;
+      expect(spawnTick).toBeGreaterThanOrEqual(9);
+      expect(spawnTick).toBeLessThanOrEqual(12);
+      expectExchange(run, OLM_LEFT_CLAW_ACTOR_ID);
     },
   },
   {

@@ -22,6 +22,8 @@ import type {
   EncounterEngineContext,
   EncounterEngineRules,
   EncounterInput,
+  EncounterLocInteraction,
+  EncounterLocInteractionTarget,
   EncounterNpcDefeat,
   EncounterNpcInteraction,
   EncounterPlayerAttackContext,
@@ -87,8 +89,12 @@ import {
   isOlmMainFloorTile,
   lateralOffset,
   OLM_ACID_SPLASH_EVENT,
+  OLM_ARENA_PLAYER_START,
   OLM_ARENA_RECT,
   OLM_AUTO_HEAL_END_EVENT,
+  OLM_BARRIER_APPROACH_Y,
+  OLM_BARRIER_KEY,
+  OLM_BARRIER_Y,
   OLM_CHEST_TILE,
   OLM_CLAW_SPECIAL,
   OLM_CLAW_SPECIAL_EVENT,
@@ -103,6 +109,7 @@ import {
   OLM_EXIT_CRYSTAL_TILE,
   OLM_FIRE_DOUSED_EVENT,
   OLM_LIFE_SIPHON_HIT_EVENT,
+  OLM_LOC_INTERACTIONS,
   OLM_MAGIC_SPLASH_EVENT,
   OLM_NPC_SPAWNS,
   OLM_PHASE_ANIM_EVENT,
@@ -126,7 +133,13 @@ import {
   olmMouthTile,
   type PrayerSphereType,
 } from './constants';
-import { buildGreatOlmControls, OLM_ELEMENT_KEY, OLM_SIDE_KEY, OLM_START_PHASE_KEY } from './controls';
+import {
+  buildGreatOlmControls,
+  greatOlmOpensAtBarrier,
+  OLM_ELEMENT_KEY,
+  OLM_SIDE_KEY,
+  OLM_START_PHASE_KEY,
+} from './controls';
 import { DOUSE_ITEM_ANIMATION_ID, type DouseMethod, douseReach, findDouseMethod } from './douse';
 import { OLM_FLOOR_INDEX_MAX, olmFacedFloorIndexRange, pickStratifiedFloorTiles } from './floorTargeting';
 import {
@@ -242,6 +255,27 @@ const OLM_AUTO_HEAL_DURATION_TICKS = 16;
 const OLM_PART_UNATTACKABLE_TICKS = 6;
 /** Minimum delay from a claw's fall to Olm's next 2-tick heartbeat (`3` or `4` ticks: head fall or Left Claw solo grip). */
 const OLM_MIN_FALL_DELAY_TICKS = 3;
+/**
+ * Dedicated RNG salt for Olm's 4-tick room-entry polling clock so it never shifts existing seeded
+ * draws (wall, element, auto style, specials, hazards).
+ */
+const OLM_ROOM_CLOCK_SALT = 0x4f4c4d31;
+/**
+ * Ticks from Olm's 4-tick room clock first observing a player inside the Mystical Barrier (`y >= 34`)
+ * to the P1 spawning parts appearing (`T_detect + 6` -> `7..10` ticks after the crossing tick, matching
+ * 46/46 captures across RSProx `sub-843`/`3282`/`3285`/`3389`, outside.wiki, and solo RuneLogs).
+ */
+const OLM_BARRIER_DETECT_TO_RISE_TICKS = 6;
+/**
+ * Movement bind after crossing the Mystical Barrier: crossing lands on `b + 0`, movement stays bound
+ * on `b + 1` while prayers/gear/potions remain usable, and the player can run north on `b + 2`
+ * (RSProx 4/4; solo RuneLogs 37/37: 0 moved on `b + 1`, 19 moved on `b + 2`).
+ */
+const OLM_BARRIER_POST_CROSS_BIND_TICKS = 2;
+/** Spam message emitted on the barrier crossing tick (RSProx 4/4, outside.wiki 4/4). */
+const OLM_BARRIER_CROSS_LINE = 'As you pass through the barrier, a sense of dread washes over you.';
+/** Northward facing angle when stepping through the Mystical Barrier (`+Y`). */
+const OLM_NORTH_FACING_ANGLE = 1024;
 /** Head fall to the next phase's rise. */
 const OLM_FALL_TO_RISE_TICKS = 34;
 /** Length of the rise LOC animations (cache 2772 seqs 7335/7383/7350/7354), from {@link OLM_RISE_SEQ_DELAY_TICKS} after the rise. */
@@ -714,6 +748,15 @@ function tileKey(x: number, y: number): string {
   return `${x},${y}`;
 }
 
+function drawRoomClockOffset(encounterSeed: number): number {
+  const next = mulberry32((encounterSeed ^ OLM_ROOM_CLOCK_SALT) >>> 0);
+  return Math.floor(next() * OLM_ACTION_INTERVAL_TICKS);
+}
+
+function isSameTile(a: Readonly<Coordinate>, b: Readonly<Coordinate>): boolean {
+  return a[0] === b[0] && a[1] === b[1];
+}
+
 export class GreatOlmEncounter implements Encounter {
   readonly kind = GREAT_OLM_KIND;
   readonly runStartMechanicsKeys = [OLM_START_PHASE_KEY, OLM_SIDE_KEY, OLM_ELEMENT_KEY, 'olmMageHandDead'] as const;
@@ -764,7 +807,15 @@ export class GreatOlmEncounter implements Encounter {
   private lastAutoStyle: 'magic' | 'range' = 'magic';
 
   private transitionTicks = 0;
-  /** A P1 start opens on empty pockets and its parts rise in the first NPC band ({@link riseOnWall}). */
+  /** True while a P1 start waits outside the Mystical Barrier (`y <= 32`) before the player enters. */
+  private awaitingBarrierEntry = false;
+  /** Deferred crossing after arriving on `[31..34, 32]` while moving (`p_arrivedelay`, 1-tick pause). */
+  private pendingBarrierPass: { readonly tick: number; readonly x: number } | null = null;
+  /** Seeded phase (0..3) of Olm's 4-tick room clock that detects barrier crossings. */
+  private roomClockOffset = 0;
+  /** Scheduled P1 rise tick once the player crosses the Mystical Barrier (`b + 7..10`). */
+  private openingRiseTick: number | null = null;
+  /** An in-room P1 start (explicit `startPos` with `y >= 34`) opens on empty pockets and rises on tick 1. */
   private openingRiseDue = false;
   private risingTicks = 0;
   /** The tick the Head Phase starts on, once P3's last claw is down. */
@@ -851,11 +902,12 @@ export class GreatOlmEncounter implements Encounter {
   constructor(encounterSeed = Math.floor(Math.random() * 0x100000000)) {
     this.encounterSeed = seedsSchema.parse({ encounterSeed }).encounterSeed;
     this.random = mulberry32(this.encounterSeed);
-    this.initializeFreshState(0);
+    this.roomClockOffset = drawRoomClockOffset(this.encounterSeed);
+    this.initializeFreshState(0, OLM_PLAYER_START[1]);
   }
 
-  getDefaultPlayerStart(): Coordinate {
-    return [...OLM_PLAYER_START];
+  getDefaultPlayerStart(mechanics: Readonly<Partial<MechanicsConfig>> = {}): Coordinate {
+    return greatOlmOpensAtBarrier(mechanics) ? [...OLM_PLAYER_START] : [...OLM_ARENA_PLAYER_START];
   }
 
   getIntroConfig(): null {
@@ -871,7 +923,9 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   getArenaConfig(): ArenaConfig {
-    return buildOlmArenaConfig(this.transitionTicks > 0 ? null : this.side, this.blockedFireTiles);
+    const wallEmpty =
+      this.awaitingBarrierEntry || this.openingRiseTick !== null || this.openingRiseDue || this.transitionTicks > 0;
+    return buildOlmArenaConfig(wallEmpty ? null : this.side, this.blockedFireTiles);
   }
 
   refineArenaConfig(): ArenaConfig {
@@ -899,10 +953,11 @@ export class GreatOlmEncounter implements Encounter {
       this.encounterSeed = Math.floor(Math.random() * 0x100000000);
     }
     this.random = mulberry32(this.encounterSeed);
+    this.roomClockOffset = drawRoomClockOffset(this.encounterSeed);
     this.outcome = { phase: 'active' };
     this.configuredSetup = null;
     this.npcsOpened = false;
-    this.initializeFreshState(0);
+    this.initializeFreshState(0, OLM_PLAYER_START[1]);
     this.reinstallArenaConfig();
   }
 
@@ -919,15 +974,30 @@ export class GreatOlmEncounter implements Encounter {
     const mageHandDead = mechanics.olmMageHandDead === true;
     const setup = `${startPhase}|${side}|${element}|${mageHandDead}`;
     if (setup === this.configuredSetup) return;
+    const prevOpensAtBarrier = this.startPhaseOption === 1 && !this.startWithMageHandDead;
+    const nextOpensAtBarrier = startPhase === 1 && !mageHandDead;
     this.configuredSetup = setup;
     this.startPhaseOption = startPhase;
     this.sidePreference = side;
     this.elementPreference = element;
     this.startWithMageHandDead = mageHandDead;
 
+    // Relocate between the outside-barrier start and the in-room start on a tick-zero setup switch,
+    // leaving explicit custom test/replay start tiles untouched.
+    if (ctx && this.npcsOpened && prevOpensAtBarrier !== nextOpensAtBarrier) {
+      const currentPos = ctx.world.getPlayer()?.position;
+      if (currentPos && (isSameTile(currentPos, OLM_PLAYER_START) || isSameTile(currentPos, OLM_ARENA_PLAYER_START))) {
+        ctx.placePlayer(this.getDefaultPlayerStart(mechanics));
+      }
+    }
+
+    const playerY =
+      ctx?.world.getPlayer()?.position[1] ?? (nextOpensAtBarrier ? OLM_PLAYER_START[1] : OLM_ARENA_PLAYER_START[1]);
+
     this.random = mulberry32(this.encounterSeed);
+    this.roomClockOffset = drawRoomClockOffset(this.encounterSeed);
     this.outcome = { phase: 'active' };
-    this.initializeFreshState(0);
+    this.initializeFreshState(0, playerY);
     this.reinstallArenaConfig();
 
     if (!ctx || !this.npcsOpened) return;
@@ -935,10 +1005,10 @@ export class GreatOlmEncounter implements Encounter {
     for (const npc of this.createNpcs()) ctx.spawnNpc(npc);
   }
 
-  /** The opening's parts: none for a P1 start, whose parts rise on the first tick. */
+  /** The opening's parts: none for a P1 start (waiting outside the barrier, or rising on tick 1). */
   createNpcs(): NpcActor[] {
     this.npcsOpened = true;
-    if (this.openingRiseDue) return [];
+    if (this.awaitingBarrierEntry || this.openingRiseDue) return [];
     return this.buildWallNpcs(this.phase !== 'head', this.phase !== 'head' && !this.startWithMageHandDead, 0);
   }
 
@@ -1052,7 +1122,7 @@ export class GreatOlmEncounter implements Encounter {
     }
   }
 
-  private initializeFreshState(tick: number): void {
+  private initializeFreshState(tick: number, playerY = OLM_PLAYER_START[1]): void {
     this.phase = this.startPhaseOption;
     this.side = this.chooseSide();
     this.element = this.chooseElement(this.phase);
@@ -1061,6 +1131,8 @@ export class GreatOlmEncounter implements Encounter {
     this.headTopUpAnchorTick = tick;
 
     this.transitionTicks = 0;
+    this.pendingBarrierPass = null;
+    this.openingRiseTick = null;
     this.risingTicks = 0;
     this.headPhaseStartTick = null;
     this.isComplete = false;
@@ -1071,9 +1143,11 @@ export class GreatOlmEncounter implements Encounter {
     this.resetCooldowns();
     this.clearAllHazardState();
     this.nextHazardId = 1;
-    this.openingRiseDue = this.opensWithRise();
-    this.elementLinePending = !this.openingRiseDue && this.element !== 'empowered';
-    if (this.openingRiseDue) this.clearWall(tick);
+    const opensWithRise = this.opensWithRise();
+    this.awaitingBarrierEntry = opensWithRise && playerY < OLM_ENTRANCE_Y;
+    this.openingRiseDue = opensWithRise && !this.awaitingBarrierEntry;
+    this.elementLinePending = !opensWithRise && this.element !== 'empowered';
+    if (opensWithRise) this.clearWall(tick);
     else this.initPartStatesForPhase(tick, this.startWithMageHandDead);
   }
 
@@ -1240,7 +1314,63 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   acceptsInput(input: EncounterInput, ctx: EncounterEngineContext): boolean {
+    if (input.kind === 'locInteraction') {
+      if (input.key !== OLM_BARRIER_KEY) return false;
+      const player = ctx.world.getPlayer();
+      return player?.alive === true && player.position[1] < OLM_BARRIER_Y && this.pendingBarrierPass === null;
+    }
     return input.kind === 'npcInteraction' && this.isDousableFire(input.targetId, ctx.world);
+  }
+
+  getLocInteractionTargets(): readonly EncounterLocInteractionTarget[] {
+    return OLM_LOC_INTERACTIONS;
+  }
+
+  /**
+   * `Quick-pass` on the Mystical Barrier (`29879`, `[31..34, 33]`): follows OSRS `p_arrivedelay`.
+   * Arriving at `[31..34, 32]` on a movement tick pauses 1 tick before crossing (RSProx `sub-3282`,
+   * `sub-3285`, `sub-3389`, `sub-843`, 4/4); clicking while already standing on `[31..34, 32]` crosses
+   * on the click-processing tick itself (outside.wiki 4/4).
+   */
+  onLocInteraction(input: EncounterLocInteraction, ctx: EncounterContext): void {
+    if (input.key !== OLM_BARRIER_KEY) return;
+    const player = ctx.world.getPlayer();
+    if (!player?.alive || player.position[1] !== OLM_BARRIER_APPROACH_Y || this.pendingBarrierPass !== null) return;
+    const movedThisTick =
+      player.previousPosition[0] !== player.position[0] || player.previousPosition[1] !== player.position[1];
+    if (movedThisTick) {
+      player.facing = OLM_NORTH_FACING_ANGLE;
+      this.pendingBarrierPass = { tick: ctx.tick + 1, x: player.position[0] };
+      ctx.bindPlayerMovementUntil(ctx.tick + 2);
+      return;
+    }
+    this.crossMysticalBarrier(ctx, player.position[0]);
+  }
+
+  /**
+   * Moves the player across the Mystical Barrier (`(x, 32) -> (x, 34)`), binds movement through the
+   * following tick (`b + 1`, free on `b + 2`, keeping prayers/gear/potions usable), and schedules the
+   * P1 opening rise on Olm's 4-tick room clock (`b + 7..10`).
+   */
+  private crossMysticalBarrier(ctx: EncounterContext, x: number): void {
+    const player = ctx.world.getPlayer();
+    if (!player?.alive) return;
+    player.facing = OLM_NORTH_FACING_ANGLE;
+    ctx.forceMovePlayer([x, OLM_ENTRANCE_Y], { stumble: true });
+    ctx.bindPlayerMovementUntil(ctx.tick + OLM_BARRIER_POST_CROSS_BIND_TICKS);
+    ctx.tickEvents.emit({
+      type: 'game_message',
+      kind: 'spam',
+      segments: [{ text: OLM_BARRIER_CROSS_LINE }],
+    });
+    if (this.awaitingBarrierEntry) {
+      this.awaitingBarrierEntry = false;
+      const waitToClock =
+        (((this.roomClockOffset - (ctx.tick + 1)) % OLM_ACTION_INTERVAL_TICKS) + OLM_ACTION_INTERVAL_TICKS) %
+        OLM_ACTION_INTERVAL_TICKS;
+      const detectTick = ctx.tick + 1 + waitToClock;
+      this.openingRiseTick = detectTick + OLM_BARRIER_DETECT_TO_RISE_TICKS;
+    }
   }
 
   /** A Douse resolves from a spell's range when the player can cast one, else from beside the Fire. */
@@ -1439,8 +1569,15 @@ export class GreatOlmEncounter implements Encounter {
       this.enterHeadPhase(ctx);
     }
 
-    // Step a P1 start's rise, phase transitions, the rise, or the 4-tick action cycle.
-    if (this.openingRiseDue) {
+    // Step barrier entry wait, a P1 start's rise, phase transitions, the rise, or the 4-tick action cycle.
+    if (this.awaitingBarrierEntry) {
+      // Player is still south of the Mystical Barrier; Olm stays dormant until they cross into the chamber.
+    } else if (this.openingRiseTick !== null) {
+      if (ctx.tick >= this.openingRiseTick) {
+        this.openingRiseTick = null;
+        this.riseOnWall(ctx);
+      }
+    } else if (this.openingRiseDue) {
       this.openingRiseDue = false;
       this.riseOnWall(ctx);
     } else if (this.transitionTicks > 0) {
@@ -1547,8 +1684,13 @@ export class GreatOlmEncounter implements Encounter {
     }
     const flameWallLeapDue = this.flameWallLeapDue;
     this.flameWallLeapDue = false;
-    // A player killed earlier this tick is burned no more, nor leaps.
+    // A player killed earlier this tick is burned no more, nor leaps or crosses the barrier.
     if (this.isComplete || !player?.alive) return [];
+    if (this.pendingBarrierPass !== null && ctx.tick >= this.pendingBarrierPass.tick) {
+      const { x } = this.pendingBarrierPass;
+      this.pendingBarrierPass = null;
+      this.crossMysticalBarrier(ctx, x);
+    }
     if (flameWallLeapDue) this.finishFlameWallLeap(ctx);
     const visuals = createVisualBatch();
     this.stepDeepBurn(ctx, player, visuals);
@@ -1714,6 +1856,9 @@ export class GreatOlmEncounter implements Encounter {
     this.resetCooldowns();
     this.transitionTicks = 0;
     // A jump's parts are already risen, a P1 start's included.
+    this.awaitingBarrierEntry = false;
+    this.pendingBarrierPass = null;
+    this.openingRiseTick = null;
     this.openingRiseDue = false;
     this.risingTicks = 0;
     this.headPhaseStartTick = null;
@@ -3710,6 +3855,7 @@ export class GreatOlmEncounter implements Encounter {
       specialIndex: this.specialIndex,
       transitionTicks: this.transitionTicks,
       risingTicks: this.risingTicks,
+      awaitingEntry: this.awaitingBarrierEntry,
       isComplete: this.isComplete,
       head: {
         state: this.headState,

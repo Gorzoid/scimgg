@@ -99,6 +99,8 @@ export interface GreatOlmPublicState {
   readonly specialIndex: number;
   readonly transitionTicks: number;
   readonly risingTicks: number;
+  /** True while a P1 opening waits outside the Mystical Barrier before the player crosses into the chamber. Absent in older recordings. */
+  readonly awaitingEntry?: boolean;
   readonly isComplete: boolean;
   readonly head: OlmHeadPartSnapshot;
   readonly leftClaw: OlmLeftClawSnapshot;

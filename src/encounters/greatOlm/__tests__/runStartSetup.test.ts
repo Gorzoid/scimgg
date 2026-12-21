@@ -20,8 +20,9 @@ import { createEmptyInventory } from '../../../types/inventory';
 import { createDefaultStats } from '../../../types/playerState';
 import type { Coordinate, MechanicsConfig } from '../../../types/simulation';
 import { DEFAULT_SPELLBOOK } from '../../../types/spellbook';
+import { encounterReplayVersion } from '../../catalog';
 import { createSimulationEngineForNewRun, reconstructReplayPrefix } from '../../simulationEngineFactory';
-import { OLM_NPC_SPAWNS, OLM_PHASE_ANIM_EVENT } from '../constants';
+import { OLM_ARENA_PLAYER_START, OLM_NPC_SPAWNS, OLM_PHASE_ANIM_EVENT, OLM_PLAYER_START } from '../constants';
 import { buildGreatOlmControls, OLM_SIDE_KEY } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import {
@@ -128,6 +129,37 @@ describe('Great Olm run start setup', () => {
     changed.setMechanicsConfig({ ...P2_MECHANICS, olmStartPhase: '3' });
     expect(olmState(changed).phase).toBe(3);
     expect(npcIds(changed)).toEqual(ALL_PARTS);
+  });
+
+  it('relocates between the outside-barrier P1 start and the in-room start on tick-zero setup switches', () => {
+    const engine = createSimulationEngineForNewRun({
+      encounterConfig: { kind: 'great_olm', mechanics: MECHANICS },
+      enableIntro: false,
+      stats: createDefaultStats(),
+      inventory: createEmptyInventory(),
+      equipment: {},
+      combatSupplies: { ...createEmptyCombatSupplies(), spellbook: DEFAULT_SPELLBOOK },
+      attackStylePerCategory: {},
+      combatSeed: 7,
+    });
+    expect(engine.getState().playerPosition).toEqual(OLM_PLAYER_START);
+    expect(olmState(engine).awaitingEntry).toBe(true);
+    expect(npcIds(engine)).toEqual([]);
+
+    engine.setMechanicsConfig(P2_MECHANICS);
+    expect(engine.getState().playerPosition).toEqual(OLM_ARENA_PLAYER_START);
+    expect(olmState(engine).awaitingEntry).toBe(false);
+    expect(npcIds(engine)).toEqual(ALL_PARTS);
+
+    engine.setMechanicsConfig({ ...MECHANICS, olmMageHandDead: true });
+    expect(engine.getState().playerPosition).toEqual(OLM_ARENA_PLAYER_START);
+    expect(olmState(engine).awaitingEntry).toBe(false);
+    expect(npcIds(engine)).toEqual([OLM_HEAD_ACTOR_ID, OLM_LEFT_CLAW_ACTOR_ID].sort());
+
+    engine.setMechanicsConfig(MECHANICS);
+    expect(engine.getState().playerPosition).toEqual(OLM_PLAYER_START);
+    expect(olmState(engine).awaitingEntry).toBe(true);
+    expect(npcIds(engine)).toEqual([]);
   });
 
   it('takes over a run opened with a phase chip and a toggle the same as it was recorded', () => {
@@ -292,13 +324,15 @@ describe('Great Olm P1 opening rise', () => {
     expect(rebuilt.getState()).toEqual(live.getState());
   });
 
-  it('refuses takeover of a recording made under the old, already-risen opening (replay version 7)', () => {
+  it('refuses takeover of recordings made under older opening versions (replay versions 7 and 8)', () => {
     const runConfig = newRun().getRunConfig();
     expect(resolveRunBootstrap(runConfig)).not.toBeNull();
     const bootstrap = runConfig.bootstrap;
     if (!bootstrap) throw new Error('a live run records its bootstrap');
-    expect(bootstrap.encounterVersion).toBe(8);
+    expect(bootstrap.encounterVersion).toBe(encounterReplayVersion('great_olm'));
+    expect(bootstrap.encounterVersion).toBeGreaterThanOrEqual(9);
     // Playback still shows its recorded frames; only rebuilding it under this build is refused.
     expect(resolveRunBootstrap({ ...runConfig, bootstrap: { ...bootstrap, encounterVersion: 7 } })).toBeNull();
+    expect(resolveRunBootstrap({ ...runConfig, bootstrap: { ...bootstrap, encounterVersion: 8 } })).toBeNull();
   });
 });

@@ -1,5 +1,7 @@
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
+import type { EncounterLocInteractionTarget } from '../../core/encounters/types';
 import {
+  OLM_BARRIER_LOC_ID,
   OLM_CHEST_CRYSTAL_LOC_ID,
   OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
@@ -146,11 +148,41 @@ export const OLM_ENTRANCE_Y = 34;
 export const OLM_ENTRANCE_MIN_X = 31;
 export const OLM_ENTRANCE_MAX_X = 34;
 
+/** Mystical Barrier row (`y = 33`) and its four south approach tiles (`y = 32`, `x = 31..34`). */
+export const OLM_BARRIER_Y = 33;
+export const OLM_BARRIER_APPROACH_Y = 32;
+export const OLM_ANTEROOM_MIN_Y = 21;
+export const OLM_BARRIER_KEY = 'olm-barrier';
+
+/**
+ * Mystical barrier (cache 2772 LOC `29879`, 4x1 at `[31, 33]`, rotation 2, actions `['Pass', 'Quick-pass']`).
+ * Players enter from `[31..34, 32]` via `Quick-pass` (`oploc2` in RSProx `sub-843`, `sub-3282`, `sub-3285`, `sub-3389`).
+ */
+export const OLM_BARRIER_LOC_INTERACTION: EncounterLocInteractionTarget = {
+  key: OLM_BARRIER_KEY,
+  locId: OLM_BARRIER_LOC_ID,
+  position: [OLM_ENTRANCE_MIN_X, OLM_BARRIER_Y],
+  sizeX: OLM_ENTRANCE_MAX_X - OLM_ENTRANCE_MIN_X + 1,
+  sizeY: 1,
+  name: 'Mystical barrier',
+  option: 'Quick-pass',
+  approachTiles: [
+    [31, OLM_BARRIER_APPROACH_Y],
+    [32, OLM_BARRIER_APPROACH_Y],
+    [33, OLM_BARRIER_APPROACH_Y],
+    [34, OLM_BARRIER_APPROACH_Y],
+  ],
+};
+
+export const OLM_LOC_INTERACTIONS: readonly EncounterLocInteractionTarget[] = [OLM_BARRIER_LOC_INTERACTION];
+
 /** Blocked crystal-rock corner tile in map `50,89`. */
 export const OLM_BLOCKED_NE_CORNER: Coordinate = [37, 52];
 
-/** South-center entrance inside the mystical barrier. */
-export const OLM_PLAYER_START: Coordinate = [32, 38];
+/** Default P1 opening start: outside the Mystical Barrier in the anteroom (RSProx `sub-3285@16291`). */
+export const OLM_PLAYER_START: Coordinate = [32, 31];
+/** In-room start for direct P2/P3/Head starts and `Start 4:1 (Mage Dead)`. */
+export const OLM_ARENA_PLAYER_START: Coordinate = [32, 38];
 
 /** Walkable 1-tile wall alcoves used in Tumeken's shadow 12:0 East and 8:1 West cycles. */
 export const OLM_WEST_ALCOVE: Coordinate = [27, 40];
@@ -198,7 +230,7 @@ export function canSpawnOlmFlameWallAt(
   );
 }
 
-/** Returns true for the 183 contiguous walkable floor tiles of OpenRS2 cache 2772 map `50,89`. */
+/** Returns true for the 183 contiguous walkable combat floor tiles of OpenRS2 cache 2772 map `50,89`. */
 export function isOlmMainFloorTile(x: number, y: number): boolean {
   if (y === OLM_ENTRANCE_Y) {
     return x >= OLM_ENTRANCE_MIN_X && x <= OLM_ENTRANCE_MAX_X;
@@ -207,6 +239,23 @@ export function isOlmMainFloorTile(x: number, y: number): boolean {
   if (x < OLM_ARENA_RECT.minX || x > OLM_ARENA_RECT.maxX) return false;
   if (x === OLM_BLOCKED_NE_CORNER[0] && y === OLM_BLOCKED_NE_CORNER[1]) return false;
   return true;
+}
+
+/**
+ * Returns true for the 114 contiguous walkable anteroom tiles south of the Mystical Barrier (`y = 21..32`)
+ * in OpenRS2 cache 2772 map `50,89` (excluding the 1x3 Rope LOC `29996` at `[32, 22..24]` and the storage
+ * units at `[28, 31]` and `[37, 31]`). Zero interior wall flags sit inside this region.
+ */
+export function isOlmAnteroomTile(x: number, y: number): boolean {
+  if (y === 32) return x >= 31 && x <= 34;
+  if (y === 31) return x >= 29 && x <= 36;
+  if (y >= 27 && y <= 30) return x >= 27 && x <= 37;
+  if (y === 25 || y === 26) return x >= 27 && x <= 38;
+  if (y === 24) return x >= 27 && x <= 37 && x !== 32;
+  if (y === 23) return x >= 28 && x <= 37 && x !== 32;
+  if (y === 22) return x >= 28 && x <= 36 && x !== 32;
+  if (y === 21) return x >= 29 && x <= 35;
+  return false;
 }
 
 /**
@@ -324,10 +373,12 @@ export function olmHeadAttackSeq(direction: OlmHeadDirection, empowered: boolean
 }
 
 /**
- * Builds Great Olm's walkable arena configuration: all 183 walkable floor tiles of map `50,89`
+ * Builds Great Olm's walkable arena configuration: all 183 combat floor tiles of map `50,89`
  * (`x in [28..37], y in [35..52]` minus `(37, 52)` rock, plus entrance `x in [31..34], y = 34`),
- * plus the active wall's opposite Shadow alcove (`[27, 40]` when Olm is East, `[38, 48]` when Olm
- * is West), minus any currently burning Flame Wall tiles.
+ * the 114 anteroom tiles south of the Mystical Barrier (`y in [21..32]`), plus the active wall's
+ * opposite Shadow alcove (`[27, 40]` when Olm is East, `[38, 48]` when Olm is West), minus any
+ * currently burning Flame Wall tiles. Row `y = 33` (the Mystical Barrier) stays solid (`OBJECT`),
+ * so players can only cross into the chamber by interacting with the barrier.
  *
  * Every other tile of the map square is solid (`OBJECT`), so the pathfinder refuses a diagonal step
  * past one, as the game does: a diagonal step also needs both tiles beside it open (RuneLite
@@ -339,9 +390,9 @@ export function olmHeadAttackSeq(direction: OlmHeadDirection, empowered: boolean
  */
 export function buildOlmArenaConfig(side: OlmSide | null, blockedFireTiles?: ReadonlySet<string>): ArenaConfig {
   const walkableTiles = new Set<string>();
-  for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
-    for (let y = OLM_ENTRANCE_Y; y <= OLM_ARENA_RECT.maxY; y++) {
-      if (!isOlmMainFloorTile(x, y)) continue;
+  for (let x = OLM_WEST_ALCOVE[0]; x <= OLM_EAST_ALCOVE[0]; x++) {
+    for (let y = OLM_ANTEROOM_MIN_Y; y <= OLM_ARENA_RECT.maxY; y++) {
+      if (!isOlmAnteroomTile(x, y) && !isOlmMainFloorTile(x, y)) continue;
       const key = `${x},${y}`;
       if (blockedFireTiles?.has(key)) continue;
       walkableTiles.add(key);
@@ -358,10 +409,10 @@ export function buildOlmArenaConfig(side: OlmSide | null, blockedFireTiles?: Rea
     bounds: {
       minX: OLM_WEST_ALCOVE[0],
       maxX: OLM_EAST_ALCOVE[0],
-      minY: OLM_ENTRANCE_Y,
+      minY: OLM_ANTEROOM_MIN_Y,
       maxY: OLM_ARENA_RECT.maxY,
       width: OLM_EAST_ALCOVE[0] - OLM_WEST_ALCOVE[0] + 1,
-      height: OLM_ARENA_RECT.maxY - OLM_ENTRANCE_Y + 1,
+      height: OLM_ARENA_RECT.maxY - OLM_ANTEROOM_MIN_Y + 1,
     },
     walkableTiles,
     collisionMap: solidOutside(walkableTiles),

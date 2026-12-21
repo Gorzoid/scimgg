@@ -4,7 +4,7 @@
  * Citations:
  * - OSRS Wiki: /w/Great_Olm, /w/Chambers_of_Xeric/Strategies#Great_Olm
  * - OpenRS2 cache 2772 (build 242): Map square 50,89 (region 12889), NPCs 7553-7558,
- *   LOCs 29766, 29880-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 40/246/1338-1359/1363/1447.
+ *   LOCs 29766, 29879-29888 and 30032-30034, Sequences 7334-7383, SpotAnims 40/246/1338-1359/1363/1447.
  */
 
 export const OLM_RIGHT_CLAW_NPC_ID = 7553;
@@ -32,6 +32,9 @@ export const OLM_SIZE = 5;
 export const OLM_HEAD_HIDDEN_LOC_ID = 29880;
 export const OLM_HEAD_ACTIVE_LOC_ID = 29881;
 export const OLM_HEAD_EMPTY_LOC_ID = 29882;
+
+/** Mystical barrier separating the anteroom (`y <= 32`) from Olm's chamber (`y >= 34`), 4x1 at `[31, 33]`. */
+export const OLM_BARRIER_LOC_ID = 29879;
 
 export const OLM_LEFT_CLAW_HIDDEN_LOC_ID = 29883;
 export const OLM_LEFT_CLAW_ACTIVE_LOC_ID = 29884;

@@ -208,16 +208,19 @@ describe('encounter registration invariants', () => {
   it('declares the same usable objects on a descriptor as the live encounter answers with', () => {
     // The viewport reads the descriptor (before and without a fight); the engine reads the encounter.
     const kinds = encounterRegistry.getRegisteredKinds();
-    expect(kinds.filter((kind) => encounterRegistry.getDescriptorForKind(kind)?.locInteractions)).toEqual(['bandos']);
+    expect(kinds.filter((kind) => encounterRegistry.getDescriptorForKind(kind)?.locInteractions)).toEqual([
+      'great_olm',
+      'bandos',
+    ]);
     for (const kind of kinds) {
       const live = encounterRegistry.create(kind).getLocInteractionTargets?.() ?? [];
       expect(encounterRegistry.getDescriptorForKind(kind)?.locInteractions ?? [], kind).toEqual(live);
-    }
-    // Each object is a click target with a menu action and at least one tile to use it from.
-    for (const target of encounterRegistry.getDescriptor('bandos')?.locInteractions ?? []) {
-      expect(target.name.length, target.key).toBeGreaterThan(0);
-      expect(target.option.length, target.key).toBeGreaterThan(0);
-      expect(target.approachTiles.length, target.key).toBeGreaterThan(0);
+      // Each object is a click target with a menu action and at least one tile to use it from.
+      for (const target of live) {
+        expect(target.name.length, `${kind}:${target.key}`).toBeGreaterThan(0);
+        expect(target.option.length, `${kind}:${target.key}`).toBeGreaterThan(0);
+        expect(target.approachTiles.length, `${kind}:${target.key}`).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -238,7 +241,7 @@ describe('encounter registration invariants', () => {
       },
       isWorkInProgress: true,
       loadsMapLocs: true,
-      playerStart: [32, 38],
+      playerStart: [32, 31],
       collision: { mode: 'custom' },
       victory: { narrative: 'GREAT OLM DEFEATED' },
     });
@@ -527,8 +530,8 @@ describe('encounter registration invariants', () => {
       });
     for (const wave of ['12', 'x', '0', '13'])
       expect(encounterDefaultCamera('sol_heredit', { colosseumStartWave: wave })).toEqual(solView);
-    // Great Olm faces its wall from the run's state (a real run's below); without one, the East wall.
-    expect(encounterDefaultCamera('great_olm')).toEqual({ yaw: 270, pitch: -52, zoom: 220 });
+    // Great Olm opens outside the Mystical Barrier looking north; in-room starts face the active wall (below).
+    expect(encounterDefaultCamera('great_olm')).toEqual({ yaw: 0, pitch: -52, zoom: 220 });
     // The Leviathan faces its pool: east-north-east from the start by the west handholds, south-east from the
     // pathfinder's north-west corner where an enraged start puts the player.
     const leviathanView = { pitch: -45, zoom: 260 };
@@ -559,22 +562,30 @@ describe('encounter registration invariants', () => {
     }
   });
 
-  it('opens a real Great Olm run facing the wall it chose or drew, from the snapshot Grid reads at scene entry', () => {
+  it('opens a real Great Olm run facing north at the barrier on P1, and facing the wall on in-room starts', () => {
+    const north = { yaw: 0, pitch: -52, zoom: 220 };
     const east = { yaw: 270, pitch: -52, zoom: 220 };
     const west = { yaw: 90, pitch: -52, zoom: 220 };
-    const run = (olmSide: string, encounterSeed: number) => {
+    const run = (mechanics: Partial<MechanicsConfig>, encounterSeed: number) => {
       const encounter = encounterRegistry.create('great_olm');
       encounter.reset({ encounterSeed });
-      return new SimulationEngine({ encounter, mechanics: { olmSide } }).getState();
+      return new SimulationEngine({ encounter, mechanics }).getState();
     };
     const view = (state: ReturnType<typeof run>) =>
       encounterDefaultCamera(state.encounter.kind, state.mechanicsConfig, state.encounter);
-    expect(view(run('east', 1))).toEqual(east);
-    expect(view(run('west', 1))).toEqual(west);
-    // Random: the view follows the wall each seed draws, and the seeds draw both.
+
+    // P1 opens outside the Mystical Barrier facing north regardless of wall (never spoiling Random before entry).
+    expect(view(run({ olmSide: 'east' }, 1))).toEqual(north);
+    expect(view(run({ olmSide: 'west' }, 1))).toEqual(north);
+    expect(view(run({ olmSide: 'random' }, 1))).toEqual(north);
+
+    // In-room starts (P2/P3/Head and Start 4:1) open facing the wall chosen or drawn.
+    expect(view(run({ olmStartPhase: '2', olmSide: 'east' }, 1))).toEqual(east);
+    expect(view(run({ olmStartPhase: '2', olmSide: 'west' }, 1))).toEqual(west);
+    expect(view(run({ olmMageHandDead: true, olmSide: 'west' }, 1))).toEqual(west);
     const sides = new Set<string>();
     for (let seed = 1; seed <= 8; seed++) {
-      const state = run('random', seed);
+      const state = run({ olmStartPhase: '2', olmSide: 'random' }, seed);
       if (state.encounter.kind !== 'great_olm') throw new Error('expected a Great Olm snapshot');
       sides.add(state.encounter.state.side);
       expect(view(state), `seed ${seed}`).toEqual(state.encounter.state.side === 'west' ? west : east);

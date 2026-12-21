@@ -404,6 +404,12 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=31,vardorvis=2': '9928de71',
     'engine=32,vardorvis=2': '9928de71',
   },
+  'great_olm/barrier-entry': {
+    // Version 9: P1 starts outside the Mystical Barrier at [32, 31], Quick-passes through with
+    // p_arrivedelay and a 1-tick post-cross movement bind, runs into the chamber while Olm rises on
+    // its 4-tick room clock (b + 7..10), and engages Left Claw.
+    'engine=32,great_olm=9': '23e60738',
+  },
   'great_olm/opening-and-turn': {
     'engine=22,great_olm=1': '2018a653',
     'engine=23,great_olm=1': '2018a653',
@@ -444,6 +450,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // the head's first action on tick 8; the default Olm Wall is Random. This run's tick-1 attack comes
     // before the claw can be attacked, and the head's cycle runs a tick later.
     'engine=32,great_olm=8': 'f0627eb7',
+    // Version 9: P1 starts outside the Mystical Barrier at [32, 31], crossing on Quick-pass and rising on
+    // Olm's 4-tick room clock (b + 7..10); the snapshot gains `awaitingEntry`. In-room starts keep the
+    // tick-1 rise unchanged.
+    'engine=32,great_olm=9': '4800299e',
   },
   'great_olm/crystal-phase': {
     // Crystal phase added: a Crystal Bomb and a Targeted Falling Crystals cast against the Left Claw.
@@ -453,6 +463,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=7': 'e07f7e9b',
     // Version 8 (listed under 'great_olm/opening-and-turn'): the casts come a tick later (bomb lob 48).
     'engine=32,great_olm=8': 'dd6c6d97',
+    // Version 9 (listed under 'great_olm/opening-and-turn'): snapshot gains `awaitingEntry`.
+    'engine=32,great_olm=9': '5ea60d5e',
   },
   'great_olm/acid-spray-and-drip': {
     // Acid Spray (31) and Acid Drip (55) with their pools, judged on the start-of-tick tile.
@@ -471,6 +483,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 8 (listed under 'great_olm/opening-and-turn'): the spray (32) and drip (56) a tick later,
     // the script's walks with them.
     'engine=32,great_olm=8': 'bac81720',
+    // Version 9 (listed under 'great_olm/opening-and-turn'): snapshot gains `awaitingEntry`.
+    'engine=32,great_olm=9': '38ab6be3',
   },
   'great_olm/flame-wall-and-douse': {
     // A Flame Wall (cast 31) with a Fire doused (36) by a watering can to walk out through its tile, then a
@@ -484,6 +498,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 8 (listed under 'great_olm/opening-and-turn'): the Flame Wall (32) and Deep Burn (58) a
     // tick later, the script's douse and walk with them.
     'engine=32,great_olm=8': '87cb3035',
+    // Version 9 (listed under 'great_olm/opening-and-turn'): snapshot gains `awaitingEntry`.
+    'engine=32,great_olm=9': 'f7742874',
   },
   'leviathan/volley-and-debris': {
     // Restarted at 1 for the encounter's first release on main, where no earlier pair was ever published:

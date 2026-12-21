@@ -476,11 +476,15 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     kind: 'great_olm',
     sceneBuilder: (opts) => createOlmSceneBuilder(opts),
     audioRules: olmAudioRules,
-    // Faces Olm's wall across the arena from the southern entrance: east (yaw 270), or west (yaw 90)
-    // when the run opens on the West wall, chosen or drawn.
-    defaultCamera: { yaw: 270, pitch: -52, zoom: 220 },
-    stateCamera: (snapshot) =>
-      isGreatOlmSnapshot(snapshot) && snapshot.state.side === 'west' ? { yaw: 90, pitch: -52, zoom: 220 } : null,
+    // Faces north through the Mystical Barrier on a P1 opening (without spoiling Random wall before
+    // Olm rises); once inside the room (P2/P3/Head, Start 4:1, or older recordings), faces Olm's
+    // active wall: east (yaw 270) or west (yaw 90).
+    defaultCamera: { yaw: 0, pitch: -52, zoom: 220 },
+    stateCamera: (snapshot) => {
+      if (!isGreatOlmSnapshot(snapshot)) return null;
+      if (snapshot.state.awaitingEntry) return { yaw: 0, pitch: -52, zoom: 220 };
+      return snapshot.state.side === 'west' ? { yaw: 90, pitch: -52, zoom: 220 } : { yaw: 270, pitch: -52, zoom: 220 };
+    },
     presentation: {
       title: 'Great Olm',
       tagline: 'Chambers of Xeric · Final Boss',

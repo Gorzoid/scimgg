@@ -51,6 +51,7 @@ import {
   OLM_FLAME_WALL_MAX_CORRIDOR_Y,
   OLM_FLAME_WALL_MIN_CORRIDOR_Y,
 } from '../src/encounters/greatOlm/constants';
+import { OLM_START_PHASE_KEY } from '../src/encounters/greatOlm/controls';
 import { LEVIATHAN_START_PHASE_KEY } from '../src/encounters/leviathan/controls';
 import { PATHFINDER_ID } from '../src/encounters/leviathan/pathfinder';
 import { TORNADO_ID } from '../src/encounters/leviathan/tornado';
@@ -1461,9 +1462,11 @@ const DYNAMICS_ENTRY_KIND: Readonly<Record<string, string>> = { inferno: 'zuk' }
 
 /**
  * The start an encounter's ordinary fight and boss death run from, where it is not the default:
- * Verzik's default is the Phase 2 entry, which has its own scenario, so the fight is Phase 3's.
+ * Verzik's default is the Phase 2 entry (which has its own scenario), and Great Olm's default opens
+ * outside the Mystical Barrier in the anteroom, so their ordinary fight checks start already inside.
  */
 const DYNAMICS_START: Readonly<Record<string, Partial<MechanicsConfig>>> = {
+  great_olm: { [OLM_START_PHASE_KEY]: '2' },
   verzik: { [VERZIK_START_KEY]: 'phase-three' },
 };
 

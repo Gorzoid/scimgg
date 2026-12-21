@@ -38,8 +38,8 @@ import { START_TILE as DUKE_START } from './duke/arena';
 import { DUKE_MAP_SQUARE } from './duke/constants';
 import { DUKE_CONTROLS } from './duke/controls';
 import { DukeEncounter } from './duke/DukeEncounter';
-import { OLM_MAP_SQUARE, OLM_PLAYER_START } from './greatOlm/constants';
-import { buildGreatOlmControls } from './greatOlm/controls';
+import { OLM_LOC_INTERACTIONS, OLM_MAP_SQUARE, OLM_PLAYER_START } from './greatOlm/constants';
+import { buildGreatOlmControls, greatOlmOpensAtBarrier } from './greatOlm/controls';
 import { GreatOlmEncounter } from './greatOlm/GreatOlmEncounter';
 import { INFERNO_LANDING_TILE, INFERNO_MAP_SQUARE, INFERNO_MAP_SQUARE_OFFSETS, ZUK_WAVE } from './inferno/constants';
 import { buildInfernoControls, INFERNO_START_WAVE_KEY, resolveInfernoRunSetup } from './inferno/controls';
@@ -456,6 +456,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       loadsMapLocs: true,
       isWorkInProgress: true,
       collision: { mode: 'custom' },
+      locInteractions: OLM_LOC_INTERACTIONS,
       victory: {
         eyebrow: 'Triumphant',
         title: 'VICTORY',
@@ -464,6 +465,9 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: buildGreatOlmControls(),
+    // P1 opens safely outside the Mystical Barrier until the player clicks Quick-pass; direct
+    // in-room starts (P2/P3/Head and Start 4:1) keep the fight-start countdown.
+    fightStartCountdown: (mechanics) => !greatOlmOpensAtBarrier(mechanics),
   },
   {
     kind: BANDOS_KIND,

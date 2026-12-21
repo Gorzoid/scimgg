@@ -281,9 +281,12 @@ describe('Great Olm tile packs', () => {
 
   it('puts every marker on the floor, the alcove tiles only with Olm on the opposite wall', () => {
     const baseArena = buildOlmArenaConfig(null);
-    expect(baseArena.walkableTiles?.size).toBe(183);
+    expect(baseArena.walkableTiles?.size).toBe(297); // 183 combat floor + 114 anteroom tiles
     expect(baseArena.walkableTiles?.has('37,52')).toBe(false); // NE crystal rock
-    expect(baseArena.walkableTiles?.has('32,34')).toBe(true); // Mystical barrier entrance
+    expect(baseArena.walkableTiles?.has('32,33')).toBe(false); // Mystical barrier blocks direct walking
+    expect(baseArena.walkableTiles?.has('32,32')).toBe(true); // Anteroom barrier approach
+    expect(baseArena.walkableTiles?.has('32,31')).toBe(true); // P1 start tile outside barrier
+    expect(baseArena.walkableTiles?.has('32,34')).toBe(true); // Mystical barrier entrance inside chamber
 
     const east = buildOlmArenaConfig('east').walkableTiles;
     const west = buildOlmArenaConfig('west').walkableTiles;
