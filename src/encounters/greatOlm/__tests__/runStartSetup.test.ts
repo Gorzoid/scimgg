@@ -20,6 +20,7 @@ import { createEmptyInventory } from '../../../types/inventory';
 import { createDefaultStats } from '../../../types/playerState';
 import type { Coordinate, MechanicsConfig } from '../../../types/simulation';
 import { DEFAULT_SPELLBOOK } from '../../../types/spellbook';
+import { encounterReplayVersion } from '../../catalog';
 import { createSimulationEngineForNewRun, reconstructReplayPrefix } from '../../simulationEngineFactory';
 import { OLM_NPC_SPAWNS, OLM_PHASE_ANIM_EVENT } from '../constants';
 import { buildGreatOlmControls, OLM_SIDE_KEY } from '../controls';
@@ -297,7 +298,8 @@ describe('Great Olm P1 opening rise', () => {
     expect(resolveRunBootstrap(runConfig)).not.toBeNull();
     const bootstrap = runConfig.bootstrap;
     if (!bootstrap) throw new Error('a live run records its bootstrap');
-    expect(bootstrap.encounterVersion).toBe(8);
+    expect(bootstrap.encounterVersion).toBe(encounterReplayVersion('great_olm'));
+    expect(bootstrap.encounterVersion).toBeGreaterThanOrEqual(8);
     // Playback still shows its recorded frames; only rebuilding it under this build is refused.
     expect(resolveRunBootstrap({ ...runConfig, bootstrap: { ...bootstrap, encounterVersion: 7 } })).toBeNull();
   });

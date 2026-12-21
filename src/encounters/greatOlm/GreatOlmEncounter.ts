@@ -1760,6 +1760,16 @@ export class GreatOlmEncounter implements Encounter {
     const empowered = this.isEmpowered();
     const leftHit = this.leftSideHit;
     const rightHit = this.rightSideHit;
+    // Pending claw hits clear only on claw steps (NULL / SPECIAL), never on AUTO_1 / AUTO_2 — whether
+    // the head attacks or turns (!visible). This keeps an AUTO-slot turn (e.g. Pinky MIDDLE -> RIGHT)
+    // from wiping a pre-turn claw hit before the next NULL / SPECIAL check, while a NULL / SPECIAL turn
+    // or shifted auto clears it (solo `cEhyuva1@3222..3233`; 58/58 thrall-free solo Shadow RuneLogs
+    // phases: 0/108 P+8 attacks when Pinky falls on AUTO with cast before P vs. 89/119 visible splats
+    // when Pinky falls on NULL / SPECIAL; great-olm-open-questions.md 17).
+    if (step === OLM_CYCLE_STEP.NULL || step === OLM_CYCLE_STEP.SPECIAL) {
+      this.leftSideHit = false;
+      this.rightSideHit = false;
+    }
 
     const specialList = this.isEmpowered() ? P3_SPECIALS : P1_P2_SPECIALS;
     let specToFire: OlmClawSpecial | null = null;
@@ -1798,8 +1808,6 @@ export class GreatOlmEncounter implements Encounter {
         olmHeadIdleSeq(newDir, empowered),
       );
       this.shiftedAuto = step === OLM_CYCLE_STEP.AUTO_1 || step === OLM_CYCLE_STEP.AUTO_2;
-      this.leftSideHit = false;
-      this.rightSideHit = false;
       return;
     }
 
@@ -1813,14 +1821,6 @@ export class GreatOlmEncounter implements Encounter {
     this.shiftedAuto = false;
 
     if (isAuto) {
-      // Pending claw hits survive an ordinary auto, for the next NULL/SPECIAL turn check, but not a
-      // shifted auto, which uses up that free slot (solo `cEhyuva1@3222`: a hit before the 3225 shifted
-      // auto does not turn the head on the 3233 SPECIAL). An 8-tick expiry fits the recordings as well
-      // (great-olm-open-questions.md 17).
-      if (step === OLM_CYCLE_STEP.NULL || step === OLM_CYCLE_STEP.SPECIAL) {
-        this.leftSideHit = false;
-        this.rightSideHit = false;
-      }
       this.setPartOneShotAnim(
         this.headAnim,
         olmHeadAttackSeq(this.headDirection, empowered),
@@ -1844,8 +1844,6 @@ export class GreatOlmEncounter implements Encounter {
     // Non-auto visible slot (unshifted NULL or SPECIAL): fire Left Claw special first if scheduled,
     // then apply free-slot claw-hit turning (from MIDDLE or center s = 0) and the return to MIDDLE
     // from a side when standing near the centre without a fresh hit on that side's claw (every phase).
-    this.leftSideHit = false;
-    this.rightSideHit = false;
 
     if (
       step === OLM_CYCLE_STEP.SPECIAL &&

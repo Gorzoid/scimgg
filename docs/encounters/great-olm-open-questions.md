@@ -482,19 +482,33 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     - *Thralls*: the window covers thrall hits too, each healing the off-style third it would have
       dealt (`ByLHHnoS@4573`: 13 zeros and 2 heals of 1 from 15 arrivals; item 10).
 
-17. **How long a claw hit keeps the head ready to turn**: a claw hit (a launched, accurate player
-    attack) marks its side until the head's next free slot (`NULL` or `SPECIAL`) reads it.
-    - *Implemented*: an ordinary auto keeps the mark; a shifted auto (fired on a `NULL` or
-      `SPECIAL` slot after a turn on an auto slot) clears it. Solo `cEhyuva1`: the head turns
-      RIGHT→MIDDLE on the 3221 auto slot, a Left Claw swing hits 17 at 3222, the head attacks
-      MIDDLE at 3225 (shifted) and 3229, does not turn on the 3233 SPECIAL (Lightning) and attacks
-      MIDDLE at 3237 (`olmSpecialsCapture.test.ts` replays the trace).
-    - *Alternative that fits as well*: an 8-tick expiry of the mark. Replaying the head's decisions
-      over the whole solo raid with the recorder's hits, both rules match all 155 beats after the
-      first (whose prior state the recording does not show); keeping the mark through every auto
-      misses 2 (`@2993`, `@3233`) and clearing it on every auto misses 5 turns (`@2905`, `@2961`,
-      `@3169`, `@3185`, `@3329`). Group raids are left out: the turns there
-      also answer other players' positions and hits.
+17. **How long a claw hit keeps the head ready to turn (resolved)**: a claw hit (a launched,
+    accurate player attack — never the later hitsplat) marks its side until Olm's next claw step
+    (`NULL` or `SPECIAL`), never cleared by `AUTO_1` or `AUTO_2` — whether the head attacks or turns
+    (`!visible`).
+    - *Implemented*: `performFourTickAction` snapshots `leftSideHit` and `rightSideHit` and resets
+      both whenever `step === NULL || step === SPECIAL` (covering unshifted free-slot checks, shifted
+      autos, and `!visible` turns on `NULL`/`SPECIAL`), leaving them untouched on `AUTO_1` and
+      `AUTO_2` (both visible autos and `!visible` turns).
+    - *Evidence*:
+      - Solo `cEhyuva1`: matches all 155 beats after the first, including `@3222` (a Left Claw hit
+        before the `3225` shifted auto on `NULL` is cleared by `NULL` and does not turn the head on
+        the `3233` `SPECIAL`, replayed in `olmSpecialsCapture.test.ts`), while keeping the mark across
+        ordinary `AUTO` attacks (`@2905`, `@2961`, `@3169`, `@3185`, `@3329`).
+      - Thrall-free solo Normal RuneLogs Tumeken's Shadow raids (`58/58` phases with zero exceptions)
+        distinguish `NULL`/`SPECIAL` clearing from an 8-tick rolling expiry and confirm launch-only
+        setting: for casts 1–4 ticks *before* a Pinky `MIDDLE -> RIGHT` turn `P` (`cast - P ∈ {-4..-1}`),
+        `P = AUTO` yielded `0/108` (`0.0%`) Olm attacks on `P + 8` (`-1`: `0/2`, `-2`: `0/34`, `-3`:
+        `0/54`, `-4`: `0/18`, proving `AUTO` `!visible` turns preserve `leftSideHit` so `P + 4` snaps
+        `RIGHT -> LEFT`), whereas `P = NULL/SPECIAL` yielded `89/119` (`74.8%` visible splats,
+        matching `cast - P = 0` splash rate; `-2`: `17/25`, `-3`: `55/74`, `-4`: `17/20`), proving
+        `NULL`/`SPECIAL` `!visible` turns clear `leftSideHit` and the delayed hitsplat landing at
+        `P + 3` (`cast - P = -3`, `n = 74`) does not re-arm it. Conversely, `cast - P = 0` (Band 4
+        cast *after* `P`'s Band 3 clear) yielded `0/25` on `P = NULL/SPECIAL` (`521` loops with the
+        hitsplat arriving at `P + 5`, 1 tick after the `P + 4` `RIGHT -> LEFT` snap).
+      - RSProx: `sub-3282@7100` (`RIGHT -> LEFT` before Shadow's hitsplat at `7101`) and
+        `sub-3285@16386` (`MIDDLE -> LEFT` before Ice Barrage's hitsplat at `16388`) confirm
+        launch-tick registration directly on packet captures.
 
 18. **Missed magic autos splash (resolved)**: a missed magic auto now shows the splash `85` on the
     player and its sound `227`, both at the projectile's arrival, and no splat ([facts

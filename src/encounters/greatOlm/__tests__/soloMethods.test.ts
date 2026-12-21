@@ -598,34 +598,50 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
 
   it('validates 12:0 East Shadow cycle reaching the walkable West alcove [27, 40]', () => {
     const engine = setupSoloEngine([31, 38], { olmSide: 'east', olmStartPhase: '1' }, SHADOW_GEAR, 202);
-    // Ticks 1..6 stand at [31, 38] (s = +6); tick 7 Band 3 turns MIDDLE -> RIGHT before Band 4 starts running north to [34, 50].
-    for (let i = 0; i < 6; i++) engine.advanceTick([31, 38]);
-    engine.advanceTick([34, 50]);
+    // Align the 4-turn 16-tick loop so MIDDLE -> RIGHT lands on SPECIAL (which clears leftSideHit before
+    // the following RIGHT -> MIDDLE turn, matching live OSRS; an AUTO MIDDLE -> RIGHT turn would preserve
+    // leftSideHit and snap RIGHT -> LEFT instead):
+    //  - Tick 6:           cast Shadow from [31, 38] (Longrange range 10 reaches [39, 47] at d = 9)
+    //  - Tick 7 (AUTO_1):  [31, 38] -> MIDDLE -> RIGHT (AUTO_1 preserves leftSideHit!), start running to [34, 46]
+    //  - Tick 11 (NULL):   [34, 46] -> snaps RIGHT -> LEFT (using the tick-6 Mage Hand hit)
+    //  - Tick 15 (AUTO_2): [31, 42] -> LEFT -> MIDDLE
+    //  - Tick 19 (SPECIAL):[31, 38] -> MIDDLE -> RIGHT
+    //  - Tick 23 (AUTO_1): [34, 46] -> RIGHT -> MIDDLE (ready for the 16-tick loop)
+    for (let i = 0; i < 5; i++) engine.advanceTick([31, 38]);
+    engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
+    engine.advanceTick([31, 38]); // Tick 6: cast Shadow
+    engine.setAttackTarget(null);
+    engine.advanceTick([34, 46]); // Tick 7 (AUTO_1): MIDDLE -> RIGHT from [31, 38], step north
     expect(olmState(engine).headDirection).toBe('RIGHT');
-
-    // Ticks 8..11 finish running north across y = 44 (arriving [34, 46] at end of tick 10) -> tick 11 turns RIGHT -> MIDDLE.
+    for (let i = 0; i < 4; i++) engine.advanceTick([34, 46]);
+    expect(olmState(engine).headDirection).toBe('LEFT');
+    for (let i = 0; i < 4; i++) engine.advanceTick([31, 38]);
+    expect(olmState(engine).headDirection).toBe('MIDDLE');
+    for (let i = 0; i < 3; i++) engine.advanceTick([31, 38]);
+    engine.advanceTick([34, 50]); // Tick 19 (SPECIAL): MIDDLE -> RIGHT from [31, 38], step north
+    expect(olmState(engine).headDirection).toBe('RIGHT');
     for (let i = 0; i < 4; i++) engine.advanceTick([34, 50]);
     expect(olmState(engine).headDirection).toBe('MIDDLE');
 
-    // Run Shadow north/south cycles crossing y = 44 by the tick before each turn -> damages Mage Hand with 0 Olm hits.
+    // Run Shadow north/south 4-turn cycles crossing y = 44 by the tick before each turn -> damages Mage Hand with 0 Olm hits.
     const startHp = engine.getState().npcs.find((n) => n.id === OLM_RIGHT_CLAW_ACTOR_ID)?.hp ?? 0;
     for (let loop = 0; loop < 2; loop++) {
-      // Ticks +1..+3: finish reaching [34, 50] (s = -6) and cast Shadow on +3; +4 Band 3 turns MIDDLE -> LEFT before running south!
+      // Ticks +1..+4: reach [34, 50] (s = -6) and cast Shadow on +3; +4 (NULL) turns MIDDLE -> LEFT before running south!
       for (let t = 1; t <= 4; t++) {
         engine.setAttackTarget(t === 3 ? OLM_RIGHT_CLAW_ACTOR_ID : null);
         engine.advanceTick(t <= 3 ? [34, 50] : [31, 38]);
       }
-      // Ticks +5..+7 reach [31, 42] (s = +2, outside LEFT LOS); +8 Band 3 turns LEFT -> MIDDLE before continuing south.
+      // Ticks +5..+8: reach [31, 42] (s = +2, outside LEFT LOS); +8 (AUTO_2) turns LEFT -> MIDDLE before continuing south.
       for (let t = 5; t <= 8; t++) {
         engine.setAttackTarget(null);
         engine.advanceTick([31, 38]);
       }
-      // Ticks +9..+11: cast on +9 at [31, 40], reach [31, 38] (s = +6) at end of +11; +12 Band 3 turns MIDDLE -> RIGHT before running north.
+      // Ticks +9..+12: cast on +9 at [31, 40], reach [31, 38] (s = +6) at end of +11; +12 (SPECIAL) turns MIDDLE -> RIGHT and clears leftSideHit.
       for (let t = 9; t <= 12; t++) {
         engine.setAttackTarget(t === 9 ? OLM_RIGHT_CLAW_ACTOR_ID : null);
         engine.advanceTick(t <= 11 ? [31, 38] : [34, 50]);
       }
-      // Ticks +13..+15 reach [34, 46] (s = -2, outside RIGHT LOS); +16 Band 3 turns RIGHT -> MIDDLE before reaching [34, 48].
+      // Ticks +13..+16: reach [34, 46] (s = -2, outside RIGHT LOS); +16 (AUTO_1) turns RIGHT -> MIDDLE before reaching [34, 48].
       for (let t = 13; t <= 16; t++) {
         engine.setAttackTarget(null);
         engine.advanceTick([34, 50]);
@@ -729,5 +745,149 @@ describe('Great Olm solo running methods (headless SimulationEngine)', () => {
     const endHeadHp = engine.getState().npcs.find((n) => n.id === OLM_HEAD_ACTOR_ID)?.hp ?? 0;
     expect(endHeadHp).toBeLessThan(startHeadHp);
     expect(engine.getState().damageHistory.filter((h) => h.source === 'GreatOlm')).toHaveLength(0);
+  });
+
+  it('validates 12-tick 2:0 Shadow Pinky-drag Mage Hand cycle on East and West walls (Accurate, range 8)', () => {
+    const cases: ReadonlyArray<readonly ['east' | 'west', 'great_olm_standard_east' | 'great_olm_standard_west']> = [
+      ['east', 'great_olm_standard_east'],
+      ['west', 'great_olm_standard_west'],
+    ];
+    for (const [side, presetId] of cases) {
+      const tiles = loadStandardTiles(presetId);
+      const engine = createOlmTestEngine(
+        tiles.pinky,
+        { olmSide: side, olmStartPhase: '1', olmAttacks: true, olmSpecials: true },
+        side === 'east' ? 204 : 205,
+      );
+      engine.setEquipment(SHADOW_GEAR);
+      engine.setSelectedAttackStyleIndex(0); // Accurate (range 8): drags 2 tiles off Pinky (d=9 -> d=7)
+      engine.setInventory([{ id: 20996 }, ...Array(27).fill(null)]);
+      engine.applyPrepotEffects();
+
+      // Stand on Pinky ticks 1..6; first head action is tick 7 (AUTO_1).
+      for (let t = 1; t <= 6; t++) engine.advanceTick(tiles.pinky);
+      expect(olmState(engine).headDirection).toBe('MIDDLE');
+
+      const startHp = engine.getState().npcs.find((n) => n.id === OLM_RIGHT_CLAW_ACTOR_ID)?.hp ?? 0;
+      const headAttacks: number[] = [];
+      const clawSpecials: number[] = [];
+      let draggedFromPinky = false;
+
+      // 3 full 12-tick loops (ticks 7..42), alternating Pinky between AUTO and NULL/SPECIAL:
+      //  +0 (P):   click Mage Hand on Pinky -> Band 3 turns MIDDLE -> RIGHT, Band 4 drags 2 tiles & casts Hit #1
+      //  +1..+4:   run to Mage Mid -> Band 3 on +4 snaps RIGHT -> LEFT (1 tick before Shadow's +5 hitsplat!)
+      //  +5:       cast Hit #2 from Mage Mid
+      //  +6..+11:  run back to Pinky (+8 turns LEFT -> MIDDLE) and wait on Pinky for next loop's +0
+      for (let loop = 0; loop < 3; loop++) {
+        for (let offset = 0; offset < 12; offset++) {
+          const isHit1 = offset === 0;
+          const isHit2 = offset === 5;
+          engine.setAttackTarget(isHit1 || isHit2 ? OLM_RIGHT_CLAW_ACTOR_ID : null);
+          const moveTarget = offset === 0 ? tiles.pinky : offset <= 5 ? tiles.mageMidTurn : tiles.pinky;
+          engine.advanceTick(moveTarget);
+
+          const snap = olmState(engine);
+          const tick = engine.getState().currentTick;
+          if (isHit1 && engine.getState().playerPosition[1] !== tiles.pinky[1]) {
+            draggedFromPinky = true;
+          }
+          if (offset === 4) {
+            expect(snap.headDirection).toBe('LEFT');
+            expect(snap.head.seqId).toBe(OLM_SEQS.headNormal.turnRightToLeft);
+          }
+          if (snap.head.seqStartTick === tick && HEAD_ATTACK_SEQS.has(snap.head.seqId)) headAttacks.push(tick);
+          if (snap.leftClaw.seqStartTick === tick && CLAW_SPECIAL_SEQS.has(snap.leftClaw.seqId)) {
+            clawSpecials.push(tick);
+          }
+        }
+      }
+
+      const endHp = engine.getState().npcs.find((n) => n.id === OLM_RIGHT_CLAW_ACTOR_ID)?.hp ?? 0;
+      expect(draggedFromPinky).toBe(true);
+      expect(endHp).toBeLessThan(startHp);
+      expect(headAttacks).toHaveLength(0);
+      expect(clawSpecials).toHaveLength(0);
+    }
+  });
+
+  it('validates pre-Pinky 2:0 Shadow casts across both AUTO_1 and AUTO_2 Pinky turns without clearing leftSideHit', () => {
+    const engine = createOlmTestEngine(
+      [37, 39],
+      { olmSide: 'east', olmStartPhase: '1', olmAttacks: true, olmSpecials: true },
+      206,
+    );
+    engine.setEquipment(SHADOW_GEAR);
+    engine.setSelectedAttackStyleIndex(0); // Accurate (range 8 reaches [39, 47] from [37, 39])
+    engine.setInventory([{ id: 20996 }, ...Array(27).fill(null)]);
+    engine.applyPrepotEffects();
+
+    const startHp = engine.getState().npcs.find((n) => n.id === OLM_RIGHT_CLAW_ACTOR_ID)?.hp ?? 0;
+    const headAttacks: number[] = [];
+    const clawSpecials: number[] = [];
+
+    // Wait ticks 1..4 on [37, 39], then run three 12-tick cycles covering pre-Pinky casts across
+    // AUTO_1 (T7) and AUTO_2 (T31) alongside a canonical Pinky-drag on SPECIAL (T19), all with 0 head attacks.
+    for (let t = 1; t <= 4; t++) engine.advanceTick([37, 39]);
+
+    const script: ReadonlyArray<{ readonly target: Coordinate; readonly attack?: boolean }> = [
+      // T5..T11: Cast T5 [37, 39] -> Pinky T6 [37, 38] -> T7 (AUTO_1) MIDDLE->RIGHT -> T11 (NULL) RIGHT->LEFT!
+      { target: [37, 39], attack: true }, // T5
+      { target: [37, 38] }, // T6
+      { target: [37, 45] }, // T7 (AUTO_1: MIDDLE -> RIGHT, preserves leftSideHit!)
+      { target: [37, 45] }, // T8
+      { target: [37, 45] }, // T9
+      { target: [37, 45] }, // T10
+      { target: [37, 45] }, // T11 (NULL: RIGHT -> LEFT!)
+      // T12..T15: cast T12 [37, 45], run south so T15 (AUTO_2) turns LEFT -> MIDDLE!
+      { target: [37, 45], attack: true }, // T12
+      { target: [37, 43] }, // T13
+      { target: [37, 41] }, // T14
+      { target: [37, 38] }, // T15 (AUTO_2: LEFT -> MIDDLE from [37, 41])
+      // T16..T19: reach Pinky [37, 38] -> T19 (SPECIAL) turns MIDDLE -> RIGHT (Drag Hit #1 on T19)
+      { target: [37, 38] }, // T16
+      { target: [37, 38] }, // T17
+      { target: [37, 38] }, // T18
+      { target: [37, 38], attack: true }, // T19 (SPECIAL: MIDDLE -> RIGHT, Band 4 drags [37, 40] + casts!)
+      // T20..T23: run to [37, 45] -> T23 (AUTO_1) turns RIGHT -> LEFT!
+      { target: [37, 45] }, // T20
+      { target: [37, 45] }, // T21
+      { target: [37, 45] }, // T22
+      { target: [37, 45] }, // T23 (AUTO_1: RIGHT -> LEFT!)
+      // T24..T27: cast T24 [37, 45], run south -> T27 (NULL) turns LEFT -> MIDDLE!
+      { target: [37, 45], attack: true }, // T24
+      { target: [37, 43] }, // T25
+      { target: [37, 41] }, // T26
+      { target: [37, 39] }, // T27 (NULL: LEFT -> MIDDLE from [37, 41])
+      // T28..T35: Cast T29 [37, 39] -> Pinky T30 [37, 38] -> T31 (AUTO_2) MIDDLE->RIGHT -> T35 (SPECIAL) RIGHT->LEFT!
+      { target: [37, 39] }, // T28
+      { target: [37, 39], attack: true }, // T29
+      { target: [37, 38] }, // T30
+      { target: [37, 45] }, // T31 (AUTO_2: MIDDLE -> RIGHT, preserves leftSideHit!)
+      { target: [37, 45] }, // T32
+      { target: [37, 45] }, // T33
+      { target: [37, 45] }, // T34
+      { target: [37, 45] }, // T35 (SPECIAL: RIGHT -> LEFT!)
+    ];
+
+    for (const step of script) {
+      engine.setAttackTarget(step.attack ? OLM_RIGHT_CLAW_ACTOR_ID : null);
+      engine.advanceTick(step.target);
+      const snap = olmState(engine);
+      const tick = engine.getState().currentTick;
+      if (tick === 11 || tick === 23 || tick === 35) {
+        expect(snap.headDirection).toBe('LEFT');
+        expect(snap.head.seqId).toBe(OLM_SEQS.headNormal.turnRightToLeft);
+      }
+      if (snap.head.seqStartTick === tick && HEAD_ATTACK_SEQS.has(snap.head.seqId)) headAttacks.push(tick);
+      if (snap.leftClaw.seqStartTick === tick && CLAW_SPECIAL_SEQS.has(snap.leftClaw.seqId)) clawSpecials.push(tick);
+    }
+
+    // Advance 6 ticks for the T29 Shadow hitsplat to land before checking damage.
+    engine.setAttackTarget(null);
+    for (let i = 0; i < 6; i++) engine.advanceTick([37, 45]);
+    const endHp = engine.getState().npcs.find((n) => n.id === OLM_RIGHT_CLAW_ACTOR_ID)?.hp ?? 0;
+    expect(endHp).toBeLessThan(startHp);
+    expect(headAttacks).toHaveLength(0);
+    expect(clawSpecials).toHaveLength(0);
   });
 });

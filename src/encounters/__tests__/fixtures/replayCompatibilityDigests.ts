@@ -444,6 +444,9 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // the head's first action on tick 8; the default Olm Wall is Random. This run's tick-1 attack comes
     // before the claw can be attacked, and the head's cycle runs a tick later.
     'engine=32,great_olm=8': 'f0627eb7',
+    // Version 9: pending claw-hit head-turn flags clear only on NULL / SPECIAL steps, never on AUTO_1 /
+    // AUTO_2 turns (!visible); this opening has no pre-turn claw hit across an AUTO turn.
+    'engine=32,great_olm=9': 'f0627eb7',
   },
   'great_olm/crystal-phase': {
     // Crystal phase added: a Crystal Bomb and a Targeted Falling Crystals cast against the Left Claw.
@@ -453,6 +456,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=7': 'e07f7e9b',
     // Version 8 (listed under 'great_olm/opening-and-turn'): the casts come a tick later (bomb lob 48).
     'engine=32,great_olm=8': 'dd6c6d97',
+    // Version 9 (listed under 'great_olm/opening-and-turn'): unchanged.
+    'engine=32,great_olm=9': 'dd6c6d97',
   },
   'great_olm/acid-spray-and-drip': {
     // Acid Spray (31) and Acid Drip (55) with their pools, judged on the start-of-tick tile.
@@ -471,6 +476,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 8 (listed under 'great_olm/opening-and-turn'): the spray (32) and drip (56) a tick later,
     // the script's walks with them.
     'engine=32,great_olm=8': 'bac81720',
+    // Version 9 (listed under 'great_olm/opening-and-turn'): unchanged.
+    'engine=32,great_olm=9': 'bac81720',
   },
   'great_olm/flame-wall-and-douse': {
     // A Flame Wall (cast 31) with a Fire doused (36) by a watering can to walk out through its tile, then a
@@ -484,6 +491,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 8 (listed under 'great_olm/opening-and-turn'): the Flame Wall (32) and Deep Burn (58) a
     // tick later, the script's douse and walk with them.
     'engine=32,great_olm=8': '87cb3035',
+    // Version 9 (listed under 'great_olm/opening-and-turn'): unchanged.
+    'engine=32,great_olm=9': '87cb3035',
   },
   'leviathan/volley-and-debris': {
     // Restarted at 1 for the encounter's first release on main, where no earlier pair was ever published:

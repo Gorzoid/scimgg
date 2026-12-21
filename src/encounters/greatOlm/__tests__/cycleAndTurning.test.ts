@@ -610,4 +610,100 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
     for (let t = 16; t <= 19; t++) sameTickHit.advanceTick([37, 45]); // Tick 19 (SPECIAL) consumes leftSideHit -> LEFT
     expect(olmState(sameTickHit).headDirection).toBe('LEFT');
   });
+
+  it('preserves pending claw-hit flags across !visible AUTO turns and clears them on !visible NULL/SPECIAL turns', () => {
+    const SHADOW_GEAR = {
+      weapon: 27275,
+      head: 21018,
+      body: 21021,
+      legs: 21024,
+      amulet: 12002,
+    };
+
+    const makeAccurateShadowEngine = (startPos: Coordinate, side: OlmSide): SimulationEngine => {
+      const engine = new SimulationEngine({
+        encounter: new RisenOlmEncounter(3001),
+        startPos,
+        objTypeLoader: createOlmTestObjTypeLoader(),
+        combatRandom: () => 0.1,
+        mechanics: {
+          infiniteHealth: true,
+          infiniteStamina: true,
+          infinitePrayer: true,
+          olmAttacks: true,
+          olmSpecials: false,
+          olmSide: side,
+          olmStartPhase: '1',
+        },
+      });
+      engine.setEquipment(SHADOW_GEAR);
+      engine.setSelectedAttackStyleIndex(0); // Accurate (range 8)
+      engine.setInventory([{ id: 20996 }, ...Array(27).fill(null)]);
+      engine.applyPrepotEffects();
+      return engine;
+    };
+
+    // 1) East & West: Mage Hand cast 2 ticks before an AUTO_1 Pinky turn (tick 5 -> Pinky turn tick 7)
+    //    survives the !visible MIDDLE -> RIGHT turn and snaps RIGHT -> LEFT (7343) on tick 11 (NULL).
+    const autoTurnCases: ReadonlyArray<readonly [OlmSide, Coordinate, Coordinate, Coordinate]> = [
+      ['east', [37, 39], [37, 38], [37, 45]],
+      ['west', [28, 49], [28, 50], [28, 43]],
+    ];
+    for (const [side, prePinky, pinky, mageMid] of autoTurnCases) {
+      const engine = makeAccurateShadowEngine(prePinky, side);
+      for (let t = 1; t <= 4; t++) engine.advanceTick(prePinky);
+      engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
+      engine.advanceTick(prePinky); // Tick 5: cast Shadow (d=8, hitsplat lands tick 11)
+      expect(engine.getLastTickEvents().some((e) => e.type === 'attack_started' && e.sourceId === 'player')).toBe(true);
+
+      engine.setAttackTarget(null);
+      engine.advanceTick(pinky); // Tick 6: step onto Pinky
+      engine.advanceTick(mageMid); // Tick 7 (AUTO_1): Band 3 turns MIDDLE -> RIGHT, preserves leftSideHit
+      expect(olmState(engine).headDirection).toBe('RIGHT');
+      expect(olmState(engine).head.seqId).toBe(OLM_SEQS.headNormal.turnMiddleToRight);
+
+      for (let t = 8; t <= 11; t++) engine.advanceTick(mageMid); // Arrives mageMid at tick 10; tick 11 (NULL) snaps!
+      expect(engine.getState().playerPosition).toEqual(mageMid);
+      expect(olmState(engine).headDirection).toBe('LEFT');
+      expect(olmState(engine).head.seqId).toBe(OLM_SEQS.headNormal.turnRightToLeft);
+    }
+
+    // 2) Same cast 2 ticks before a NULL Pinky turn (tick 9 -> Pinky turn tick 11): NULL clears leftSideHit,
+    //    so tick 15 (AUTO_2) turns RIGHT -> MIDDLE (7342) even though Shadow's 6-tick hitsplat lands after tick 11.
+    const nullTurn = makeAccurateShadowEngine([37, 39], 'east');
+    for (let t = 1; t <= 8; t++) nullTurn.advanceTick([37, 39]); // Tick 7 (AUTO_1) attacks MIDDLE
+    nullTurn.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
+    nullTurn.advanceTick([37, 39]); // Tick 9: cast Shadow (d=8, hitsplat lands tick 15)
+    expect(nullTurn.getLastTickEvents().some((e) => e.type === 'attack_started' && e.sourceId === 'player')).toBe(true);
+    nullTurn.setAttackTarget(null);
+    nullTurn.advanceTick([37, 38]); // Tick 10: step onto Pinky
+    nullTurn.advanceTick([37, 45]); // Tick 11 (NULL): turns MIDDLE -> RIGHT and clears leftSideHit
+    expect(olmState(nullTurn).headDirection).toBe('RIGHT');
+
+    for (let t = 12; t <= 15; t++) nullTurn.advanceTick([37, 45]); // Tick 15 (AUTO_2): RIGHT -> MIDDLE
+    expect(nullTurn.getState().playerPosition).toEqual([37, 45]);
+    expect(olmState(nullTurn).headDirection).toBe('MIDDLE');
+    expect(olmState(nullTurn).head.seqId).toBe(OLM_SEQS.headNormal.turnRightToMiddle);
+    // Confirm the Shadow hit actually dealt damage (did not splash).
+    expect(nullTurn.getState().npcs.find((n) => n.id === OLM_RIGHT_CLAW_ACTOR_ID)?.hp).toBeLessThan(600);
+
+    // 3) cast - P = -4 boundary: a cast in Band 4 of NULL (tick 11, after Band 3 cleared) survives AUTO_2
+    //    Pinky (tick 15) and turns RIGHT -> LEFT on SPECIAL (tick 19); casting on tick 10 (before NULL tick 11)
+    //    is cleared by tick 11 and turns RIGHT -> MIDDLE on tick 19.
+    for (const [castTick, expectedDir] of [
+      [11, 'LEFT'],
+      [10, 'MIDDLE'],
+    ] as const) {
+      const boundary = makeAccurateShadowEngine([37, 39], 'east');
+      for (let t = 1; t <= 14; t++) {
+        boundary.setAttackTarget(t === castTick ? OLM_RIGHT_CLAW_ACTOR_ID : null);
+        boundary.advanceTick(t === 14 ? [37, 38] : [37, 39]);
+      }
+      boundary.setAttackTarget(null);
+      boundary.advanceTick([37, 45]); // Tick 15 (AUTO_2): MIDDLE -> RIGHT from Pinky
+      expect(olmState(boundary).headDirection).toBe('RIGHT');
+      for (let t = 16; t <= 19; t++) boundary.advanceTick([37, 45]); // Tick 19 (SPECIAL)
+      expect(olmState(boundary).headDirection).toBe(expectedDir);
+    }
+  });
 });
