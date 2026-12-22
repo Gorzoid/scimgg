@@ -1762,6 +1762,9 @@ export class GreatOlmEncounter implements Encounter {
     // After the head's death the fight is closing out; Restart is the way back in.
     if (this.isComplete) return undefined;
     const cmd = command as GreatOlmEncounterCommand;
+    // Outside the Mystical Barrier a triggered hazard could warp the player in without the crossing that
+    // wakes Olm, or shove them off a crossing already under way.
+    if (this.awaitingBarrierEntry && cmd.type !== 'jump-phase') return undefined;
     const visuals = createVisualBatch();
     const head = ctx.world.getNpc(OLM_HEAD_ACTOR_ID);
 

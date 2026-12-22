@@ -239,6 +239,32 @@ describe('Great Olm Mystical Barrier entry', () => {
     }
   });
 
+  it('ignores practice hazards before the crossing, which could warp or shove the player past it', () => {
+    const engine = createBarrierEngine({ infiniteHealth: true });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+    for (let tick = 1; tick <= 12; tick++) {
+      engine.advanceTick([...OLM_PLAYER_START]);
+      expect(engine.getState().playerPosition).toEqual(OLM_PLAYER_START);
+    }
+    expect(olmState(engine).awaitingEntry).toBe(true);
+
+    // The crossing still works, and a trigger inside does too.
+    for (let tick = 0; tick < 2; tick++) clickBarrierAndTick(engine);
+    expectWalkedCrossing(engine, 32);
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-portal' });
+    for (let tick = 1; tick <= 12; tick++) engine.advanceTick([32, OLM_ENTRANCE_Y]);
+    expect(engine.getState().playerPosition).not.toEqual([32, OLM_ENTRANCE_Y]);
+  });
+
+  it('still jumps to a phase from outside the barrier', () => {
+    const engine = createBarrierEngine();
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'jump-phase', phase: 2 });
+    engine.advanceTick([...OLM_PLAYER_START]);
+    expect(olmState(engine).awaitingEntry).toBe(false);
+    expect(engine.getState().npcs.length).toBeGreaterThan(0);
+  });
+
   it('refuses barrier clicks once inside the chamber and on in-room practice starts', () => {
     const engine = createBarrierEngine({}, 101, [32, OLM_BARRIER_APPROACH_Y]);
     expect(engine.acceptsEncounterInput({ kind: 'locInteraction', key: OLM_BARRIER_KEY })).toBe(true);
