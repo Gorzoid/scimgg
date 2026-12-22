@@ -155,6 +155,7 @@ import { Chatbox } from './Chatbox';
 import {
   ContextMenuOverlay,
   ContextMenuProvider,
+  filterInteractiveSceneryLocs,
   type Ray3D,
   rayFindInteractiveLoc,
   rayFindInteractiveLocWithCoord,
@@ -1162,7 +1163,7 @@ const ViewportEntityBridge: React.FC<{
         }
         const { locs } = entityContext;
         if (locs && locs.length > 0) {
-          const locType = rayFindInteractiveLoc(ray, locs);
+          const locType = rayFindInteractiveLoc(ray, locs, entityContext.locGroundZ);
           if (locType) {
             const tooltip = buildLocTooltip(locType);
             if (tooltip) {
@@ -2481,16 +2482,15 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     return resolveEffectiveLocs(mapLocs, resolveEncounterLocRenderOptions(encounterRenderConfig), locModelLoader);
   }, [mapLocs, locModelLoader, encounterRenderConfig]);
   const hiddenLocIds = hiddenSceneLocIds(hiddenPillarLocIds(pillarAdditions), displayEdits);
-  const interactionLocs = useMemo(
-    () =>
-      hiddenLocIds.size === 0 ? renderedLocs : renderedLocs?.filter(({ location }) => !hiddenLocIds.has(location.id)),
-    [renderedLocs, hiddenLocIds],
-  );
-
   // The encounter's usable objects, and the ground they stand on: the arena's own level
   // (`EncounterDescriptor.mapLevel`), so a click box sits on its object and not at level 0 beneath
   // it. The heights are read at pick time: the terrain loads after this first renders.
   const locInteractions = useMemo(() => getEncounterLocInteractions(encounterKind), [encounterKind]);
+  const nonInteractiveLocIds = encounterRenderConfig?.nonInteractiveLocIds;
+  const interactionLocs = useMemo(
+    () => filterInteractiveSceneryLocs(renderedLocs, hiddenLocIds, nonInteractiveLocIds, locInteractions),
+    [renderedLocs, hiddenLocIds, nonInteractiveLocIds, locInteractions],
+  );
   const locGroundZ = useCallback<ViewportGroundZ>(
     (x, y) => -getTerrainHeightInterpolated(sceneBuilder.getTerrainHeights?.() ?? null, x, y) / 128,
     [sceneBuilder],
@@ -2652,7 +2652,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
       }
 
       if (entityContext.locs && entityContext.locs.length > 0) {
-        const result = rayFindInteractiveLocWithCoord(ray, entityContext.locs);
+        const result = rayFindInteractiveLocWithCoord(ray, entityContext.locs, entityContext.locGroundZ);
         if (result) {
           wrappedOnTileClick(result.coord, ctrlKey, null);
           return true;

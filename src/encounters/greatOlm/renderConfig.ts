@@ -39,5 +39,8 @@ export const GREAT_OLM_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
   locRender: {
     excludedLocIds: [...OLM_EXCLUDED_STATIC_LOC_IDS],
   },
+  // Decorative scenery with cache options that do nothing in the simulator:
+  // Rope (29996), Tiny storage units (29769), and north exit Steps (29778).
+  nonInteractiveLocIds: [29996, 29769, 29778],
   createSceneObjectController: () => new OlmSceneObjectController(),
 };

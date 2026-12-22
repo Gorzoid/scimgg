@@ -84,14 +84,39 @@ export function rayHitsNpc(ray: Ray3D, npcPos: Coordinate, npcSize: number): boo
   return rayIntersectsAABB(ray, nx, ny, AABB_FLOOR_OFFSET, nx + npcSize, ny + npcSize, NPC_AABB_HEIGHT);
 }
 
-export function rayFindInteractiveLoc(ray: Ray3D, locs: LocWithType[]): LocType | null {
-  const result = rayFindInteractiveLocWithCoord(ray, locs);
+/**
+ * Filters rendered static scenery down to the subset eligible for fallback cache-LOC hover/click/menu
+ * interaction: removes hidden pillar locs, encounter-declared non-interactive decorative locs, and
+ * cache locs already owned by a declared `EncounterLocInteractionTarget` at the same anchor tile.
+ */
+export function filterInteractiveSceneryLocs(
+  renderedLocs: LocWithType[] | undefined,
+  hiddenLocIds: ReadonlySet<number>,
+  nonInteractiveLocIds: readonly number[] | undefined,
+  locInteractions: readonly EncounterLocInteractionTarget[],
+): LocWithType[] | undefined {
+  if (!renderedLocs) return undefined;
+  const nonInteractive = nonInteractiveLocIds?.length ? new Set(nonInteractiveLocIds) : null;
+  const ownedPositions =
+    locInteractions.length > 0 ? new Set(locInteractions.map(({ position: [x, y] }) => `${x},${y}`)) : null;
+  if (hiddenLocIds.size === 0 && !nonInteractive && !ownedPositions) return renderedLocs;
+  return renderedLocs.filter(({ location }) => {
+    if (hiddenLocIds.has(location.id)) return false;
+    if (nonInteractive?.has(location.id)) return false;
+    if (ownedPositions?.has(`${location.localX},${location.localY}`)) return false;
+    return true;
+  });
+}
+
+export function rayFindInteractiveLoc(ray: Ray3D, locs: LocWithType[], groundZAt?: ViewportGroundZ): LocType | null {
+  const result = rayFindInteractiveLocWithCoord(ray, locs, groundZAt);
   return result ? result.locType : null;
 }
 
 export function rayFindInteractiveLocWithCoord(
   ray: Ray3D,
   locs: LocWithType[],
+  groundZAt?: ViewportGroundZ,
 ): { locType: LocType; coord: Coordinate } | null {
   for (const { location, locType } of locs) {
     if (location.level !== 0) continue;
@@ -104,16 +129,17 @@ export function rayFindInteractiveLocWithCoord(
     const rotation = location.rotation;
     const effectiveSizeX = rotation === 1 || rotation === 3 ? locType.sizeY : locType.sizeX;
     const effectiveSizeY = rotation === 1 || rotation === 3 ? locType.sizeX : locType.sizeY;
+    const groundZ = groundZAt?.(locX + effectiveSizeX / 2, locY + effectiveSizeY / 2) ?? 0;
 
     if (
       rayIntersectsAABB(
         ray,
         locX,
         locY,
-        AABB_FLOOR_OFFSET,
+        groundZ + AABB_FLOOR_OFFSET,
         locX + effectiveSizeX,
         locY + effectiveSizeY,
-        LOC_AABB_HEIGHT,
+        groundZ + LOC_AABB_HEIGHT,
       )
     ) {
       return { locType, coord: [locX, locY] };
@@ -784,6 +810,11 @@ function buildLocEntriesForRay(
     );
   }
 
+  const ownedLocPositions =
+    ctx.locInteractions && ctx.locInteractions.length > 0
+      ? new Set(ctx.locInteractions.map(({ position: [x, y] }) => `${x},${y}`))
+      : null;
+
   for (const locWithType of ctx.locs ?? []) {
     const { location, locType } = locWithType;
     if (location.level !== 0) continue;
@@ -791,22 +822,24 @@ function buildLocEntriesForRay(
 
     const locX = location.localX;
     const locY = location.localY;
-    // The encounter's own entry already stands for this object.
-    if (interaction && interaction.position[0] === locX && interaction.position[1] === locY) continue;
+    // Any object declared in `locInteractions` owns its anchor tile exclusively, never falling back
+    // to the raw cache loc's actions.
+    if (ownedLocPositions?.has(`${locX},${locY}`)) continue;
     const rotation = location.rotation;
     const effectiveSizeX = rotation === 1 || rotation === 3 ? locType.sizeY : locType.sizeX;
     const effectiveSizeY = rotation === 1 || rotation === 3 ? locType.sizeX : locType.sizeY;
 
     let hit: boolean;
     if (ray) {
+      const groundZ = ctx.locGroundZ?.(locX + effectiveSizeX / 2, locY + effectiveSizeY / 2) ?? 0;
       hit = rayIntersectsAABB(
         ray,
         locX,
         locY,
-        AABB_FLOOR_OFFSET,
+        groundZ + AABB_FLOOR_OFFSET,
         locX + effectiveSizeX,
         locY + effectiveSizeY,
-        LOC_AABB_HEIGHT,
+        groundZ + LOC_AABB_HEIGHT,
       );
     } else if (tile) {
       const [tx, ty] = tile;

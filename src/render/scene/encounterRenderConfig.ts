@@ -158,6 +158,12 @@ export interface EncounterRenderConfig {
    */
   locRender?: LocRenderOptions;
   /**
+   * Cache LOC IDs that still render visually as static scenery (unlike `locRender.excludedLocIds`)
+   * but are omitted from viewport hover, left-click, and right-click interaction because they have
+   * no action in the simulator (e.g., Great Olm's anteroom Rope and Tiny storage units).
+   */
+  nonInteractiveLocIds?: readonly number[];
+  /**
    * Cache LOCs that are the floor actors stand on, for an arena whose visible floor is scenery raised
    * above the terrain (`topHeight` units above the LOC's tile). Actors, projectiles and graphics on a
    * tile holding one stand on its top instead of the terrain or bridge surface under it. `onTile` limits an entry to

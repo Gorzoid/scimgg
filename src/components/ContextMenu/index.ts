@@ -12,6 +12,7 @@ export {
   buildSpellReorderContextMenu,
   buildTabReorderToggleMenu,
   buildViewportContextMenu,
+  filterInteractiveSceneryLocs,
   findInteractiveLocAtTile,
   isTileOnNpc,
   type Ray3D,

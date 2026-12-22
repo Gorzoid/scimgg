@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { LocWithType } from '../../../cache/CacheManager';
 import type { CacheInfo } from '../../../rs/cache/CacheInfo';
+import { LocModelType } from '../../../rs/config/loctype/LocModelType';
+import type { LocType } from '../../../rs/config/loctype/LocType';
 import { NpcType } from '../../../rs/config/npctype/NpcType';
 import type { NpcTypeLoader } from '../../../rs/config/npctype/NpcTypeLoader';
 import { ObjType } from '../../../rs/config/objtype/ObjType';
@@ -17,6 +20,8 @@ import {
   type LineMarkerContext,
   type PickedNpc,
   type Ray3D,
+  rayFindInteractiveLoc,
+  rayFindInteractiveLocWithCoord,
   rayFindLocInteraction,
   resolveViewportLeftClickSwap,
   resolveViewportRightClick,
@@ -569,6 +574,74 @@ describe('an encounter-declared usable object', () => {
       entityContext: { locInteractions: [ALTAR, DOOR], onLocInteraction: vi.fn() },
     });
     expect(actions(content)).toEqual(['Open', 'Walk here', 'Examine', 'Cancel']);
+  });
+
+  it('lifts cache interactive loc boxes onto locGroundZ and suppresses cache locs owned by locInteractions', () => {
+    const OLM_GROUND_Z = 6.25;
+    const olmGroundZ = () => OLM_GROUND_Z;
+    const barrierInteraction = {
+      key: 'olm-barrier',
+      locId: 29879,
+      position: [31, 33] as Coordinate,
+      sizeX: 4,
+      sizeY: 1,
+      approachTiles: [[32, 32] as Coordinate],
+      name: 'Mystical barrier',
+      option: 'Quick-pass',
+    };
+    const makeCacheLoc = (
+      id: number,
+      localX: number,
+      localY: number,
+      name: string,
+      actionsList: (string | null)[],
+      sizeX = 1,
+      sizeY = 1,
+    ): LocWithType => ({
+      location: { id, localX, localY, level: 0, type: 10, rotation: 0 },
+      locType: { id, name, isInteractive: 1, actions: actionsList, sizeX, sizeY } as LocType,
+      modelType: LocModelType.NORMAL,
+      mapSquareOffset: { x: 0, y: 0 },
+      terrainHeightPlanes: [],
+      terrainContextOrigin: { x: 0, y: 0 },
+    });
+    const cacheBarrier = makeCacheLoc(29879, 31, 33, 'Mystical barrier', ['Pass', 'Quick-pass'], 4, 1);
+    const cacheCrystal = makeCacheLoc(29999, 35, 35, 'Crystal', ['Touch'], 1, 1);
+
+    // Elevated cache loc hits at groundZ + 1 and misses at level 0 (no phantom box south of an elevated floor).
+    expect(rayFindInteractiveLoc(level(35.5, OLM_GROUND_Z + 1), [cacheCrystal], olmGroundZ)?.name).toBe('Crystal');
+    expect(rayFindInteractiveLocWithCoord(level(35.5, 1), [cacheCrystal], olmGroundZ)).toBeNull();
+
+    // Context menu lifts cache locs onto locGroundZ too.
+    const lowMenu = buildViewportContextMenu({
+      tile: [35, 31],
+      onTileClick: vi.fn(),
+      ray: level(35.5, 1),
+      entityContext: { locs: [cacheCrystal], locGroundZ: olmGroundZ },
+    });
+    expect(actions(lowMenu)).toEqual(['Walk here', 'Cancel']);
+
+    const raisedMenu = buildViewportContextMenu({
+      tile: [35, 35],
+      onTileClick: vi.fn(),
+      ray: level(35.5, OLM_GROUND_Z + 1),
+      entityContext: { locs: [cacheCrystal], locGroundZ: olmGroundZ },
+    });
+    expect(actions(raisedMenu)).toEqual(['Touch', 'Walk here', 'Examine', 'Cancel']);
+
+    // A cache loc anchored at a declared locInteraction never falls back to its raw cache actions ('Pass').
+    const barrierMenu = buildViewportContextMenu({
+      tile: [32, 33],
+      onTileClick: vi.fn(),
+      ray: level(32.5, 1),
+      entityContext: {
+        locs: [cacheBarrier],
+        locInteractions: [barrierInteraction],
+        locGroundZ: olmGroundZ,
+        onLocInteraction: vi.fn(),
+      },
+    });
+    expect(actions(barrierMenu)).toEqual(['Walk here', 'Cancel']);
   });
 });
 
