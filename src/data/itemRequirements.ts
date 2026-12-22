@@ -37,6 +37,8 @@ export const ITEM_WIELD_REQUIREMENTS: Record<number, PresetRequirements> = {
   29594: { attack: 50, magic: 77 }, // Purging staff — /w/Purging_staff (demonbane battlestaff)
   27679: { magic: 70 }, // Accursed sceptre (a) — /w/Accursed_sceptre_(a)
   6889: { magic: 60 }, // Mage's book — /w/Mage's_book
+  861: { ranged: 50 }, // Magic shortbow — /w/Magic_shortbow
+  12788: { ranged: 50 }, // Magic shortbow (i) — /w/Magic_shortbow_(i)
   29591: { ranged: 77 }, // Scorching bow — /w/Scorching_bow
   20997: { ranged: 85 }, // Twisted bow — /w/Twisted_bow
   23983: { ranged: 70 }, // Crystal bow — /w/Crystal_bow (also 50 Agility and Roving Elves, not combat stats)

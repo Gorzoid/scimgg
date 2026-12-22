@@ -227,6 +227,10 @@ const ITEM_ANIMATION_OVERRIDES: Record<number, WeaponAnimationSet> = {
   // observed and is assumed to swing the same.
   27655: { ...DEFAULT_ANIMATION_SET, attack: 426 },
 
+  // Magic shortbow and (i): no generated set. Assumed to shoot as every other bow (gameval HUMAN_BOW).
+  861: { ...DEFAULT_ANIMATION_SET, attack: 426 },
+  12788: { ...DEFAULT_ANIMATION_SET, attack: 426 },
+
   // Elder maul (21003) — the 'blunt' category has no attack anim and its generated
   // attackStyle1 is -1, so without this row the swing falls back to the unarmed punch.
   21003: ELDER_MAUL_ANIMATION_SET,

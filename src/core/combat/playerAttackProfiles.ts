@@ -43,6 +43,13 @@ export type MaxHitProfile =
   | {
       readonly kind: 'staged';
       readonly stages: readonly [FormulaRatio, ...FormulaRatio[]];
+    }
+  | {
+      /**
+       * `floor(0.5 + (ranged level + 10) × (ammo ranged strength + 64) / 640)`, from the boosted level and
+       * the fired ammunition alone: prayers, void, other gear and Slayer bonuses never move it (Snapshot).
+       */
+      readonly kind: 'rangedLevelAndAmmo';
     };
 
 export type FractionBound = {
@@ -210,6 +217,8 @@ export type PlayerAttackRequest = {
   readonly target: NpcFormulaActor;
   readonly formulaStyle: CombatFormulaStyle;
   readonly equipmentStats: Readonly<EquipmentStats>;
+  /** The fired ammunition's own ranged strength; required by a `rangedLevelAndAmmo` max hit. */
+  readonly ammoRangedStrength?: number;
   readonly prayerMultipliers: PrayerMultipliers;
   readonly attackSpeedTicks: number;
   readonly delivery: PlayerAttackDelivery;

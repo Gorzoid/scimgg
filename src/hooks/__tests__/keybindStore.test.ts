@@ -292,6 +292,39 @@ describe('keybindStore', () => {
     expect(keybindStore.loadUnifiedKeybindStore().plugins).toEqual({ ...DEFAULT_PLUGIN_KEYBINDS, ...plugins });
   });
 
+  it.each([
+    { domain: 'plugins', action: 'zukSetTimerAdvance' },
+    { domain: 'gamePanel', action: 'prayer' },
+    { domain: 'camera', action: 'toggleFreeform' },
+  ] as const)('leaves Visual Ticks unbound when an older store has T on $domain $action', (target) => {
+    const { visualTicksReset: _, ...plugins } = DEFAULT_PLUGIN_KEYBINDS;
+    const older: Record<string, Record<string, string>> = { plugins };
+    older[target.domain] = { ...older[target.domain], [target.action]: 'T' };
+    saveSetting(keybindStore.UNIFIED_KEYBINDS_KEY, older);
+
+    const store = keybindStore.loadUnifiedKeybindStore();
+
+    expect(keybindStore.getKeybindingValue(store, target)).toBe('T');
+    expect(store.plugins.visualTicksReset).toBe('');
+    expect(keybindStore.getEffectivePluginKeybinds(store)).toEqual(store.plugins);
+    expect(loadSetting(keybindStore.UNIFIED_KEYBINDS_KEY)).toEqual(store);
+    expect(keybindStore.loadUnifiedKeybindStore()).toEqual(store);
+  });
+
+  it.each(['T', ''])('keeps an explicitly saved Visual Ticks binding %j', (value) => {
+    saveSetting(keybindStore.UNIFIED_KEYBINDS_KEY, {
+      gamePanel: { prayer: 'T' },
+      plugins: { visualTicksReset: value },
+    });
+    expect(keybindStore.loadUnifiedKeybindStore().plugins.visualTicksReset).toBe(value);
+  });
+
+  it('gives Visual Ticks its default key when nothing is saved or nothing conflicts', () => {
+    expect(keybindStore.loadUnifiedKeybindStore().plugins.visualTicksReset).toBe('T');
+    saveSetting(keybindStore.UNIFIED_KEYBINDS_KEY, { gamePanel: { prayer: 'q' } });
+    expect(keybindStore.loadUnifiedKeybindStore().plugins.visualTicksReset).toBe('T');
+  });
+
   it('keeps different plugin modifier combinations independent', () => {
     const store = keybindStore.loadUnifiedKeybindStore();
 

@@ -119,6 +119,15 @@ function normalizeStore(
       setKeybindingValue(store, { target: binding, value: '' });
     }
   }
+  // A store saved before this action existed keeps its owner of the default key.
+  if (
+    !Object.hasOwn(raw?.plugins ?? {}, 'visualTicksReset') &&
+    getKeybindingConflicts(store, [
+      { target: { domain: 'plugins', action: 'visualTicksReset' }, value: store.plugins.visualTicksReset },
+    ]).length > 0
+  ) {
+    store.plugins.visualTicksReset = '';
+  }
   return store;
 }
 

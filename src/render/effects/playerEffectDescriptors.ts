@@ -123,6 +123,18 @@ export const RICOCHET_PROJECTILE_SPOTANIM = 2007;
  */
 const RICOCHET_PROJECTILE_BY_WEAPON: Readonly<Record<number, number>> = { 30434: 3201 };
 
+/**
+ * Snapshot's two arrows leave at the clip's two releases, cycles 21 and 50 of seq 1074 (pinned cache),
+ * and fly 5 cycles a tile, so the second still arrives by the tick both hits land. The hits keep the
+ * bow's own timing (`getProjectileTiming`). docs/research/magic-shortbow.md.
+ */
+const SNAPSHOT_ARROW_TIMINGS: readonly ProjAnimTiming[] = [21, 50].map((delay) => ({
+  delay,
+  lengthAdjustment: 0,
+  stepMultiplier: 5,
+  progress: 11,
+}));
+
 /** A projectile-timed graphic needs the launch snapshot to find its arrival; without one it is skipped. */
 function targetGraphicDelayCycles(
   event: Extract<ReplayEffectSourceFrame['events'][number], { type: 'attack_started' }>,
@@ -306,8 +318,8 @@ export function describePlayerEffects(frame: ReplayEffectSourceFrame): readonly 
           spotAnimId: visuals.castSpotanim,
           height: visuals.castSpotanimHeight,
         };
-      if (visuals && visuals.projectileId >= 0 && event.style !== 'melee')
-        effects.push({
+      if (visuals && visuals.projectileId >= 0 && event.style !== 'melee') {
+        const projectile: PlayerProjectileDescriptor = {
           kind: 'projectile',
           key,
           tick: event.tick,
@@ -317,7 +329,17 @@ export function describePlayerEffects(frame: ReplayEffectSourceFrame): readonly 
           visuals,
           timing: getProjectileTiming(event.weaponId, event.usingSpecialAttack, event.weaponMotion),
           presentation: splashed ? { impactHeightMode: SPLASH_IMPACT.heightMode } : {},
-        });
+        };
+        if (special?.profile === 'snapshot') {
+          for (const [arrow, timing] of SNAPSHOT_ARROW_TIMINGS.entries())
+            effects.push({
+              ...projectile,
+              key: arrow === 0 ? key : `${key}-snapshot`,
+              visuals: { ...visuals, projectileStartDelay: timing.delay },
+              timing,
+            });
+        } else effects.push(projectile);
+      }
       for (const [hop, ricochet] of (event.ricochets ?? []).entries()) {
         const hopTarget = frame.state.npcs.find((candidate) => candidate.id === ricochet.targetId);
         effects.push(ricochetProjectile(`${key}-ricochet-${hop}`, event, ricochet, hopTarget?.npcTypeId ?? 0));

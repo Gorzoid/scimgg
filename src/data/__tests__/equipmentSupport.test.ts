@@ -121,6 +121,7 @@ describe('weapons we have verified', () => {
 describe('weapons with accepted limitations', () => {
   it('approves only the listed weapons, keeping their notices', () => {
     expect(Object.keys(WEAPON_VERIFICATION_LIMITATIONS)).toEqual([
+      '861',
       '1215',
       '1231',
       '3204',
@@ -136,6 +137,7 @@ describe('weapons with accepted limitations', () => {
       '11785',
       '11804',
       '11959',
+      '12788',
       '12899',
       '22292',
       '22516',
@@ -418,6 +420,17 @@ describe('weapons with accepted limitations', () => {
     expect(getEquipmentVerificationStatus(weapon(id))).toBe('verified-with-limitations');
     expect(describeWeaponVerificationGaps(id)).toEqual(['Can autocast any spellbook, not only standard spells.']);
     expect(getSpecialAttackDef(id)).toBeUndefined();
+  });
+
+  it.each([861, 12788])('accepts magic shortbow %i with Snapshot simulated', (id) => {
+    expect(findWeaponCategoryKey(id)).toBe('bow');
+    expect(getEquipmentVerificationStatus(weapon(id))).toBe('verified-with-limitations');
+    expect(describeWeaponVerificationGaps(id)).toEqual([
+      'Attacks not captured; animations and sounds assumed.',
+      "Second Snapshot arrow's launch graphic not shown.",
+      'Independent Snapshot rolls assumed.',
+      'Arrow poison not simulated.',
+    ]);
   });
 
   it('accepts the charged Webweaver bow with Swarm simulated, and not the uncharged bow', () => {

@@ -1147,6 +1147,30 @@ describe('coreAudioRules', () => {
     expect(mockAudioEngine.play.mock.calls.map(([id]) => id)).toEqual(expected);
   });
 
+  it.each([
+    { what: 'Snapshot', usingSpecialAttack: true, sound: 2545 },
+    { what: 'an ordinary shot', usingSpecialAttack: false, sound: 2700 },
+  ])('plays $sound for $what from the magic shortbow (i)', ({ usingSpecialAttack, sound }) => {
+    const player = createPlayer();
+    const event: GameEvent = {
+      type: 'attack_started',
+      eventId: 68,
+      tick: 0,
+      sourceId: 'player',
+      targetId: 'boss',
+      style: 'range',
+      attackKind: 'range_arrow',
+      weaponId: 12788,
+      usingSpecialAttack,
+      impactDelayTicks: 2,
+    };
+
+    player.onEvents([event], [10, 16]);
+
+    expect(mockAudioEngine.play).toHaveBeenCalledTimes(1);
+    expect(mockAudioEngine.play.mock.calls[0]?.[0]).toBe(sound);
+  });
+
   it('keeps Swarm silent', () => {
     // Observed in game (community encounter recordings): no sound attributable to 7/7 specs.
     const player = createPlayer();

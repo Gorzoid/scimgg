@@ -24,6 +24,7 @@ export const PLUGIN_DESCRIPTIONS = {
   setTimer: "Times Zuk's sets by hand.",
   vardorvisAdditions: "Hides Vardorvis' pillars and floor clutter, and restyles his head's projectiles.",
   // The general list, in panel order.
+  animationSmoothing: 'Smooths the animations of players, NPCs and objects.',
   antiDrag: 'Delays inventory drags, so a click never becomes a drag.',
   attackTimerMetronome: 'Counts down the ticks to your next attack.',
   bossHealthBar: "Shows the boss's health in an OSRS-style bar.",
@@ -45,6 +46,7 @@ export const PLUGIN_DESCRIPTIONS = {
   tileGrid: 'Draws the tile grid on the ground.',
   tileIndicators: 'Highlights your true tile and destination tile.',
   tileMarkers: "Marks and labels tiles, like RuneLite's Ground Markers.",
+  visualTicks: 'Lights up one shape per game tick in a repeating cycle.',
   xpDrops: 'Shows XP drops as you fight.',
   // Development builds only.
   debugOverlays: 'Overlays for developing the simulator.',

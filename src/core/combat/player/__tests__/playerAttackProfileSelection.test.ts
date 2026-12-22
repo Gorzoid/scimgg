@@ -14,6 +14,7 @@ import type { ReadyPlayerAttackPlan } from '../../playerAttackTypes';
 import { getEffectiveCombatParams, getFormulaStyle, getRangedDefenceType } from '../../weaponCombatData';
 import { planFirstPartyPlayerAttack } from '../firstPartyPlayerAttack';
 import { selectPlayerAttackProfile } from '../playerAttackProfileSelection';
+import { getSpecialAttackDef } from '../specialAttacks/registry';
 
 describe.each(EQUIPMENT_COMBAT_FAMILIES)('profile family $baseId', ({ baseId, variantIds }) => {
   it.each(variantIds)('preserves ordinary and special capability when item %i is cosmetic', (variantId) => {
@@ -1994,6 +1995,115 @@ describe('Webweaver bow profiles', () => {
         maximumInclusive: Math.ceil((maxHit * 2) / 5),
       });
     }
+  });
+});
+
+describe('Snapshot profile', () => {
+  // /w/Magic_shortbow § Special attack (rev 15183117): floor(0.5 + (level + 10) × (ammo strength + 64) / 640).
+  it.each([
+    { ranged: 112, ammoRangedStrength: 55, maxHit: 23 },
+    { ranged: 112, ammoRangedStrength: 49, maxHit: 22 },
+    { ranged: 50, ammoRangedStrength: 49, maxHit: 11 },
+  ])('hits twice up to $maxHit at $ranged Ranged with +$ammoRangedStrength arrows, whatever else is worn', ({
+    ranged,
+    ammoRangedStrength,
+    maxHit,
+  }) => {
+    const planWith = (headId: number | undefined, rangedStrength: number, prayer: number) => {
+      const profile = selectPlayerAttackProfile({
+        weaponId: 12788,
+        headId,
+        formulaStyle: 'ranged',
+        targetSize: 1,
+        isSpecialAttack: true,
+        resources: { kind: 'ammo', source: 'equipped', ammoId: 21326 },
+      });
+      if (profile === null) throw new TypeError('Expected a profile');
+      const plan = planPlayerAttack({
+        attacker: { ...ATTACKER, levels: { ...ATTACKER.levels, ranged }, stance: 'Accurate' },
+        target: TARGET,
+        formulaStyle: 'ranged',
+        equipmentStats: { ...createEmptyStats(), attackRanged: 75, rangedStrength },
+        ammoRangedStrength,
+        prayerMultipliers: { ...NO_PRAYER, rangedStrength: prayer },
+        attackSpeedTicks: 3,
+        delivery: { style: 'range', attackKind: 'range_arrow', impactDelayTicks: 3 },
+        application: { outgoingDamageMultiplier: 1, specialAttackDamageMultiplier: 1 },
+        profile,
+        rangedDefenceType: 'standard',
+      });
+      if (plan.kind !== 'ready') throw new TypeError('Expected a ready plan');
+      return { profile, plan };
+    };
+    // 11865 is the Slayer helmet (i): accuracy, not damage.
+    for (const [headId, strength, prayer] of [
+      [undefined, ammoRangedStrength, 1],
+      [11865, ammoRangedStrength + 40, 1.23],
+    ] as const) {
+      const { plan } = planWith(headId, strength, prayer);
+      expect(plan.hits.map((hit) => hit.damage)).toEqual(
+        Array(2).fill({ kind: 'uniform', minimumInclusive: 0, maximumInclusive: maxHit }),
+      );
+      expect(plan.hits.map((hit) => hit.impactDelayTicks)).toEqual([3, 3]);
+    }
+    const stages = (headId: number | undefined) => {
+      const { profile } = planWith(headId, 0, 1);
+      return profile.kind === 'independentHits' ? profile.hits.map((hit) => hit.accuracy) : [];
+    };
+    const snapshot = { numerator: 10, denominator: 7 };
+    expect(stages(undefined)).toEqual(Array(2).fill({ kind: 'standard', attackRollStages: [snapshot] }));
+    expect(stages(11865)).toEqual(
+      Array(2).fill({ kind: 'standard', attackRollStages: [{ numerator: 23, denominator: 20 }, snapshot] }),
+    );
+  });
+
+  // Void counts for Snapshot's accuracy and not its max hit (/w/Magic_shortbow § Special attack, rev 15183117).
+  it('takes accuracy but no damage from elite ranged void, which raises both on the ordinary shot', () => {
+    const shot = (isSpecialAttack: boolean, voidSet: 'none' | 'elite_ranged') => {
+      const profile = selectPlayerAttackProfile({
+        weaponId: 12788,
+        formulaStyle: 'ranged',
+        targetSize: 1,
+        isSpecialAttack,
+        resources: { kind: 'ammo', source: 'equipped', ammoId: 21326 },
+      });
+      if (profile === null) throw new TypeError('Expected a profile');
+      const plan = planPlayerAttack({
+        attacker: { ...ATTACKER, levels: { ...ATTACKER.levels, ranged: 112 }, stance: 'Accurate', voidSet },
+        target: TARGET,
+        formulaStyle: 'ranged',
+        equipmentStats: { ...createEmptyStats(), attackRanged: 75, rangedStrength: 55 },
+        ammoRangedStrength: 55,
+        prayerMultipliers: NO_PRAYER,
+        attackSpeedTicks: 3,
+        delivery: { style: 'range', attackKind: 'range_arrow', impactDelayTicks: 3 },
+        application: { outgoingDamageMultiplier: 1, specialAttackDamageMultiplier: 1 },
+        profile,
+        rangedDefenceType: 'standard',
+      });
+      if (plan.kind !== 'ready') throw new TypeError('Expected a ready plan');
+      return plan.hits.map(({ accuracy, damage }) => {
+        if (accuracy.kind !== 'roll' || damage.kind !== 'uniform') throw new TypeError('Expected a rolled hit');
+        return { chance: accuracy.chance, maxHit: damage.maximumInclusive };
+      });
+    };
+    const [plain, plainSecond] = shot(true, 'none');
+    const [elite, eliteSecond] = shot(true, 'elite_ranged');
+    if (!plain || !plainSecond || !elite || !eliteSecond) throw new TypeError('Expected two arrows');
+    expect(elite.chance).toBeGreaterThan(plain.chance);
+    expect(eliteSecond.chance).toBeGreaterThan(plainSecond.chance);
+    expect([plain, plainSecond, elite, eliteSecond].map(({ maxHit }) => maxHit)).toEqual([23, 23, 23, 23]);
+
+    const [ordinary] = shot(false, 'none');
+    const [eliteOrdinary] = shot(false, 'elite_ranged');
+    if (!ordinary || !eliteOrdinary) throw new TypeError('Expected an ordinary shot');
+    expect(eliteOrdinary.chance).toBeGreaterThan(ordinary.chance);
+    expect(eliteOrdinary.maxHit).toBeGreaterThan(ordinary.maxHit);
+  });
+
+  it('costs 55% energy, or 50% imbued', () => {
+    expect(getSpecialAttackDef(861)?.energyCost).toBe(55);
+    expect(getSpecialAttackDef(12788)?.energyCost).toBe(50);
   });
 });
 

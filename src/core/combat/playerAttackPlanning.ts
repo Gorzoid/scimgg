@@ -104,7 +104,7 @@ function compileReadyPlan(request: PlayerAttackRequest, profile: SupportedPlayer
   const context: PlanningContext = {
     formulaStyle: request.formulaStyle,
     delivery: request.delivery,
-    maxHit: applyMaxHitProfile(baseMaxHit, profile.maxHit) + elementalWeaknessDamage,
+    maxHit: applyMaxHitProfile(baseMaxHit, profile.maxHit, request) + elementalWeaknessDamage,
     accuracyRolls,
     standardAccuracyMode: request.standardAccuracyMode ?? 'single_roll',
     elementalWeaknessPercent,
@@ -479,12 +479,15 @@ function compileDamage(profile: DamageRollProfile, context: PlanningContext): Da
   }
 }
 
-function applyMaxHitProfile(baseMaxHit: number, profile: MaxHitProfile): number {
+function applyMaxHitProfile(baseMaxHit: number, profile: MaxHitProfile, request: PlayerAttackRequest): number {
   switch (profile.kind) {
     case 'base':
       return baseMaxHit;
     case 'staged':
       return applyStages(baseMaxHit, profile.stages);
+    case 'rangedLevelAndAmmo':
+      if (request.ammoRangedStrength === undefined) throw new TypeError('This max hit needs the ammunition fired');
+      return Math.floor(0.5 + ((request.attacker.levels.ranged + 10) * (request.ammoRangedStrength + 64)) / 640);
     default:
       return profile;
   }

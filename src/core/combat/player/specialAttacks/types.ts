@@ -136,6 +136,7 @@ export type SpecialAttackProfileKey =
   | 'division'
   | 'backstab'
   | 'swarm'
+  | 'snapshot'
   | 'sweep'
   | 'pulsate'
   | 'breakShackles';

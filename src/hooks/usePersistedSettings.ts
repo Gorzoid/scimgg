@@ -61,6 +61,7 @@ import {
   parseVardorvisAdditionsOptions,
   type VardorvisAdditionsOptions,
 } from '../types/vardorvisAdditions';
+import { DEFAULT_VISUAL_TICKS_OPTIONS, parseVisualTicksOptions, type VisualTicksOptions } from '../types/visualTicks';
 import type { GpuStatus } from '../util/gpuDetection';
 import { isAppleTouchDevice } from '../util/mobileDetection';
 import { isStorageNamespaced, loadSetting, saveSetting } from '../util/storage';
@@ -524,6 +525,11 @@ export interface PersistedSettings {
   tileGridWidth: number;
   /** Prayer Flick Helper overlay position. `null` = its default slot. */
   prayerFlickPosition: UIPosition | null;
+  /** Visual Ticks plugin (the plugin-hub one): a shape per tick of a cycle, the current one lit. */
+  visualTicksEnabled: boolean;
+  visualTicks: VisualTicksOptions;
+  /** Visual Ticks overlay position. `null` = its default slot. */
+  visualTicksPosition: UIPosition | null;
   /**
    * Status Bars plugin (RuneLite's). This port ships only its DEFAULT pair of
    * bars, so it deliberately persists no bar mode, restore preview, width or
@@ -537,6 +543,8 @@ export interface PersistedSettings {
    * switches the plugin on and never opens its settings.
    */
   statusBarsShowValues: boolean;
+  /** Animation Smoothing plugin (RuneLite's), off by default as there. Presentation only. */
+  animationSmoothingEnabled: boolean;
   /** Entity Hider plugin (RuneLite's): the switch, and what it hides while on. Presentation only. */
   entityHiderEnabled: boolean;
   entityHider: EntityHiderOptions;
@@ -656,6 +664,7 @@ export interface MobileLayoutPlacement {
   readonly detailedDps?: UIPosition;
   readonly prayerFlick?: UIPosition;
   readonly zukSetTimer?: UIPosition;
+  readonly visualTicks?: UIPosition;
 }
 
 /** Each stored position that reads from {@link PersistedSettings.mobileLayoutPlacement} in Mobile. */
@@ -663,6 +672,7 @@ const MOBILE_LAYOUT_PLACEMENT_KEYS = {
   detailedDpsPosition: 'detailedDps',
   prayerFlickPosition: 'prayerFlick',
   zukSetTimerPosition: 'zukSetTimer',
+  visualTicksPosition: 'visualTicks',
 } as const satisfies Partial<Record<keyof PersistedSettings, keyof MobileLayoutPlacement>>;
 
 type MobileLayoutPlacementKey = keyof typeof MOBILE_LAYOUT_PLACEMENT_KEYS;
@@ -699,6 +709,7 @@ function applyLayoutPlacement(settings: PersistedSettings): PersistedSettings {
     detailedDpsPosition: bucket.detailedDps ?? null,
     prayerFlickPosition: bucket.prayerFlick ?? null,
     zukSetTimerPosition: bucket.zukSetTimer ?? null,
+    visualTicksPosition: bucket.visualTicks ?? null,
   };
 }
 
@@ -845,8 +856,12 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   tileGridOpacity: DEFAULT_TILE_GRID_OPACITY,
   tileGridWidth: DEFAULT_TILE_GRID_WIDTH,
   prayerFlickPosition: DEFAULT_PRAYER_FLICK_POSITION,
+  visualTicksEnabled: false,
+  visualTicks: DEFAULT_VISUAL_TICKS_OPTIONS,
+  visualTicksPosition: null,
   statusBarsEnabled: false,
   statusBarsShowValues: true,
+  animationSmoothingEnabled: false,
   entityHiderEnabled: false,
   entityHider: DEFAULT_ENTITY_HIDER_OPTIONS,
   tzhaarHpTrackerEnabled: false,
@@ -1376,8 +1391,12 @@ const PersistedSettingsShape = {
     .catch(PERSISTED_SETTINGS_DEFAULTS.tileGridOpacity),
   tileGridWidth: z.number().finite().transform(clampTileGridWidth).catch(PERSISTED_SETTINGS_DEFAULTS.tileGridWidth),
   prayerFlickPosition: z.unknown().transform(parseStoredPosition),
+  visualTicksEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.visualTicksEnabled),
+  visualTicks: z.unknown().transform(parseVisualTicksOptions),
+  visualTicksPosition: z.unknown().transform(parseStoredPosition),
   statusBarsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.statusBarsEnabled),
   statusBarsShowValues: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.statusBarsShowValues),
+  animationSmoothingEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.animationSmoothingEnabled),
   entityHiderEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.entityHiderEnabled),
   entityHider: z.unknown().transform(parseEntityHiderOptions),
   tzhaarHpTrackerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.tzhaarHpTrackerEnabled),

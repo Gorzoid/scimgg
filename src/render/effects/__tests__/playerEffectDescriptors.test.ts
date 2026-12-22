@@ -114,6 +114,18 @@ describe('weapon effect timing', () => {
     expect(effects.some((effect) => effect.kind === 'projectile')).toBe(false);
   });
 
+  // docs/research/magic-shortbow.md: released at cycles 21 and 50 of the Snapshot clip.
+  it.each([861, 12788])('fires two glowing arrows from magic shortbow %i on Snapshot', (weaponId) => {
+    const effects = describePlayerEffects(shot(weaponId, true));
+    expect(effects).toContainEqual(expect.objectContaining({ kind: 'graphic', spotAnimId: 256, height: 96 }));
+    const arrows = effects.filter((effect) => effect.kind === 'projectile');
+    expect(arrows.map((arrow) => [arrow.visuals.projectileId, arrow.timing?.delay])).toEqual([
+      [249, 21],
+      [249, 50],
+    ]);
+    expect(new Set(arrows.map((arrow) => arrow.key)).size).toBe(2);
+  });
+
   // RuneLite gameval SpotanimID.WILD_CAVE_BOW_ARROW_{LAUNCH,TRAVEL}02, on the bow category's timing.
   it('fires the Webweaver bow its own arrow and launch graphic, whatever ammunition is worn', () => {
     const effects = describePlayerEffects(shot(27655, false));

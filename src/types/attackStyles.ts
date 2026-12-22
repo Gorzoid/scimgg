@@ -322,6 +322,9 @@ export const ITEM_WEAPON_CATEGORY: Record<number, string> = {
   28543: 'scythe',
   28545: 'scythe',
 
+  // Magic shortbow and (i) (/w/Magic_shortbow, rev 15183117): CombatStyles Bow, speed 4, range 7.
+  861: 'bow',
+  12788: 'bow',
   11235: 'bow', // Dark bow
   20997: 'bow', // Twisted bow
   23983: 'bow', // Crystal bow

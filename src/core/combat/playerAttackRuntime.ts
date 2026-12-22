@@ -70,7 +70,9 @@ export function planPlayerAttackFromRuntime(input: PlayerAttackRuntimeInput): Pl
   const target = resolveTarget(input.target);
   if (target === null) return null;
 
-  const equipmentStats = resolveEquipmentStats(input);
+  const ammoStats =
+    input.resources.kind === 'ammo' ? (input.lookupItemStats?.(input.resources.ammoId) ?? null) : undefined;
+  const equipmentStats = resolveEquipmentStats(input, ammoStats);
   if (equipmentStats === null) return null;
 
   const magicBase = input.magicBaseMaxHitOverride === undefined ? resolveMagicBase(input) : undefined;
@@ -103,6 +105,7 @@ export function planPlayerAttackFromRuntime(input: PlayerAttackRuntimeInput): Pl
     target,
     formulaStyle: input.formulaStyle,
     equipmentStats,
+    ...(ammoStats ? { ammoRangedStrength: ammoStats.rangedStrength } : {}),
     prayerMultipliers: lookupPrayerMultipliersFromState(input.player.activePrayer, input.player.boostPrayers),
     attackSpeedTicks: input.attackSpeedTicks,
     delivery: input.delivery,
@@ -151,14 +154,13 @@ function resolveTarget(target: PlayerAttackRuntimeInput['target']): NpcFormulaAc
   };
 }
 
-function resolveEquipmentStats(input: PlayerAttackRuntimeInput): Readonly<EquipmentStats> | null {
+function resolveEquipmentStats(
+  input: PlayerAttackRuntimeInput,
+  ammoStats: EquipmentStats | null | undefined,
+): Readonly<EquipmentStats> | null {
   switch (input.resources.kind) {
-    case 'ammo': {
-      const ammoStats = input.lookupItemStats?.(input.resources.ammoId) ?? null;
-      return ammoStats === null
-        ? null
-        : applyWeaponStatEffects(input, addAmmoStats(input.player.equipmentStats, ammoStats));
-    }
+    case 'ammo':
+      return ammoStats ? applyWeaponStatEffects(input, addAmmoStats(input.player.equipmentStats, ammoStats)) : null;
     case 'spell':
     case 'none':
       return applyWeaponStatEffects(input, input.player.equipmentStats);

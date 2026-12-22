@@ -100,7 +100,10 @@ export interface EngineRunBootstrap {
 // plays back only.
 // Version 33: many more foods can be eaten (`data/foods.ts`); an imported setup could already carry
 // them, and clicking one did nothing before. Version 32 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 33;
+// Version 34: the magic shortbow and its (i) (861, 12788) fire arrows and have Snapshot; an imported setup
+// could already carry them, which attacked as if unarmed before. Every bow that fires arrows also fires
+// ice arrows (78), which none did. Version 33 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 34;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

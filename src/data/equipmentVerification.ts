@@ -408,6 +408,12 @@ const HALBERD_JAB_FEND_ASSUMED = 'Jab and Fend not observed; animation assumed.'
 const HALBERD_SWING_SOUNDS_ASSUMED = 'Swing sounds assumed from the Noxious halberd.';
 const HALBERD_SWEEP_AREA_ASSUMED = 'Sweep around a 1x1 target approximated.';
 const HALBERD_RED_SWEEP_ASSUMED = 'Sweep graphic color assumed.';
+const MAGIC_SHORTBOW_LIMITATIONS: Gaps = [
+  'Attacks not captured; animations and sounds assumed.',
+  "Second Snapshot arrow's launch graphic not shown.",
+  'Independent Snapshot rolls assumed.',
+  'Arrow poison not simulated.',
+];
 const SPECIAL_UNAVAILABLE: Gaps = ['Special attack unavailable.'];
 const VENATOR_BOW_GAPS: Gaps = [
   CHARGES_NOT_TRACKED,
@@ -545,6 +551,10 @@ export const WEAPON_VERIFICATION_LIMITATIONS: Readonly<Record<number, Gaps>> = {
     'Ordinary shot not observed; arrow and launch graphic assumed from cache names (WILD_CAVE_BOW_ARROW_*02).',
     'Ordinary shot animation and sound assumed.',
   ],
+  // Magic shortbow and (i) (docs/research/magic-shortbow.md): Snapshot's rules from the wiki, its look
+  // from the wiki's clip and the pinned cache. No capture or recording has either bow.
+  861: MAGIC_SHORTBOW_LIMITATIONS,
+  12788: MAGIC_SHORTBOW_LIMITATIONS,
   // The Fractured Archive's weapons (docs/research/fractured-archive-weapons.md): rules from their
   // wiki pages, clips and graphics by RuneLite gameval name, and every swing, graphic, projectile and
   // sound listed beside the code observed in game (community encounter recordings).

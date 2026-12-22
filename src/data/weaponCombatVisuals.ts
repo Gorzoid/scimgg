@@ -377,9 +377,29 @@ const SPECIAL_BOLT_PROJECTILE_IDS: Readonly<Record<number, number>> = {
   26374: 1995,
 };
 
+/**
+ * Snapshot's arrows, whatever is loaded: RuneLite gameval SpotanimID.SP_ATTACK_GLOW_ARROW_TRAVEL, the
+ * green glowing arrow of the wiki's Snapshot.gif, flown at the ordinary arrow's heights and slope.
+ * docs/research/magic-shortbow.md.
+ */
+const SNAPSHOT_VISUALS: WeaponCombatVisuals = {
+  attackAnimation: 1074,
+  castSpotanim: -1,
+  castSpotanimHeight: 0,
+  projectileId: 249,
+  projectileStartHeight: 163,
+  projectileEndHeight: 146,
+  projectileSlope: 15,
+  projectileStartDelay: 21,
+  hitSpotanim: -1,
+  hitSpotanimHeight: 0,
+};
+
 /** What a special attack draws in place of the weapon's ordinary shot. */
 const SPECIAL_ATTACK_VISUALS: Readonly<Record<number, WeaponCombatVisuals>> = {
   ...BLOWPIPE_SPECIAL_VISUALS,
+  861: SNAPSHOT_VISUALS,
+  12788: SNAPSHOT_VISUALS,
   [TONALZTICS_ID]: TONALZTICS_DIVISION_VISUALS,
   27665: CONDEMN_VISUALS,
   27679: CONDEMN_VISUALS,
@@ -473,7 +493,41 @@ function ascensionCrossbowVisuals(
   };
 }
 
+/**
+ * Broad arrows have no generated row: RuneLite gameval SpotanimID.SLAYER_BROAD_ARROW_LAUNCH and _TRAVEL,
+ * flown as every other arrow.
+ */
+const BROAD_ARROWS_ID = 4160;
+/** Poisoned arrows, (p), (p+) and (p++), by the plain arrow they fly as: gameval names no graphics of their own. */
+const POISONED_ARROW_BASE_IDS: ReadonlyMap<number, number> = new Map(
+  (
+    [
+      [882, [883, 5616, 5622]],
+      [884, [885, 5617, 5623]],
+      [886, [887, 5618, 5624]],
+      [888, [889, 5619, 5625]],
+      [890, [891, 5620, 5626]],
+      [892, [893, 5621, 5627]],
+      [21326, [21332, 21334, 21336]],
+      [11212, [11227, 11228, 11229]],
+    ] as const
+  ).flatMap(([base, poisoned]) => poisoned.map((id) => [id, base] as const)),
+);
+const BROAD_ARROW_VISUALS: WeaponCombatVisuals = {
+  attackAnimation: 426,
+  castSpotanim: 325,
+  castSpotanimHeight: 96,
+  projectileId: 326,
+  projectileStartHeight: 163,
+  projectileEndHeight: 146,
+  projectileSlope: 15,
+  projectileStartDelay: 41,
+  hitSpotanim: -1,
+  hitSpotanimHeight: 146,
+};
+
 export const HANDWRITTEN_WEAPON_COMBAT_VISUALS: readonly Partial<WeaponCombatVisuals>[] = [
+  BROAD_ARROW_VISUALS,
   ...Object.values(OBLIGATOR_MOTION_VISUALS).flatMap((byMotion) => Object.values(byMotion)),
   ...[...new Set(ASCENSION_BOLT_PROJECTILES.values())].flatMap((projectileId) => [
     { ...ascensionCrossbowVisuals(undefined, 'right'), projectileId },
@@ -543,10 +597,13 @@ export function getWeaponCombatVisuals(
       (category === 'bow' || category === 'crossbow') && isAmmoCompatible(canonicalWeaponId, ammoId);
     if (usesDart || usesExternalAmmo) {
       const visualAmmoId =
-        SEEKING_ARROWS[ammoId]?.baseArrowId ?? (ENCHANTED_DRAGON_BOLT_IDS.has(ammoId) ? DRAGON_BOLTS_ID : ammoId);
+        SEEKING_ARROWS[ammoId]?.baseArrowId ??
+        POISONED_ARROW_BASE_IDS.get(ammoId) ??
+        (ENCHANTED_DRAGON_BOLT_IDS.has(ammoId) ? DRAGON_BOLTS_ID : ammoId);
       const ammoVisuals =
         WEAPON_COMBAT_VISUALS[ammoId] ??
         WEAPON_COMBAT_VISUALS[getCanonicalEquipmentItemId(visualAmmoId)] ??
+        (visualAmmoId === BROAD_ARROWS_ID ? BROAD_ARROW_VISUALS : undefined) ??
         (category === 'crossbow' ? WEAPON_COMBAT_VISUALS[9144] : undefined);
       if (!ammoVisuals) return undefined;
       const attackAnimation =

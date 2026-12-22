@@ -424,6 +424,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     prayerFlickOrbEnabled,
     prayerFlickAlwaysOn,
     prayerFlickEnabled,
+    visualTicksEnabled,
+    visualTicks,
+    visualTicksPosition,
     prayerFlickPosition,
     tickAudioMetronomeEnabled,
     tickAudioMetronomeTock,
@@ -434,6 +437,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tileGridWidth,
     statusBarsEnabled,
     statusBarsShowValues,
+    animationSmoothingEnabled,
     entityHiderEnabled,
     entityHider,
     tzhaarHpTrackerEnabled,
@@ -3401,6 +3405,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             showAttackTimerMetronome={attackTimerMetronomeEnabled && attackTimerMetronomeShowBar}
                             attackCooldownTicks={attackCooldownTicks}
                             showNpcAttackTimerMetronome={npcAttackTimerMetronomeEnabled}
+                            animationSmoothing={animationSmoothingEnabled}
                             entityHider={entityHiderEnabled ? entityHider : null}
                             tzhaarHpTracker={activeTzhaarHpTracker}
                             overheadTextPlugins={overheadTextPlugins ?? undefined}
@@ -3470,6 +3475,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             prayerFlickEnabled={prayerFlickEnabled}
                             prayerFlickPosition={prayerFlickPosition}
                             onPrayerFlickPositionChange={(position) => updateSetting('prayerFlickPosition', position)}
+                            visualTicks={visualTicksEnabled ? visualTicks : null}
+                            visualTicksPosition={visualTicksPosition}
+                            onVisualTicksPositionChange={(position) => updateSetting('visualTicksPosition', position)}
                             showDetailedDps={showDetailedDps}
                             dpsOverlayShowDetails={dpsOverlayShowDetails}
                             detailedDpsPosition={detailedDpsPosition}
@@ -3668,6 +3676,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onRemoveLineMarker={markerEdits.removeLineMarker}
             onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
             markersReadOnly={markersReadOnly}
+            keybindingsReadOnly={replay.replayMode}
             npcHighlights={npcHighlightState.highlights}
             showNpcHighlights={npcHighlightState.showHighlights}
             npcHighlightColorMenuEntries={npcHighlightState.colorMenuEntries}
@@ -3678,6 +3687,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onRemoveNpcHighlight={npcHighlightState.removeHighlight}
             onRemoveAllNpcHighlightsForNpc={npcHighlightState.removeAllForNpc}
             onClearAllNpcHighlights={npcHighlightState.clearAll}
+            animationSmoothingEnabled={animationSmoothingEnabled}
+            onAnimationSmoothingToggle={() => updateSetting('animationSmoothingEnabled', !animationSmoothingEnabled)}
             antiDragEnabled={antiDragState.enabled}
             onAntiDragToggle={antiDragState.toggleEnabled}
             dragOnShiftOnly={antiDragState.onShiftOnly}
@@ -3767,6 +3778,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onTickAudioMetronomeTockToggle={() => updateSetting('tickAudioMetronomeTock', !tickAudioMetronomeTock)}
             tickAudioMetronomeVolume={tickAudioMetronomeVolume}
             onTickAudioMetronomeVolumeChange={(volume) => updateSetting('tickAudioMetronomeVolume', volume)}
+            visualTicksEnabled={visualTicksEnabled}
+            onVisualTicksToggle={() => updateSetting('visualTicksEnabled', !visualTicksEnabled)}
+            visualTicks={visualTicks}
+            onVisualTicksChange={(options) => updateSetting('visualTicks', options)}
             tileGridEnabled={tileGridEnabled}
             onTileGridToggle={() => updateSetting('tileGridEnabled', !tileGridEnabled)}
             tileGridColor={tileGridColor}

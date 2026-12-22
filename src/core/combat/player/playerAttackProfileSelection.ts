@@ -86,6 +86,8 @@ const THREE_HALVES: FormulaRatio = { numerator: 3, denominator: 2 };
 const DOUBLE: FormulaRatio = { numerator: 2, denominator: 1 };
 /** Each Swarm hit deals "up to 40%, rounded up, of the player's max hit" (/w/Webweaver_bow § Special attack, rev 15309891). */
 const SWARM_MAXIMUM_FRACTION: FormulaRatio = { numerator: 2, denominator: 5 };
+/** Snapshot's accuracy: "a 43% buff, not a nerf" (Mod Ash, cited on /w/Magic_shortbow, rev 15183117), read there as 10/7. */
+const SNAPSHOT_ACCURACY: FormulaRatio = { numerator: 10, denominator: 7 };
 const BGS_MAX_HIT: FormulaRatio = { numerator: 121, denominator: 100 };
 const AGS_MAX_HIT: FormulaRatio = { numerator: 11, denominator: 8 };
 const EYE_OF_AYAK_MAX_HIT: FormulaRatio = { numerator: 13, denominator: 10 };
@@ -602,6 +604,8 @@ function selectSpecialAttackProfile(input: PlayerAttackProfileSelectionInput): P
       return backstabProfile(input.targetLastDamagedByPlayer === true);
     case 'swarm':
       return swarmProfile(input);
+    case 'snapshot':
+      return snapshotProfile(input);
     case 'sweep':
       return sweepProfile(input.targetSize);
     case 'pulsate':
@@ -719,12 +723,14 @@ function appendGearBonus(profile: PlayerAttackProfile, bonus: FormulaRatio): Pla
 }
 
 function prependMaxHitStage(profile: MaxHitProfile, bonus: FormulaRatio): MaxHitProfile {
+  if (profile.kind === 'rangedLevelAndAmmo') return profile;
   return profile.kind === 'base'
     ? { kind: 'staged', stages: [bonus] }
     : { kind: 'staged', stages: [bonus, ...profile.stages] };
 }
 
 function appendMaxHitStage(profile: MaxHitProfile, bonus: FormulaRatio): MaxHitProfile {
+  if (profile.kind === 'rangedLevelAndAmmo') return profile;
   return profile.kind === 'base'
     ? { kind: 'staged', stages: [bonus] }
     : { kind: 'staged', stages: [...profile.stages, bonus] };
@@ -876,6 +882,21 @@ function swarmProfile(input: PlayerAttackProfileSelectionInput): PlayerAttackPro
     maxHit: toMaxHitProfile(stages.maxHitStages),
     hits: [hit(0), hit(1), hit(1), hit(1)],
   };
+}
+
+/**
+ * Snapshot: two arrows landing together (docs/research/magic-shortbow.md). Whether their accuracy rolls
+ * are independent is unconfirmed; rolling accuracy and damage for each arrow is a simulator policy.
+ * The max hit is its own formula, which gear bonuses added later leave alone; void, prayer and a
+ * Slayer helmet still count for accuracy.
+ */
+function snapshotProfile(input: PlayerAttackProfileSelectionInput): PlayerAttackProfile {
+  const stages = ordinaryModifierStages(toOrdinaryModifierInput(input));
+  const hit: HitRollProfile = {
+    accuracy: { kind: 'standard', attackRollStages: [...stages.attackRollStages, SNAPSHOT_ACCURACY] },
+    damage: { kind: 'uniformToMaxHit' },
+  };
+  return { kind: 'independentHits', maxHit: { kind: 'rangedLevelAndAmmo' }, hits: [hit, hit] };
 }
 
 /**

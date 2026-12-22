@@ -112,6 +112,17 @@ const BREAK_SHACKLES = {
   postHitEffects: [{ effect: 'release_binding' }],
 } satisfies SpecialAttackDef;
 
+// Snapshot (/w/Magic_shortbow § Special attack, rev 15183117). Clip and player graphic: RuneLite gameval
+// AnimationID.SNAPSHOT and SpotanimID.SP_ATTACK_SNAPSHOT_SPOTANIM. The graphic's height is the ordinary
+// arrow launch's, assumed. docs/research/magic-shortbow.md.
+const SNAPSHOT = {
+  attackType: 'range',
+  profile: 'snapshot',
+  animationId: 1074,
+  graphicId: 256,
+  graphicHeight: 96,
+} satisfies SpecialAttackDef;
+
 // `defenceStyle` values are each special's "Defence roll" row on /w/Special_attacks (rev 15350782).
 // Specials the page gives no row for, and "Selected combat style" ones such as Burning barrage,
 // roll against the selected style's defence. "CAPTURE" below is
@@ -527,11 +538,9 @@ export const SPECIAL_ATTACK_REGISTRY: SpecialAttackRegistry = {
   12767: { attackType: 'range', animationId: 426 },
   12768: { attackType: 'range', animationId: 426 },
 
-  // MAGIC_SHORTBOW
-  861: { attackType: 'range', animationId: 426 },
-
-  // MAGIC_SHORTBOW_I
-  12788: { attackType: 'range', animationId: 426 },
+  // MAGIC_SHORTBOW and MAGIC_SHORTBOW_I: Snapshot, 55% energy, 50% imbued.
+  861: { ...SNAPSHOT, energyCost: 55 },
+  12788: { ...SNAPSHOT, energyCost: 50 },
 
   // BALLISTA
   19478: { attackType: 'range', animationId: 7555 },

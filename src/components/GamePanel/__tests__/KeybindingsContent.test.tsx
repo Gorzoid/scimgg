@@ -318,6 +318,8 @@ describe('KeybindingsContent', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Plugins' }));
     expect(screen.getByText('Zuk Set Timer', { selector: 'summary' }).closest('details')).toHaveAttribute('open');
     expect(screen.getByRole('button', { name: 'Rebind Zuk Set Timer: Advance timer' })).toBeVisible();
+    expect(screen.getByText('Visual Ticks', { selector: 'summary' }).closest('details')).toHaveAttribute('open');
+    expect(screen.getByRole('button', { name: 'Rebind Visual Ticks: Restart count' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Rebind Panel: Prayer' })).toBeNull();
     expect(screen.queryByRole('button', { name: `Rebind ${dismissalName}` })).toBeNull();
   });
