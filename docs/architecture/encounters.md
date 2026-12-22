@@ -308,9 +308,15 @@ Engine primitives on `EncounterContext` let an encounter run a cutscene or hold 
   Crystal Burst shove uses it. It may also be called from `processPostTick`, after the player's
   turn, as the Great Olm's Flame Wall leap does: the turn has then already run, so nothing is held,
   but the walk target is still discarded.
+- `walkPlayerTo(position)` walks the player one or two tiles in a single step, for a crossing the game
+  sends as an ordinary movement over tiles the player cannot path across (the Great Olm's Mystical
+  Barrier). It is called after the player's own step (`onLocInteraction`, `processPostTick`), on a tick
+  they took none, and records the same path, facing, history and `movement` event as a walked step. It
+  discards the walk target (and a pending pickup) as a teleport does
+  ([how it is drawn](movement-and-facing.md#scripted-walks)).
 - `bindPlayerMovementUntil(unbindTick)` binds the player's movement until `unbindTick`, the first tick they may step again (a freeze). Like the lock it is also offered on the `onTickStart` and `onPlayerDamageTaken` contexts and shares its deadline rules (safe integer or `RangeError`, extend never shorten, `reset()` clears it), with its own deadline, so the two stack. Each bound tick whose step is still to come takes no step and discards its walk target, so a walk in progress ends and a tile clicked while bound is not walked to afterwards (the simulator's policy). Only movement is restricted: the attack intent stays, so a target in reach is still attacked, and prayers and the inventory still apply. `releasePlayerMovementBind()` ends it early, freeing the step from the next tick whichever band calls it.
 
-A lock, a bind, a teleport or a forced move makes `didLastTickDiscardWalkTarget()` true for the tick, and every caller that
+A lock, a bind, a teleport, a forced move or a scripted walk makes `didLastTickDiscardWalkTarget()` true for the tick, and every caller that
 carries a walk target into the next tick drops it: the live loop, a manual step, the tutorial
 fast-forward and a replay takeover's resume target. A fresh click on the next tick walks again.
 Timers, prayers and pending hits run on. The Inferno's wave-69 intro uses the lock and the teleport.

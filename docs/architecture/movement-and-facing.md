@@ -16,8 +16,8 @@ when updates arrive late.
    the sim's facing.
 
 [`RenderViewport3D`](../../src/render/components/RenderViewport3D.tsx) wires them each new tick:
-`enqueueTickMovement(tick, playerMovementPath, isRunning)`, then (only when stationary)
-`setTargetAngle(playerFacingAngle)`, then `setInteracting(!!attackTarget)` and
+`enqueueTickMovement(tick, playerMovementPath, isRunning)`, then (only when the sim is stationary)
+`setTargetAngle(playerFacingAngle)`, taken up once the queued route is drawn, then `setInteracting(!!attackTarget)` and
 `setForcedFacingAngle` (sim facing while an attack target is held, else `null`).
 
 ## Angles
@@ -61,6 +61,17 @@ The walk turn penalty and the locomotion animation bucket both derive from
   it to every NPC interaction is a maintainer decision, as the game's general rule. The renderer
   forces the sim facing over the walk only for an attack target (`setForcedFacingAngle` above), so
   an interaction walk shows its steps and the player turns to the NPC once stationary.
+
+## Scripted walks
+
+`EncounterContext.walkPlayerTo(position)` walks the player one or two tiles in a single step, where
+the game moves them across tiles they cannot path over: `movementPath` holds only the landing tile and
+`isRunning` is false. The tracker needs no special case: it walks the segment at 4 units a cycle, so
+two tiles take 64 cycles, over two ticks. A facing the simulation takes meanwhile
+(`setTargetAngle`) waits for the route to run out, and newer movement, a forced move, a snap or a
+reset drops it. The stateless samples (2D view, training ghost, a replay seek inside the tick) still
+cross a tick's path within that tick, as they do for every movement. The Great Olm's Mystical Barrier
+is the consumer ([facts](../encounters/great-olm-facts-spec.md)).
 
 ## Countdown start positioning
 

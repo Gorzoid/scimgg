@@ -176,9 +176,10 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
      cache 2772; `y = 33` solid LOC `29879` at `[31..34, 33]`), camera facing north, empty wall pockets,
      both Shadow alcoves closed, and no fight-start countdown. Clicking `Quick-pass` (`olm-barrier`)
      routes to `[31..34, 32]`, pauses 1 tick when arriving from movement (`p_arrivedelay`) or crosses
-     immediately when already stationary on `y = 32`, glides `(x, 32) -> (x, 34)` on `b + 0` with the
-     dread spam line, binds movement on `b + 1` (prayers, gear, and consumables remain usable; free on
-     `b + 2`), and triggers Olm's seeded 4-tick room clock (isolated RNG salt so existing fight draws
+     immediately when already stationary on `y = 32`, walks `(x, 32) -> (x, 34)` on `b + 0` as one
+     two-tile step at walk speed (`ctx.walkPlayerTo()`) with the dread spam line, binds movement on
+     `b + 1` (prayers, gear, and consumables remain usable; free on `b + 2`), faces an idle player back
+     to the barrier's center on `b + 1`, and triggers Olm's seeded 4-tick room clock (isolated RNG salt so existing fight draws
      stay untouched) so the parts appear on the run's wall at `T_spawn ∈ {b + 7..b + 10}` with the rise
      line, rise seqs and sound `3405` at `+2` (later timing), attackable at `+6`, and active LOCs plus
      the head's first action at `+7`. `Olm Wall` defaults to `Random`; `Start 4:1`, direct P2/P3/Head
@@ -186,7 +187,7 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
    - *Mystical Barrier crossing & room-clock evidence*:
      - **Cache 2772 (`50,89`)**: Mystical Barrier LOC `29879` (`sizeX = 4, sizeY = 1`, `actions: ['Pass', 'Quick-pass']`, `clipType: 1`) at `[31, 33]` (`rot = 2`); 114 contiguous walkable anteroom tiles (`y = 21..32`, zero interior wall flags, Rope `29996` at `[32, 22..24]` and Tiny storage units `29769` at `[28, 31]`/`[37, 31]` excluded).
      - **`p_arrivedelay` (8/8 exact)**: 4/4 RSProx moving arrivals paused 1 tick on `[31..34, 32]` (`sub-3282@7072->7073`, `sub-3285@16292->16293`, `sub-3389@4801->4802`, `sub-843@1387->1388`), while 4/4 outside.wiki stationary clicks crossed on the click-processing tick (`outside-fight@4478`, `9dFJU_M23@4761`, `WyrlE3Pn@6825`, `jIIXyBbg@8054`).
-     - **Crossing tick (`b + 0`) & post-cross bind (`b + 1`)**: spam line `"As you pass through the barrier, a sense of dread washes over you."`, `[walk] (x, 32) -> (x, 34)` (true tile updates immediately), no barrier sound; `0/37` solo RuneLogs moved on `b + 1`, `19/37` ran north to `y = 36` on `b + 2` (RSProx `sub-3389@4804`), while prayers/gear/potions stayed usable on `b + 0` and `b + 1` (RSProx `sub-843@1388`, RuneLogs `b + 0`/`b + 1` actions).
+     - **Crossing tick (`b + 0`) & post-cross bind (`b + 1`)**: spam line `"As you pass through the barrier, a sense of dread washes over you."`, `[walk] (x, 32) -> (x, 34)` (true tile updates immediately; RSProx 5/5 an ordinary movement at walk speed with no exact-move, sequence or graphic, [facts](./great-olm-facts-spec.md)), no barrier sound; idle on `b + 1`, a face angle toward the barrier's center (`1897` from `x = 32`, 3/3; `151` from `x = 33`, 1/1; `sub-820` not checked); `0/37` solo RuneLogs moved on `b + 1`, `19/37` ran north to `y = 36` on `b + 2` (RSProx `sub-3389@4804`), while prayers/gear/potions stayed usable on `b + 0` and `b + 1` (RSProx `sub-843@1388`, RuneLogs `b + 0`/`b + 1` actions).
      - **4-tick room clock (`T_spawn - T_cross ∈ {7, 8, 9, 10}`, 46/46 captures)**: `37` solo RuneLogs + `1` duo RuneLogs (`d1399697`, staying on `y = 34` for 11 ticks still woke Olm at `b + 10`) + `4` solo RSProx (`sub-843: +7`, `sub-3389: +7`, `sub-3282: +8`, `sub-3285: +10`) + `4` outside.wiki (`+7..+10`): distribution `7: 9, 8: 10, 9: 12, 10: 15`, `0` outside `[7, 10]` (uniform 1/4 χ² = `1.83`, `p = 0.61`), fitting a 4-tick room clock detecting `y >= 34` on `b + 1..4` and spawning `7550–7552` 6 ticks later.
    - *RSProx openings* (spawn = the tick the `*_spawning` NPCs `7550–7552` and LOCs
      `29880`/`29883`/`29886` appear, both pockets empty before): `sub-843` spawns at `1395` on the

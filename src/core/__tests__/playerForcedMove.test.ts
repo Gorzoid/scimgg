@@ -3,7 +3,7 @@ import { LobbyEncounter } from '../../encounters/lobby/LobbyEncounter';
 import type { Coordinate } from '../../types/simulation';
 import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
-import type { EncounterContext } from '../encounters/types';
+import type { EncounterContext, EnvironmentalDamage } from '../encounters/types';
 import { isCoreEvent } from '../events/types';
 import { SimulationEngine } from '../SimulationEngine';
 
@@ -17,10 +17,14 @@ const FAR: Coordinate = [31, 33];
 const LANDING: Coordinate = [35, 25];
 const KNOCKBACK_SEQ = 1114;
 
-/** The lobby with no intro, scripted to force-move (and teleport) the player from its NPC band. */
+/**
+ * The lobby with no intro, scripted to force-move (and teleport) the player from its NPC band, and to
+ * walk them after their own step.
+ */
 class ShovingEncounter extends LobbyEncounter {
   readonly shoves = new Map<number, Coordinate>();
   readonly teleports = new Map<number, Coordinate>();
+  readonly walks = new Map<number, Coordinate>();
 
   constructor(private readonly npcs: NpcActor[] = []) {
     super();
@@ -39,6 +43,12 @@ class ShovingEncounter extends LobbyEncounter {
     if (shove) ctx.forceMovePlayer(shove, { sequenceId: KNOCKBACK_SEQ });
     const teleport = this.teleports.get(ctx.tick);
     if (teleport) ctx.teleportPlayer(teleport, 1024);
+  }
+
+  override processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
+    const walk = this.walks.get(ctx.tick);
+    if (walk) ctx.walkPlayerTo(walk);
+    return [];
   }
 }
 
@@ -175,5 +185,38 @@ describe('forced player move', () => {
     engine.advanceTick(START);
     expect(engine.getState().playerPosition).toEqual(LANDING);
     expect(engine.getState().playerForcedMove).toBeUndefined();
+  });
+});
+
+describe('scripted player walk', () => {
+  it('is one ordinary walked step over two tiles, leaving no forced move and no queued walk', () => {
+    const { engine, encounter } = makeEngine();
+    const landing: Coordinate = [START[0], START[1] + 2];
+    encounter.walks.set(1, landing);
+    engine.advanceTick(START);
+
+    const state = engine.getState();
+    expect(state.playerPosition).toEqual(landing);
+    expect(state.playerPreviousPosition).toEqual(START);
+    expect(state.playerMovementPath).toEqual([landing]);
+    expect(state.playerIsMoving).toBe(true);
+    expect(state.playerIsRunning).toBe(false);
+    expect(state.playerFacingAngle).toBe(1024);
+    expect(state.playerForcedMove).toBeUndefined();
+    expect(state.playerHistory.get(1)).toEqual(landing);
+    expect(engine.didLastTickDiscardWalkTarget()).toBe(true);
+    expect(engine.getLastTickEvents().filter((event) => event.type === 'movement')).toEqual([
+      expect.objectContaining({ actorId: 'player', from: START, to: landing, tick: 1 }),
+    ]);
+
+    // Its collision flag moved with it, and the tile walked over was never entered.
+    const { occupancy } = engine['worldState'];
+    expect([0, 1, 2].map((dy) => occupancy.isBlocked(START[0], START[1] + dy))).toEqual([false, false, true]);
+
+    engine.advanceTick(landing);
+    expect(engine.getState().playerMovementPath).toEqual([]);
+    expect(engine.getState().playerPreviousPosition).toEqual(landing);
+    engine.advanceTick(FAR);
+    expect(engine.getState().playerPosition).not.toEqual(landing);
   });
 });

@@ -107,6 +107,8 @@ export class PlayerVisualTracker {
   private pathHead = 0;
   private forcedGlide: ForcedGlide | null = null;
   private _targetAngle: number;
+  /** The stationary facing given while a route was still being drawn, taken up when it runs out. */
+  private arrivalAngle: number | null = null;
   private _renderAngle: number;
   private _forcedFacingAngle: number | null;
   private _isInteracting: boolean;
@@ -131,9 +133,13 @@ export class PlayerVisualTracker {
     this._renderAngle = normalized;
   }
 
+  /**
+   * Turn to a stationary facing. The visual lags the simulation, so a route may still be drawn: it
+   * keeps its own direction and the turn starts when it runs out, unless newer movement comes first.
+   */
   setTargetAngle(angle: number): void {
-    if (this.pathLength > 0) return;
-    this._targetAngle = angle & ANGLE_MASK;
+    if (this.pathLength > 0) this.arrivalAngle = angle & ANGLE_MASK;
+    else this._targetAngle = angle & ANGLE_MASK;
   }
 
   setForcedFacingAngle(angle: number | null): void {
@@ -200,8 +206,11 @@ export class PlayerVisualTracker {
    * still enqueues its own movement and never replays these.
    */
   enqueueSteps(stepTiles: readonly Coordinate[], isRunning: boolean): void {
-    // A walk starts where a forced move ends.
-    if (stepTiles.length > 0) this.finishForcedGlide();
+    if (stepTiles.length > 0) {
+      // A walk starts where a forced move ends.
+      this.finishForcedGlide();
+      this.arrivalAngle = null;
+    }
     for (const [tileX, tileY] of stepTiles) {
       this.pathQueue.push({ x: tileX, y: tileY, isRunning });
     }
@@ -236,6 +245,7 @@ export class PlayerVisualTracker {
     if (end) this.placeAt(end.x * TILE_UNITS, end.y * TILE_UNITS);
     this.pathQueue = [];
     this.pathHead = 0;
+    this.arrivalAngle = null;
     this.movementDelay = 0;
     this._isRunning = false;
     this.forcedGlide = {
@@ -316,6 +326,10 @@ export class PlayerVisualTracker {
     if (this.pathHead * 2 >= this.pathQueue.length) {
       this.pathQueue = this.pathQueue.slice(this.pathHead);
       this.pathHead = 0;
+    }
+    if (this.pathLength === 0 && this.arrivalAngle !== null) {
+      this._targetAngle = this.arrivalAngle;
+      this.arrivalAngle = null;
     }
   }
 
@@ -520,6 +534,7 @@ export class PlayerVisualTracker {
     this.pathQueue = [];
     this.pathHead = 0;
     this.forcedGlide = null;
+    this.arrivalAngle = null;
     this.lastProcessedTick = -1;
     this._targetAngle = 0;
     this._renderAngle = 0;

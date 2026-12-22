@@ -9,8 +9,10 @@
  *   clicking while already stationary on `[31..34, 32]` crosses on the click-processing tick itself
  *   (outside.wiki 4/4).
  * - Crossing tick (`b + 0`): spam line `"As you pass through the barrier, a sense of dread washes over you."`,
- *   forced forward glide `(x, 32) -> (x, 34)` facing north (`1024`), movement bound on `b + 1` while
- *   prayers/gear/potions remain usable, free to run north on `b + 2` (RSProx 4/4; solo RuneLogs 37/37).
+ *   one ordinary two-tile movement `(x, 32) -> (x, 34)` at walk speed (RSProx 5/5: no exact-move, sequence
+ *   or graphic), movement bound on `b + 1` while prayers/gear/potions remain usable, free to run north on
+ *   `b + 2` (RSProx 4/4; solo RuneLogs 37/37). Idle on `b + 1`, the player is turned to the barrier's center
+ *   (RSProx: `1897` from `x = 32`, `151` from `x = 33`).
  * - Room clock: crossing onto `y = 34` wakes Olm's 4-tick room clock on `T_detect ∈ {b + 1..b + 4}`,
  *   spawning `7550–7552` at `T_detect + 6 ∈ {b + 7..b + 10}` (46/46 captures across RSProx,
  *   outside.wiki, and RuneLogs), with rise seqs + sound `3405` at `+2`, targetable at `+6`, and active
@@ -88,6 +90,19 @@ function createBarrierEngine(
   return engine;
 }
 
+/** The crossing as the state carries it: one walked step of two tiles, not a forced move. */
+function expectWalkedCrossing(engine: SimulationEngine, x: number): void {
+  const state = engine.getState();
+  expect(state.playerPosition).toEqual([x, OLM_ENTRANCE_Y]);
+  expect(state.playerPreviousPosition).toEqual([x, OLM_BARRIER_APPROACH_Y]);
+  expect(state.playerMovementPath).toEqual([[x, OLM_ENTRANCE_Y]]);
+  expect(state.playerIsMoving).toBe(true);
+  expect(state.playerIsRunning).toBe(false);
+  expect(state.playerFacingAngle).toBe(1024);
+  expect(state.playerForcedMove).toBeUndefined();
+  expect(engine.didLastTickDiscardWalkTarget()).toBe(true);
+}
+
 /** Issues a Quick-pass click on the Mystical Barrier and advances one tick toward its approach tile. */
 function clickBarrierAndTick(engine: SimulationEngine): void {
   const dest = engine.getLocInteractionDestination(OLM_BARRIER_KEY);
@@ -153,18 +168,12 @@ describe('Great Olm Mystical Barrier entry', () => {
     expect(olmState(engine).awaitingEntry).toBe(true);
     expect(chatLinesOf(engine.getLastTickEvents())).toEqual([]);
 
-    // Tick 2 (b + 0): crosses [32, 32] -> [32, 34] with forward glide, north facing, and spam line.
+    // Tick 2 (b + 0): crosses [32, 32] -> [32, 34] at a walk, facing north, with the spam line.
     // Prayers remain usable on b + 0 (RSProx sub-843@1388).
     engine.applyAction({ type: 'protectionPrayer', prayer: PrayerType.ProtectMagic });
     engine.advanceTick([32, 32]);
     const crossState = engine.getState();
-    expect(crossState.playerPosition).toEqual([32, OLM_ENTRANCE_Y]);
-    expect(crossState.playerFacingAngle).toBe(1024);
-    expect(crossState.playerForcedMove).toEqual({
-      from: [32, OLM_BARRIER_APPROACH_Y],
-      to: [32, OLM_ENTRANCE_Y],
-      stumble: true,
-    });
+    expectWalkedCrossing(engine, 32);
     expect(crossState.activePrayer).toBe(PrayerType.ProtectMagic);
     expect(olmState(engine).awaitingEntry).toBe(false);
     expect(engine.getLastTickEvents().filter((event) => event.type === 'game_message')).toMatchObject([
@@ -198,15 +207,12 @@ describe('Great Olm Mystical Barrier entry', () => {
 
     // Tick 3 crosses straight north across column 31.
     engine.advanceTick([31, OLM_BARRIER_APPROACH_Y]);
-    expect(engine.getState().playerPosition).toEqual([31, OLM_ENTRANCE_Y]);
-    expect(engine.getState().playerForcedMove).toEqual({
-      from: [31, OLM_BARRIER_APPROACH_Y],
-      to: [31, OLM_ENTRANCE_Y],
-      stumble: true,
-    });
+    expectWalkedCrossing(engine, 31);
   });
 
   it('crosses on the click-processing tick with no p_arrivedelay when already stationary on y = 32', () => {
+    // 32 and 33 as recorded; 31 and 34 by the same bearing.
+    const barrierBearings = { 31: 1728, 32: 1897, 33: 151, 34: 320 };
     for (const x of [31, 32, 33, 34] as const) {
       const engine = createBarrierEngine({}, 101, [x, OLM_BARRIER_APPROACH_Y]);
       // Stand still for 1 tick so previousPosition === position.
@@ -216,17 +222,20 @@ describe('Great Olm Mystical Barrier entry', () => {
       // Clicking the barrier now crosses immediately on tick 2 (b + 0).
       clickBarrierAndTick(engine);
       expect(engine.currentTick).toBe(2);
-      expect(engine.getState().playerPosition).toEqual([x, OLM_ENTRANCE_Y]);
+      expectWalkedCrossing(engine, x);
       expect(olmState(engine).awaitingEntry).toBe(false);
       expect(engine.getLastTickEvents().filter((event) => event.type === 'game_message')).toMatchObject([
         { type: 'game_message', kind: 'spam', segments: [{ text: BARRIER_CROSS_LINE }] },
       ]);
 
-      // Still bound on b + 1 (tick 3) and free on b + 2 (tick 4).
+      // Still bound on b + 1 (tick 3), turned to the barrier's center, and free on b + 2 (tick 4).
       engine.advanceTick([x, 44]);
       expect(engine.getState().playerPosition).toEqual([x, OLM_ENTRANCE_Y]);
+      expect(engine.getState().playerMovementPath).toEqual([]);
+      expect(engine.getState().playerFacingAngle).toBe(barrierBearings[x]);
       engine.advanceTick([x, 44]);
       expect(engine.getState().playerPosition).toEqual([x, 36]);
+      expect(engine.getState().playerFacingAngle).toBe(1024);
     }
   });
 

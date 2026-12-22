@@ -9,7 +9,7 @@ import { npcFormulaActor, playerFormulaActor } from '../../core/combat/npcAttack
 import { resolveNpcAttack } from '../../core/combat/npcAttackResolution';
 import { applyNpcHealing } from '../../core/combat/npcHealing';
 import { getArenaAllowUnboundedFallback, setArenaConfig } from '../../core/constants';
-import { chebyshevDistance } from '../../core/coordinates';
+import { chebyshevDistance, exactBearing } from '../../core/coordinates';
 import type { EncounterCommand } from '../../core/encounters/commands';
 import type { EncounterOutcome } from '../../core/encounters/outcome';
 import type { EncounterSnapshotContext, GreatOlmSnapshot } from '../../core/encounters/snapshot';
@@ -94,6 +94,7 @@ import {
   OLM_AUTO_HEAL_END_EVENT,
   OLM_BARRIER_APPROACH_Y,
   OLM_BARRIER_KEY,
+  OLM_BARRIER_LOC_INTERACTION,
   OLM_BARRIER_Y,
   OLM_CHEST_TILE,
   OLM_CLAW_SPECIAL,
@@ -274,7 +275,7 @@ const OLM_BARRIER_DETECT_TO_RISE_TICKS = 6;
 const OLM_BARRIER_POST_CROSS_BIND_TICKS = 2;
 /** Spam message emitted on the barrier crossing tick (RSProx 4/4, outside.wiki 4/4). */
 const OLM_BARRIER_CROSS_LINE = 'As you pass through the barrier, a sense of dread washes over you.';
-/** Northward facing angle when stepping through the Mystical Barrier (`+Y`). */
+/** Northward facing angle while waiting to step through the Mystical Barrier (`+Y`). */
 const OLM_NORTH_FACING_ANGLE = 1024;
 /** Head fall to the next phase's rise. */
 const OLM_FALL_TO_RISE_TICKS = 34;
@@ -811,6 +812,8 @@ export class GreatOlmEncounter implements Encounter {
   private awaitingBarrierEntry = false;
   /** Deferred crossing after arriving on `[31..34, 32]` while moving (`p_arrivedelay`, 1-tick pause). */
   private pendingBarrierPass: { readonly tick: number; readonly x: number } | null = null;
+  /** The tick after a crossing (`b + 1`), when an idle player turns back to the Mystical Barrier. */
+  private barrierTurnTick: number | null = null;
   /** Seeded phase (0..3) of Olm's 4-tick room clock that detects barrier crossings. */
   private roomClockOffset = 0;
   /** Scheduled P1 rise tick once the player crosses the Mystical Barrier (`b + 7..10`). */
@@ -1132,6 +1135,7 @@ export class GreatOlmEncounter implements Encounter {
 
     this.transitionTicks = 0;
     this.pendingBarrierPass = null;
+    this.barrierTurnTick = null;
     this.openingRiseTick = null;
     this.risingTicks = 0;
     this.headPhaseStartTick = null;
@@ -1348,15 +1352,17 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Moves the player across the Mystical Barrier (`(x, 32) -> (x, 34)`), binds movement through the
+   * Walks the player across the Mystical Barrier (`(x, 32) -> (x, 34)`), binds movement through the
    * following tick (`b + 1`, free on `b + 2`, keeping prayers/gear/potions usable), and schedules the
-   * P1 opening rise on Olm's 4-tick room clock (`b + 7..10`).
+   * P1 opening rise on Olm's 4-tick room clock (`b + 7..10`). The crossing is one ordinary two-tile
+   * movement at walk speed, with no exact-move, sequence or graphic (RSProx 5/5: `sub-820@4884`,
+   * `sub-843@1388`, `sub-3282@7073`, `sub-3285@16293`, `sub-3389@4802`).
    */
   private crossMysticalBarrier(ctx: EncounterContext, x: number): void {
     const player = ctx.world.getPlayer();
     if (!player?.alive) return;
-    player.facing = OLM_NORTH_FACING_ANGLE;
-    ctx.forceMovePlayer([x, OLM_ENTRANCE_Y], { stumble: true });
+    ctx.walkPlayerTo([x, OLM_ENTRANCE_Y]);
+    this.barrierTurnTick = ctx.tick + 1;
     ctx.bindPlayerMovementUntil(ctx.tick + OLM_BARRIER_POST_CROSS_BIND_TICKS);
     ctx.tickEvents.emit({
       type: 'game_message',
@@ -1371,6 +1377,19 @@ export class GreatOlmEncounter implements Encounter {
       const detectTick = ctx.tick + 1 + waitToClock;
       this.openingRiseTick = detectTick + OLM_BARRIER_DETECT_TO_RISE_TICKS;
     }
+  }
+
+  /**
+   * On `b + 1` the idle player is turned to the barrier's center (RSProx: `1897` from `x = 32` in
+   * `sub-843`, `sub-3285` and `sub-3389`, `151` from `x = 33` in `sub-3282`). Drawn once the walk ends.
+   */
+  private turnToCrossedBarrier(player: PlayerActor): void {
+    if (player.isMoving || player.attackTarget) return;
+    const { position, sizeX, sizeY } = OLM_BARRIER_LOC_INTERACTION;
+    player.facing = exactBearing(
+      position[0] + (sizeX - 1) / 2 - player.position[0],
+      position[1] + (sizeY - 1) / 2 - player.position[1],
+    );
   }
 
   /** A Douse resolves from a spell's range when the player can cast one, else from beside the Fire. */
@@ -1691,6 +1710,7 @@ export class GreatOlmEncounter implements Encounter {
       this.pendingBarrierPass = null;
       this.crossMysticalBarrier(ctx, x);
     }
+    if (ctx.tick === this.barrierTurnTick) this.turnToCrossedBarrier(player);
     if (flameWallLeapDue) this.finishFlameWallLeap(ctx);
     const visuals = createVisualBatch();
     this.stepDeepBurn(ctx, player, visuals);
@@ -1858,6 +1878,7 @@ export class GreatOlmEncounter implements Encounter {
     // A jump's parts are already risen, a P1 start's included.
     this.awaitingBarrierEntry = false;
     this.pendingBarrierPass = null;
+    this.barrierTurnTick = null;
     this.openingRiseTick = null;
     this.openingRiseDue = false;
     this.risingTicks = 0;

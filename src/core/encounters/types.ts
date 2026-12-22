@@ -431,6 +431,17 @@ export interface EncounterContext {
    */
   forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number; readonly stumble?: true }) => void;
   /**
+   * Walk the player straight onto `position`, one or two tiles away, as a scripted step through tiles
+   * they could not path across: an ordinary movement in every way (path, facing, collision flags,
+   * history, `movement` event) except that it is one walked step whatever its length. The true tile
+   * changes at once and the renderer walks there at walking pace, about two ticks for two tiles, so
+   * bind the player's movement if they should not set off again before it is drawn. The queued walk
+   * ends as a teleport's does (`didLastTickDiscardWalkTarget`), taking a pending item pickup with it.
+   * Call it after the player's own step (`onLocInteraction`, `processPostTick`) and only on a tick
+   * they took none: it replaces that tick's movement rather than adding to it.
+   */
+  walkPlayerTo: (position: Coordinate) => void;
+  /**
    * Drain `points` prayer points at once, to no less than 0 (ignored under Infinite Prayer). Emptying
    * them switches every prayer off, as running out does.
    */
