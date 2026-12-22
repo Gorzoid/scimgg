@@ -172,6 +172,10 @@ export function collectCacheRoots(usage?: CacheUsage): CacheRoots {
       add(roots.models, modelId, label);
       for (const id of sequenceIds) add(roots.seqs, id, label);
     }
+    // Map-placed scenery that still renders, so its map square already keeps the same archives.
+    for (const id of config.nonInteractiveLocIds ?? []) {
+      add(roots.locs, id, `${kind} render config nonInteractiveLocIds`);
+    }
   }
   for (const [seqId, label] of collectDeclaredNpcSeqIds()) add(roots.seqs, seqId, label);
   for (const [spotAnimId, label] of collectDeclaredSpotAnimIds()) add(roots.spotAnims, spotAnimId, label);
