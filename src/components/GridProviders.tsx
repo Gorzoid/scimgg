@@ -138,6 +138,8 @@ interface GridProvidersSimulationProps {
   onTooltipProbeChange?: GridProps['onTooltipProbeChange'];
   /** Bumped at each real attempt boundary (a training re-arm), so the scene drops transient state. */
   presentationAttempt?: number;
+  /** True while a training session owns the run (Preview, Watch, Guided, or Drill). */
+  trainingActive?: boolean;
   tileMarkerWidth: number;
   lineMarkers: LineMarker[];
   showLineMarkers: boolean;
@@ -392,6 +394,7 @@ export function GridProviders({
     onWorldToClientChange,
     onTooltipProbeChange,
     presentationAttempt = 0,
+    trainingActive = false,
     updateMarkerColor,
     updateMarkerLabel,
   } = simulation;
@@ -711,6 +714,8 @@ export function GridProviders({
       playerSpeech,
       onWorldToClientChange,
       onTooltipProbeChange,
+      presentationAttempt,
+      trainingActive,
       underlayLoader: underlayLoader ?? undefined,
       voidFlareNpcTypeId: encounterRenderConfig?.preloadNpcTypes?.[0]?.npcTypeId,
     }),
@@ -827,6 +832,8 @@ export function GridProviders({
       playerSpeech,
       onWorldToClientChange,
       onTooltipProbeChange,
+      presentationAttempt,
+      trainingActive,
       tileMarkerWidth,
       lineMarkers,
       showLineMarkers,

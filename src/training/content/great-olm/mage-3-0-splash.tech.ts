@@ -27,7 +27,7 @@ export default tech({
   evidence: [...MAGE_3_0_EVIDENCE],
   situation: mageSituation(MAGE_SPLASH_SEEDS),
   places: MAGE_SPLASH_PLACES,
-  placeLabels: eastLabels(MAGE_SPLASH_PLACES),
+  placeLabels: eastLabels(MAGE_SPLASH_PLACES, 'mage'),
   comparability: mageComparability('splash'),
   guidance: mageGuidance('splash', 'splash'),
   sections: [

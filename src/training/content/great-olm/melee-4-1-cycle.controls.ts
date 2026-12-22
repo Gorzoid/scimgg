@@ -17,8 +17,8 @@ function changed(inputs: readonly OffsetInput[], offset: number, next: TakeInput
 export default controls(meleeCycle, [
   { name: 'idle', take: {}, failsOn: { sectionId: 'cycle', evidence: 'Hit 4 from Pinky', kind: 'outcome' } },
   {
-    name: 'steps only to Mage Back instead of Mage Mid',
-    take: { cycle: changed(own, 10, walkTo(EAST_TILES.mageBack)) },
+    name: 'stops short of Mage Mid on row 43',
+    take: { cycle: changed(own, 10, walkTo([37, 43])) },
     failsOn: { sectionId: 'cycle', evidence: 'Mage Mid', kind: 'outcome' },
   },
   {
@@ -37,12 +37,12 @@ export default controls(meleeCycle, [
     },
   },
   {
-    name: 'Guided refuses Mage Back when Mage Mid is due',
+    name: 'Guided refuses row 43 when Mage Mid is due',
     take: exampleTake(meleeCycle),
     guidedAnswer: {
       sectionId: 'cycle',
       offset: 10,
-      click: walkTo(EAST_TILES.mageBack),
+      click: walkTo([37, 43]),
       expect: { refused: /Mage Mid/ },
     },
   },

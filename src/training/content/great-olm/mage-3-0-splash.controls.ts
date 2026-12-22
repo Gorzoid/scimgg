@@ -41,4 +41,14 @@ export default controls(mageSplash, [
       expect: { refused: /Mage Far/ },
     },
   },
+  {
+    name: 'Guided accepts clicking Mage Back directly when returning from Mage Far',
+    take: exampleTake(mageSplash),
+    guidedAnswer: {
+      sectionId: 'splash',
+      offset: 9,
+      click: walkTo(EAST_TILES.mageBack),
+      expect: 'accepted',
+    },
+  },
 ]);

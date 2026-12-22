@@ -6,13 +6,24 @@ import type { PlayerEquipment } from '../../../../rs/model/PlayerModelLoader';
 import { REAL_CACHE_TEST_TIMEOUT_MS } from '../../../../test/helpers/real-cache';
 import { itemStatsAvailable, loadItemStats, plainEngineFor, saveArena } from '../../../__tests__/testEngine';
 import { exampleTake, runAttempt, scriptedPerformer } from '../../../driver';
-import { variationsOf } from '../../../tech';
-import { EAST_TILES, flameWallCastOn, flameWallSkippedOn, MAGE_HAND, MELEE_HAND, olmState } from '../binding';
+import {
+  clawSpecialOn,
+  EAST_TILES,
+  flameWallCastOn,
+  flameWallSkippedOn,
+  MAGE_HAND,
+  MELEE_HAND,
+  olmState,
+} from '../binding';
 import flameSkip from '../flame-skip.tech';
 import mageLoop from '../mage-3-0-loop.tech';
 import mageSplash from '../mage-3-0-splash.tech';
 import meleeCycle from '../melee-4-1-cycle.tech';
-import meleeSetup from '../melee-4-1-setup.tech';
+import setupAutoAuto from '../melee-4-1-setup-auto-auto.tech';
+import setupAutoNull from '../melee-4-1-setup-auto-null.tech';
+import setupAutoSpecial from '../melee-4-1-setup-auto-special.tech';
+import setupSpecialAuto from '../melee-4-1-setup-special-auto.tech';
+import { MAGE_SPLASH_SEEDS } from '../seeds';
 
 const WITH_ITEM_STATS = itemStatsAvailable();
 let itemStats: ObjTypeLoader | null = null;
@@ -40,7 +51,7 @@ function itemMultiset(equipment: PlayerEquipment, inventory: readonly ({ readonl
 }
 
 describe('Great Olm solo training routes and pinned presets', () => {
-  it('pins EAST_TILES to the great_olm_standard_east tile pack', () => {
+  it('pins EAST_TILES to the great_olm_standard_east tile pack with Mage Back two tiles closer to Pinky', () => {
     const pack = getPresetById('great_olm_standard_east');
     expect(pack).toBeDefined();
     const byLabel = (label: string) => {
@@ -50,7 +61,8 @@ describe('Great Olm solo training routes and pinned presets', () => {
     };
     expect(EAST_TILES.pinky).toEqual(byLabel('Pinky'));
     expect(EAST_TILES.thumb).toEqual(byLabel('Thumb'));
-    expect(EAST_TILES.mageBack).toEqual(byLabel('Mage Back'));
+    expect(EAST_TILES.mageBack).toEqual([byLabel('Mage Back')[0], byLabel('Mage Back')[1] - 2]);
+    expect(EAST_TILES.mageBack).toEqual(EAST_TILES.thumb);
     expect(EAST_TILES.mageMid).toEqual(byLabel('Mage Mid / Turn'));
     expect(EAST_TILES.mageFar).toEqual(byLabel('Mage Far'));
   });
@@ -66,11 +78,31 @@ describe('Great Olm solo training routes and pinned presets', () => {
     );
   });
 
-  it.skipIf(!WITH_ITEM_STATS)('proves clean 3:0 loop and splash recovery on the real engine', () => {
+  it.skipIf(!WITH_ITEM_STATS)('proves 3:0 Step 1 never splashes on Pinky while Step 2 splashes naturally', () => {
     const loopEngine = plainEngineFor(mageLoop, itemStats);
     const loopAttempt = runAttempt(loopEngine, mageLoop, scriptedPerformer(exampleTake(mageLoop), mageLoop));
     expect(loopAttempt.verdict.passed).toBe(true);
     expect(loopEngine.getState().npcs.find((n) => n.id === MAGE_HAND)?.alive).toBe(true);
+
+    // Even under the splash seed (where Hit 1 naturally splashes), Step 1's olmMageHandAlwaysHit guarantees Hit 1 lands.
+    const noSplashOnSplashSeed = {
+      ...mageLoop,
+      situation: {
+        ...mageLoop.situation,
+        baseline: {
+          ...mageLoop.situation.baseline,
+          seeds: { encounterSeed: MAGE_SPLASH_SEEDS.encounterSeed },
+          combatSeed: MAGE_SPLASH_SEEDS.combatSeed,
+        },
+      },
+    };
+    const forcedAccurateEngine = plainEngineFor(noSplashOnSplashSeed, itemStats);
+    const forcedAccurateAttempt = runAttempt(
+      forcedAccurateEngine,
+      noSplashOnSplashSeed,
+      scriptedPerformer(exampleTake(mageLoop), noSplashOnSplashSeed),
+    );
+    expect(forcedAccurateAttempt.verdict.passed).toBe(true);
 
     const splashEngine = plainEngineFor(mageSplash, itemStats);
     let sawMiddleAfterHit1 = false;
@@ -86,20 +118,32 @@ describe('Great Olm solo training routes and pinned presets', () => {
     expect(sawMiddleAfterHit1).toBe(true);
   });
 
-  it.skipIf(!WITH_ITEM_STATS)('proves synced 4:1 cycle and all four 4:1 setup variations lock 4:1 on schedule', () => {
-    const cycleEngine = plainEngineFor(meleeCycle, itemStats);
-    const cycleAttempt = runAttempt(cycleEngine, meleeCycle, scriptedPerformer(exampleTake(meleeCycle), meleeCycle));
-    expect(cycleAttempt.verdict.passed).toBe(true);
-    expect(cycleEngine.getState().npcs.find((n) => n.id === MELEE_HAND)?.alive).toBe(true);
+  it.skipIf(!WITH_ITEM_STATS)(
+    'proves 4:1 Step 1 disables specials and all four individual 4:1 setup steps lock 4:1 on tick 35',
+    () => {
+      expect(meleeCycle.situation.baseline.mechanics.olmSpecials).toBe(false);
+      const cycleEngine = plainEngineFor(meleeCycle, itemStats);
+      let sawSpecial = false;
+      const cycleAttempt = runAttempt(
+        cycleEngine,
+        meleeCycle,
+        scriptedPerformer(exampleTake(meleeCycle), meleeCycle),
+        ({ sample }) => {
+          if (clawSpecialOn(sample)) sawSpecial = true;
+        },
+      );
+      expect(cycleAttempt.verdict.passed).toBe(true);
+      expect(sawSpecial).toBe(false);
+      expect(cycleEngine.getState().npcs.find((n) => n.id === MELEE_HAND)?.alive).toBe(true);
 
-    const expectedTicks = [163, 35, 83, 131];
-    for (const [index, world] of variationsOf(meleeSetup).entries()) {
-      const engine = plainEngineFor(world, itemStats);
-      const attempt = runAttempt(engine, world, scriptedPerformer(exampleTake(world), world));
-      expect(attempt.verdict.passed, world.variations?.[world.variation ?? 0]?.name).toBe(true);
-      expect(attempt.verdict.tick, world.variations?.[world.variation ?? 0]?.name).toBe(expectedTicks[index]);
-    }
-  });
+      for (const setupLesson of [setupAutoNull, setupAutoAuto, setupAutoSpecial, setupSpecialAuto]) {
+        const engine = plainEngineFor(setupLesson, itemStats);
+        const attempt = runAttempt(engine, setupLesson, scriptedPerformer(exampleTake(setupLesson), setupLesson));
+        expect(attempt.verdict.passed, setupLesson.id).toBe(true);
+        expect(attempt.verdict.tick, setupLesson.id).toBe(35);
+      }
+    },
+  );
 
   it.skipIf(!WITH_ITEM_STATS)('proves Flame Skip rolls Flame Wall naturally on Auto 1 and nulls it on row 35', () => {
     const skipEngine = plainEngineFor(flameSkip, itemStats);

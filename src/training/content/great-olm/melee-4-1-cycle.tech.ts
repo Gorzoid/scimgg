@@ -24,11 +24,11 @@ export default tech({
   goalVersion: 1,
   purpose: 'method',
   topic: '4:1 Melee Hand',
-  about: 'Land four melee hits per cycle, tank only Auto 1, and skip Auto 2 and every special.',
+  about: 'Land four melee hits per cycle, tank only Auto 1, and skip Auto 2 and the special beat.',
   evidence: [...MELEE_4_1_EVIDENCE],
   situation: MELEE_CYCLE_SITUATION,
   places: MELEE_CYCLE_PLACES,
-  placeLabels: eastLabels(MELEE_CYCLE_PLACES),
+  placeLabels: eastLabels(MELEE_CYCLE_PLACES, 'melee'),
   comparability: meleeCycleComparability(MELEE_CYCLE_OPEN_TICK),
   guidance: MELEE_CYCLE_GUIDANCE,
   sections: [

@@ -18,7 +18,6 @@ import type {
   Situation,
   TickInput,
   Tile,
-  Variation,
 } from '../../model';
 import { beforeOffset, beforeTick, decision, walkTo } from '../../tech';
 import {
@@ -64,7 +63,8 @@ export const MELEE_CYCLE_TICKS = 16;
 export const FLAME_SKIP_OPEN_TICK = 35;
 
 export const MELEE_CYCLE_PLACES: readonly Tile[] = [EAST_TILES.pinky, EAST_TILES.thumb, EAST_TILES.mageMid];
-export const MELEE_SETUP_PLACES: readonly Tile[] = [
+export const MELEE_SETUP_PLAIN_PLACES: readonly Tile[] = [EAST_TILES.pinky, EAST_TILES.thumb, EAST_TILES.mageMid];
+export const MELEE_SETUP_SPECIAL_PLACES: readonly Tile[] = [
   EAST_TILES.pinky,
   EAST_TILES.burstDodge,
   EAST_TILES.thumb,
@@ -147,6 +147,7 @@ export const MELEE_CYCLE_SITUATION: Situation = olm.situation({
   start: EAST_TILES.pinky,
   ...MELEE_CYCLE_SEEDS,
   mageHandDead: true,
+  specials: false,
   element: 'crystal',
   prefix: MELEE_CYCLE_PREFIX,
   throughTick: MELEE_CYCLE_OPEN_TICK - 1,
@@ -193,7 +194,7 @@ export const MELEE_CYCLE_GOAL: Goal = {
     }),
     arriveCheck(15, EAST_TILES.pinky, 'Pinky', 'Run to Pinky right after Hit 3 to skip the special.'),
   ],
-  avoid: [olmClawSpecial, extraHeadAttack],
+  avoid: [extraHeadAttack],
   checkpoints: [],
   within: MELEE_CYCLE_TICKS,
   timeout: 'The 4:1 cycle did not finish.',
@@ -303,24 +304,8 @@ export function meleeCycleComparability(openTick: number): Comparability {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * 2. Setting up 4:1 from all four cycle offsets
+ * 2. Setting up 4:1 from each of the four entry cycles (individual steps)
  * --------------------------------------------------------------------------------------------- */
-
-/**
- * Quietly bounces between Pinky and Mage Mid through Olm's early ticks so the four setup variations
- * open on disjoint ticks (`11`, `63`, `115`, `151`) with Olm facing RIGHT, the player on Thumb,
- * Crystal Burst up next for both Special variations, and fewer than three head attacks fired before
- * the setup completes (so no random Crystal phase attack interrupts the drill).
- */
-function bounceSkipPrefix(firstTurnTick: number, lastBounceTick: number, startWithMageMid: boolean): TickInput[] {
-  const steps: TickInput[] = [];
-  let toMageMid = startWithMageMid;
-  for (let tick = firstTurnTick; tick <= lastBounceTick; tick += 4) {
-    steps.push(beforeTick(tick, walkTo(toMageMid ? EAST_TILES.mageMid : EAST_TILES.pinky)));
-    toMageMid = !toMageMid;
-  }
-  return steps;
-}
 
 function setupSituation(throughTick: number, prefix: readonly TickInput[]): Situation {
   return olm.situation({
@@ -335,48 +320,41 @@ function setupSituation(throughTick: number, prefix: readonly TickInput[]): Situ
 }
 
 /**
- * Disjoint start ticks for the four variations (no variation's 24-tick window reaches another's
- * start tick, so `MELEE_SETUP_START` matches once per run):
- * - Auto then Auto:    tick 11 (shifted NULL -> AUTO_2, locks 4:1 on tick 35)
- * - Auto then Special: tick 63 (AUTO_2 -> SPECIAL #3 Crystal Burst, locks 4:1 on tick 83)
- * - Special then Auto: tick 115 (SPECIAL #6 Crystal Burst -> AUTO_1, locks 4:1 on tick 131)
- * - Auto then Null:    tick 151 (AUTO_1 -> NULL, locks 4:1 on tick 163)
+ * Opening ticks for the four individual 4:1 setup steps, each starting on Thumb with Olm facing
+ * RIGHT, Crystal Burst queued on both Special steps, and fewer than three head attacks before
+ * completion (so no random Crystal phase attack interrupts the drill):
+ * - Auto then Null:    tick 23 (AUTO_1 -> NULL, locks 4:1 on tick 35, 12t)
+ * - Auto then Auto:    tick 11 (shifted NULL -> AUTO_2, locks 4:1 on tick 35, 24t)
+ * - Auto then Special: tick 15 (AUTO_2 -> SPECIAL #0 Crystal Burst, locks 4:1 on tick 35, 20t)
+ * - Special then Auto: tick 19 (SPECIAL #0 Crystal Burst -> AUTO_1, locks 4:1 on tick 35, 16t)
  */
 export const SETUP_OPEN_TICKS = {
-  autoNull: 151,
+  autoNull: 23,
   autoAuto: 11,
-  autoSpecial: 63,
-  specialAuto: 115,
+  autoSpecial: 15,
+  specialAuto: 19,
 } as const;
 
-const SETUP_START_TICK_SET: ReadonlySet<number> = new Set(Object.values(SETUP_OPEN_TICKS));
-
-// Auto then Null (start 151): take 1 shifted auto on tick 11, then bounce Mage Mid (15) <-> Pinky (19..147),
-// leaving Olm facing RIGHT with shiftedAuto=false after skipping SPECIAL #8 on tick 147.
+// Auto then Null (start 23): turn RIGHT on 7 -> MIDDLE on 11 -> take AUTO_2 on 15 -> skip SPECIAL #0 on 19 -> arrive Thumb for 23.
 export const SETUP_AUTO_NULL_SITUATION = setupSituation(SETUP_OPEN_TICKS.autoNull - 1, [
-  beforeTick(7, walkTo(EAST_TILES.thumb)),
-  beforeTick(12, walkTo(EAST_TILES.mageMid)),
-  ...bounceSkipPrefix(15, 143, false),
-  beforeTick(147, walkTo(EAST_TILES.thumb)),
+  beforeTick(7, walkTo(EAST_TILES.mageMid)),
+  beforeTick(15, walkTo(EAST_TILES.pinky)),
+  beforeTick(19, walkTo(EAST_TILES.thumb)),
 ]);
 
 // Auto then Auto (start 11): turn MIDDLE -> RIGHT on tick 7 (shiftedAuto=true), arrive Thumb for tick 11.
-const SETUP_AUTO_AUTO_SITUATION = setupSituation(SETUP_OPEN_TICKS.autoAuto - 1, [
+export const SETUP_AUTO_AUTO_SITUATION = setupSituation(SETUP_OPEN_TICKS.autoAuto - 1, [
   beforeTick(7, walkTo(EAST_TILES.thumb)),
 ]);
 
-// Auto then Special (start 63): bounce Pinky (7) -> Mage Mid (11) -> ... -> Pinky (55, MIDDLE -> RIGHT
-// with shiftedAuto=true), walk Thumb on 55 so tick 59 clears shiftedAuto, opening tick 63 AUTO_2 -> 67 Crystal Burst.
-const SETUP_AUTO_SPECIAL_SITUATION = setupSituation(SETUP_OPEN_TICKS.autoSpecial - 1, [
-  ...bounceSkipPrefix(7, 51, true),
-  beforeTick(55, walkTo(EAST_TILES.thumb)),
+// Auto then Special (start 15): turn MIDDLE -> RIGHT on tick 7, take shifted auto on tick 11, open on tick 15 AUTO_2 -> 19 Crystal Burst.
+export const SETUP_AUTO_SPECIAL_SITUATION = setupSituation(SETUP_OPEN_TICKS.autoSpecial - 1, [
+  beforeTick(7, walkTo(EAST_TILES.thumb)),
 ]);
 
-// Special then Auto (start 115): bounce through tick 103 (AUTO_1 on Pinky -> MIDDLE -> RIGHT, shiftedAuto=true),
-// walk Thumb on 103 so tick 107 clears shiftedAuto and tick 111 fires AUTO_2, opening tick 115 Crystal Burst -> 119 AUTO_1.
-const SETUP_SPECIAL_AUTO_SITUATION = setupSituation(SETUP_OPEN_TICKS.specialAuto - 1, [
-  ...bounceSkipPrefix(7, 99, true),
-  beforeTick(103, walkTo(EAST_TILES.thumb)),
+// Special then Auto (start 19): turn MIDDLE -> RIGHT on tick 7, take shifted auto on 11 and AUTO_2 on 15, open on tick 19 Crystal Burst -> 23 AUTO_1.
+export const SETUP_SPECIAL_AUTO_SITUATION = setupSituation(SETUP_OPEN_TICKS.specialAuto - 1, [
+  beforeTick(7, walkTo(EAST_TILES.thumb)),
 ]);
 
 export const SETUP_AUTO_NULL_EXAMPLE: readonly OffsetInput[] = [
@@ -386,7 +364,7 @@ export const SETUP_AUTO_NULL_EXAMPLE: readonly OffsetInput[] = [
   decision('Run to Pinky.', beforeOffset(10, walkTo(EAST_TILES.pinky)), 'Run to Pinky to lock in 4:1.'),
 ];
 
-const SETUP_AUTO_AUTO_EXAMPLE: readonly OffsetInput[] = [
+export const SETUP_AUTO_AUTO_EXAMPLE: readonly OffsetInput[] = [
   decision(HIT_PROMPT, beforeOffset(1, ATTACK_MELEE_HAND), 'Two autos: skip the special, then do a 3:1.'),
   decision('Run to Mage Mid.', beforeOffset(6, walkTo(EAST_TILES.mageMid)), 'Run Mage Mid, then drag back.'),
   decision(DRAG_PROMPT, beforeOffset(8, ATTACK_MELEE_HAND), null),
@@ -399,7 +377,7 @@ const SETUP_AUTO_AUTO_EXAMPLE: readonly OffsetInput[] = [
   decision('Run to Pinky.', beforeOffset(22, walkTo(EAST_TILES.pinky)), 'Run to Pinky to lock in 4:1.'),
 ];
 
-const SETUP_AUTO_SPECIAL_EXAMPLE: readonly OffsetInput[] = [
+export const SETUP_AUTO_SPECIAL_EXAMPLE: readonly OffsetInput[] = [
   decision(HIT_PROMPT, beforeOffset(1, ATTACK_MELEE_HAND), 'Auto then Special: dodge the crystal and stay melee.'),
   decision('Step off the crystal burst.', beforeOffset(6, walkTo(EAST_TILES.burstDodge)), 'Step off the crystal.'),
   decision(HIT_PROMPT, beforeOffset(9, ATTACK_MELEE_HAND), 'Hit after Auto 1, then step back to Thumb.'),
@@ -410,7 +388,7 @@ const SETUP_AUTO_SPECIAL_EXAMPLE: readonly OffsetInput[] = [
   decision('Run to Pinky.', beforeOffset(18, walkTo(EAST_TILES.pinky)), 'Run to Pinky to lock in 4:1.'),
 ];
 
-const SETUP_SPECIAL_AUTO_EXAMPLE: readonly OffsetInput[] = [
+export const SETUP_SPECIAL_AUTO_EXAMPLE: readonly OffsetInput[] = [
   decision(HIT_PROMPT, beforeOffset(1, ATTACK_MELEE_HAND), 'Special then Auto: dodge the crystal, wait for Null.'),
   decision('Step off the crystal burst.', beforeOffset(2, walkTo(EAST_TILES.burstDodge)), null),
   decision(HIT_PROMPT, beforeOffset(5, ATTACK_MELEE_HAND), 'Hit after Auto 1, then step back to Thumb.'),
@@ -421,30 +399,13 @@ const SETUP_SPECIAL_AUTO_EXAMPLE: readonly OffsetInput[] = [
   decision('Run to Pinky.', beforeOffset(14, walkTo(EAST_TILES.pinky)), 'Run to Pinky to lock in 4:1.'),
 ];
 
-export const MELEE_SETUP_VARIATIONS: Variation[] = [
-  { name: 'Auto then Null' },
-  {
-    name: 'Auto then Auto',
-    situation: SETUP_AUTO_AUTO_SITUATION,
-    example: { setup: SETUP_AUTO_AUTO_EXAMPLE },
-  },
-  {
-    name: 'Auto then Special',
-    situation: SETUP_AUTO_SPECIAL_SITUATION,
-    example: { setup: SETUP_AUTO_SPECIAL_EXAMPLE },
-  },
-  {
-    name: 'Special then Auto',
-    situation: SETUP_SPECIAL_AUTO_SITUATION,
-    example: { setup: SETUP_SPECIAL_AUTO_EXAMPLE },
-  },
-];
-
-export const MELEE_SETUP_START: Opportunity = {
-  name: "Olm's opening action",
-  within: 5,
-  matches: (sample) => leftClawAlive(sample) && SETUP_START_TICK_SET.has(sample.tick),
-};
+export function meleeSetupStart(openTick: number): Opportunity {
+  return {
+    name: "Olm's opening action",
+    within: 5,
+    matches: (sample) => leftClawAlive(sample) && sample.tick === openTick,
+  };
+}
 
 interface SetupProgress {
   auto2SkippedAt: number | null;
@@ -483,15 +444,15 @@ function isSpecialSkipLock(sample: Sample): boolean {
   );
 }
 
-const SETUP_WITHIN = 24;
 const PRACTICE_CYCLE = 'olm-melee-4-1-cycle';
 
 /**
- * Shared goal for all four 4:1 setup variations: uses Outcomes only (no `avoid` hazards) so each
- * variation settles immediately on the tick it locks 4:1 (offset 12, 16, 20, or 24).
+ * Goal builder for the four individual 4:1 setup steps: uses Outcomes only (no `avoid` hazards) so
+ * each step settles immediately on the tick it locks 4:1.
  */
-export const MELEE_SETUP_GOAL: Goal = {
-  expect: [
+export function meleeSetupGoal(options: { readonly within: number; readonly hasCrystalBurst: boolean }): Goal {
+  const { within, hasCrystalBurst } = options;
+  const expect: Outcome[] = [
     {
       name: 'Auto 2 skip',
       practicedIn: PRACTICE_CYCLE,
@@ -501,7 +462,7 @@ export const MELEE_SETUP_GOAL: Goal = {
           progress.auto2SkippedAt = sample.tick;
           return { passed: true };
         }
-        return cycle.offset >= SETUP_WITHIN
+        return cycle.offset >= within
           ? { passed: false, reason: 'Run to Mage Mid right after Null to turn Olm middle on Auto 2.' }
           : null;
       },
@@ -515,22 +476,9 @@ export const MELEE_SETUP_GOAL: Goal = {
           progress.lockedAt = sample.tick;
           return { passed: true };
         }
-        return cycle.offset >= SETUP_WITHIN
+        return cycle.offset >= within
           ? { passed: false, reason: 'Run to Pinky after dragging back so Olm skips the special.' }
           : null;
-      },
-    },
-    {
-      name: 'crystal burst',
-      observe: (sample, cycle) => {
-        if (crystalBurstHitOn(sample)) {
-          return { passed: false, reason: 'The crystal burst hit you. Step off the crystal before it erupts.' };
-        }
-        const progress = progressFor(cycle.start);
-        if ((progress.lockedAt !== null && sample.tick >= progress.lockedAt) || cycle.offset >= SETUP_WITHIN) {
-          return { passed: true };
-        }
-        return null;
       },
     },
     {
@@ -540,18 +488,36 @@ export const MELEE_SETUP_GOAL: Goal = {
           return { passed: false, reason: 'Olm used another special. Leave Thumb on the right beat to skip it.' };
         }
         const progress = progressFor(cycle.start);
-        if ((progress.lockedAt !== null && sample.tick >= progress.lockedAt) || cycle.offset >= SETUP_WITHIN) {
+        if ((progress.lockedAt !== null && sample.tick >= progress.lockedAt) || cycle.offset >= within) {
           return { passed: true };
         }
         return null;
       },
     },
-  ],
-  avoid: [],
-  checkpoints: [],
-  within: SETUP_WITHIN,
-  timeout: 'You did not lock into 4:1.',
-};
+  ];
+  if (hasCrystalBurst) {
+    expect.push({
+      name: 'crystal burst',
+      observe: (sample, cycle) => {
+        if (crystalBurstHitOn(sample)) {
+          return { passed: false, reason: 'The crystal burst hit you. Step off the crystal before it erupts.' };
+        }
+        const progress = progressFor(cycle.start);
+        if ((progress.lockedAt !== null && sample.tick >= progress.lockedAt) || cycle.offset >= within) {
+          return { passed: true };
+        }
+        return null;
+      },
+    });
+  }
+  return {
+    expect,
+    avoid: [],
+    checkpoints: [],
+    within,
+    timeout: 'You did not lock into 4:1.',
+  };
+}
 
 const DODGE_PREFERENCES: readonly Tile[] = [EAST_TILES.burstDodge, EAST_TILES.thumb, [37, 39], [36, 40], [36, 41]];
 
@@ -628,7 +594,7 @@ export const MELEE_SETUP_GUIDANCE: Guidance = {
       return setupRouteAim(sample, EAST_TILES.thumb, 'Thumb', prompt, 1, ['crystal burst', 'no extra specials']);
     }
     if (prompt === 'Run to Thumb.') {
-      return setupRouteAim(sample, EAST_TILES.thumb, 'Thumb', prompt, 2, ['crystal burst', 'no extra specials']);
+      return setupRouteAim(sample, EAST_TILES.thumb, 'Thumb', prompt, 2, ['no extra specials']);
     }
     if (prompt === 'Run to Mage Mid.') {
       const state = olmState(sample);

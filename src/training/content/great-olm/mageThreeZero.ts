@@ -1,4 +1,4 @@
-import type { OlmHeadDirection } from '../../../encounters/greatOlm/constants';
+import { isInOlmFov, type OlmHeadDirection } from '../../../encounters/greatOlm/constants';
 import type {
   Comparability,
   ExampleMatch,
@@ -58,13 +58,17 @@ export const MAGE_SPLASH_PLACES: readonly Tile[] = [
 
 const CAST_PROMPT = 'Attack the mage hand.';
 
-export function mageSituation(seeds: { readonly encounterSeed: number; readonly combatSeed: number }): Situation {
+export function mageSituation(
+  seeds: { readonly encounterSeed: number; readonly combatSeed: number },
+  options: { readonly mageHandAlwaysHit?: boolean } = {},
+): Situation {
   return olm.situation({
     gear: 'mage',
     start: EAST_TILES.pinky,
     encounterSeed: seeds.encounterSeed,
     combatSeed: seeds.combatSeed,
     mageHandDead: false,
+    ...(options.mageHandAlwaysHit === true ? { mageHandAlwaysHit: true } : {}),
     element: 'crystal',
     prefix: [beforeTick(1, PROTECT_MAGIC), beforeTick(1, AUGURY)],
     throughTick: MAGE_SEEK_THROUGH,
@@ -109,7 +113,7 @@ const LOOP_FLOOR_STEPS: readonly FloorStep[] = [
     tile: EAST_TILES.mageBack,
     place: 'Mage Back',
     check: 'Mage Back',
-    prompt: 'Step to Mage Back.',
+    prompt: 'Run to Mage Back.',
   },
   {
     moveOffset: 10,
@@ -144,7 +148,7 @@ const SPLASH_FLOOR_STEPS: readonly FloorStep[] = [
     tile: EAST_TILES.mageBack,
     place: 'Mage Back',
     check: 'Mage Back',
-    prompt: 'Run to Mage Back.',
+    prompt: 'Run toward Mage Back.',
   },
   {
     moveOffset: 14,
@@ -160,24 +164,22 @@ const SPLASH_FLOOR_STEPS: readonly FloorStep[] = [
 export const MAGE_LOOP_EXAMPLE: readonly OffsetInput[] = [
   decision(CAST_PROMPT, beforeOffset(1, ATTACK_MAGE_HAND), 'Hit from Pinky, then run to Mage Mid.'),
   decision('Run to Mage Mid.', beforeOffset(2, walkTo(EAST_TILES.mageMid)), null),
-  decision(CAST_PROMPT, beforeOffset(5, ATTACK_MAGE_HAND), 'Hit on Mage Mid, then step to Mage Back.'),
-  decision('Step to Mage Back.', beforeOffset(6, walkTo(EAST_TILES.mageBack)), null),
+  decision(CAST_PROMPT, beforeOffset(5, ATTACK_MAGE_HAND), 'Hit on Mage Mid, then run to Mage Back.'),
+  decision('Run to Mage Back.', beforeOffset(6, walkTo(EAST_TILES.mageBack)), null),
   decision(CAST_PROMPT, beforeOffset(9, ATTACK_MAGE_HAND), 'Hit on Mage Back, then run to Pinky.'),
   decision('Run to Pinky.', beforeOffset(10, walkTo(EAST_TILES.pinky)), null),
 ];
 
-/** 16-tick 3:0 splash recovery: Hit #1 splashes -> Olm turns MIDDLE -> pull LEFT on Mage Far -> resume on Mage Back. */
+/** 16-tick 3:0 splash recovery: Hit #1 splashes -> Olm turns MIDDLE -> pull LEFT on Mage Far -> return south for Hit #3. */
+const SPLASH_RETURN_TILE: Tile = [37, 42];
+
 export const MAGE_SPLASH_EXAMPLE: readonly OffsetInput[] = [
   decision(CAST_PROMPT, beforeOffset(1, ATTACK_MAGE_HAND), 'Hit from Pinky, then run to Mage Mid.'),
   decision('Run to Mage Mid.', beforeOffset(2, walkTo(EAST_TILES.mageMid)), null),
   decision(CAST_PROMPT, beforeOffset(5, ATTACK_MAGE_HAND), 'Hit 1 splashed. Run north to Mage Far.'),
   decision('Run to Mage Far.', beforeOffset(6, walkTo(EAST_TILES.mageFar)), null),
-  decision(
-    'Run to Mage Back.',
-    beforeOffset(9, walkTo(EAST_TILES.mageBack)),
-    'Pull the head left, then run to Mage Back.',
-  ),
-  decision(CAST_PROMPT, beforeOffset(13, ATTACK_MAGE_HAND), 'Hit on Mage Back, then run to Pinky.'),
+  decision('Run toward Mage Back.', beforeOffset(9, walkTo(SPLASH_RETURN_TILE)), 'Pull the head left, then run south.'),
+  decision(CAST_PROMPT, beforeOffset(13, ATTACK_MAGE_HAND), 'Hit south of Olm, then run to Pinky.'),
   decision('Run to Pinky.', beforeOffset(14, walkTo(EAST_TILES.pinky)), null),
 ];
 
@@ -230,6 +232,17 @@ export const MAGE_LOOP_GOAL: Goal = {
 
 const PRACTICE_LOOP = 'olm-mage-3-0-loop';
 
+/** South of center (outside LEFT FOV, inside MIDDLE FOV) and in Sanguinesti range of Mage Hand. */
+function isSplashReturnTile(tile: readonly number[]): boolean {
+  return (
+    tile[0] >= 35 &&
+    tile[0] <= 37 &&
+    tile[1] >= EAST_TILES.mageBack[1] &&
+    !isInOlmFov('LEFT', 'east', [tile[0], tile[1]]) &&
+    isInOlmFov('MIDDLE', 'east', [tile[0], tile[1]])
+  );
+}
+
 export const MAGE_SPLASH_GOAL: Goal = {
   expect: [
     castCheck(1, 'first cast', 'You did not attack the mage hand from Pinky on time.', { practicedIn: PRACTICE_LOOP }),
@@ -239,9 +252,16 @@ export const MAGE_SPLASH_GOAL: Goal = {
       practicedIn: PRACTICE_LOOP,
     }),
     arrivalCheck(8, EAST_TILES.mageFar, 'Mage Far', 'Run north to Mage Far when Hit 1 splashes and Olm turns middle.'),
-    arrivalCheck(12, EAST_TILES.mageBack, 'Mage Back', 'Run from Mage Far to Mage Back once Olm turns left.'),
-    castCheck(13, 'third cast', 'You did not attack from Mage Back on time.', {
-      fromTile: EAST_TILES.mageBack,
+    {
+      name: 'Mage Back',
+      observe: (sample, cycle) => {
+        if (cycle.offset !== 12) return null;
+        return isSplashReturnTile(sample.state.playerPosition)
+          ? { passed: true }
+          : { passed: false, reason: 'Run from Mage Far toward Mage Back once Olm turns left.' };
+      },
+    },
+    castCheck(13, 'third cast', 'You did not attack after turning Olm middle on time.', {
       practicedIn: PRACTICE_LOOP,
     }),
     arrivalCheck(16, EAST_TILES.pinky, 'Pinky', 'You did not reach Pinky in time for the next loop.', PRACTICE_LOOP),
@@ -267,6 +287,7 @@ export const MAGE_RHYTHM_TIP: Tip = {
 function floorAim(
   step: FloorStep,
   sample: Sample,
+  splashReturn = false,
 ): GroundClickAim | { readonly kind: 'not-applicable'; readonly reason: string } {
   if (!rightClawAlive(sample)) return { kind: 'not-applicable', reason: 'The mage hand is down.' };
   if (hasDisruptiveSpecial(sample)) return { kind: 'not-applicable', reason: 'A claw special is active on the floor.' };
@@ -274,6 +295,18 @@ function floorAim(
   const readsThrough = sample.tick + (step.arrivalOffset - (step.moveOffset - 1));
   if (hasBurstEruptingOn(sample, step.tile, readsThrough)) {
     return { kind: 'not-applicable', reason: `A crystal burst is under ${step.place}.` };
+  }
+  if (splashReturn) {
+    return {
+      instruction: step.prompt,
+      readsThrough,
+      checks: [step.check],
+      marks: [step.tile, [37, 42] as Tile],
+      answeredBy: (move) =>
+        isSplashReturnTile(move.at(readsThrough))
+          ? { accepted: true }
+          : { accepted: false, reason: "That click will not clear Olm's left vision in time." },
+    };
   }
   return {
     instruction: step.prompt,
@@ -307,7 +340,7 @@ export function mageGuidance(sectionId: string, mode: 'loop' | 'splash'): Guidan
     groundClickAim: (beat) => {
       if (beat.sectionId !== sectionId) return undefined;
       const step = steps.find((candidate) => candidate.moveOffset === beat.offset);
-      return step === undefined ? undefined : floorAim(step, beat.sample);
+      return step === undefined ? undefined : floorAim(step, beat.sample, mode === 'splash' && step.moveOffset === 9);
     },
   };
 }

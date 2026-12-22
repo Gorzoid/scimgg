@@ -4,7 +4,7 @@
  */
 
 /**
- * 3:0 Mage Hand loop: Sanguinesti staff lands every Hit #1 across four loops with zero splashes,
+ * 3:0 Mage Hand loop: paired with `olmMageHandAlwaysHit` so Hit 1 never splashes during Step 1,
  * leaving the mage hand alive past two full loops for open-ended practice.
  */
 export const MAGE_LOOP_SEEDS = { encounterSeed: 1, combatSeed: 1 } as const;
@@ -15,10 +15,10 @@ export const MAGE_LOOP_SEEDS = { encounterSeed: 1, combatSeed: 1 } as const;
  */
 export const MAGE_SPLASH_SEEDS = { encounterSeed: 4, combatSeed: 4 } as const;
 
-/** 4:1 Melee Hand cycle: clean Dragon hunter lance loops with the melee hand alive past two full cycles. */
+/** 4:1 Melee Hand cycle: clean Dragon hunter lance loops with specials disabled and melee hand alive past two cycles. */
 export const MELEE_CYCLE_SEEDS = { encounterSeed: 1, combatSeed: 1 } as const;
 
-/** 4:1 Melee Hand setup: all four entry cycle offsets (`Auto then Null`, `Auto then Auto`, `Auto then Special`, `Special then Auto`). */
+/** 4:1 Melee Hand setup steps: `Auto then Null`, `Auto then Auto`, `Auto then Special`, and `Special then Auto`. */
 export const MELEE_SETUP_SEEDS = { encounterSeed: 7, combatSeed: 7 } as const;
 
 /**

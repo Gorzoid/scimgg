@@ -777,6 +777,8 @@ export class GreatOlmEncounter implements Encounter {
   private sidePreference: OlmSidePreference = 'east';
   private elementPreference: OlmElement | 'random' = 'random';
   private startWithMageHandDead = false;
+  /** Practice-only option (`MechanicsConfig.olmMageHandAlwaysHit`): magic hits on the Right Claw never splash. */
+  private mageHandAlwaysHit = false;
   /** The setup choices `configureRunStart` last opened the run on, until a reset. */
   private configuredSetup: string | null = null;
   /**
@@ -960,6 +962,7 @@ export class GreatOlmEncounter implements Encounter {
     this.outcome = { phase: 'active' };
     this.configuredSetup = null;
     this.npcsOpened = false;
+    this.mageHandAlwaysHit = false;
     this.initializeFreshState(0, OLM_PLAYER_START[1]);
     this.reinstallArenaConfig();
   }
@@ -971,6 +974,7 @@ export class GreatOlmEncounter implements Encounter {
    * supplies its parts.
    */
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx?: EncounterRunStartContext): void {
+    this.mageHandAlwaysHit = mechanics.olmMageHandAlwaysHit === true;
     const startPhase = parseStartPhase(mechanics[OLM_START_PHASE_KEY]);
     const side = parseSidePreference(mechanics[OLM_SIDE_KEY]);
     const element = parseElementPreference(mechanics[OLM_ELEMENT_KEY]);
@@ -1300,6 +1304,8 @@ export class GreatOlmEncounter implements Encounter {
         if (this.transitionTicks > 0 || this.isComplete) return false;
         return null;
       },
+      playerAttackAlwaysAccurate: (attack) =>
+        this.mageHandAlwaysHit && attack.style === 'magic' && attack.targetId === OLM_RIGHT_CLAW_ACTOR_ID,
       resolveTargetHitDamage: (params, ctx) => this.resolvePlayerHitOnOlm(params, ctx.tick),
       // Thrall hits take the same part rules (ghost thralls, `outside-wiki-cox` recordings: see `resolvePlayerHitOnOlm`).
       resolveCreditedTargetHits: true,
@@ -1546,6 +1552,7 @@ export class GreatOlmEncounter implements Encounter {
    * onto or off the hazard tile on the deciding tick does not change the outcome).
    */
   completeNpcBand(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
+    this.mageHandAlwaysHit = mechanics.olmMageHandAlwaysHit === true;
     if (this.isComplete) return [];
 
     const player = ctx.world.getPlayer();

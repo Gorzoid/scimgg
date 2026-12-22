@@ -711,6 +711,10 @@ export interface GridProps {
    * unmounted (training's pointer).
    */
   onTooltipProbeChange?: (probe: TooltipProbe | null) => void;
+  /** Bumped at each real attempt boundary (a training re-arm or exit), so camera opening views update past tick 0. */
+  presentationAttempt?: number;
+  /** True while a training session owns the run (Preview, Watch, Guided, or Drill). */
+  trainingActive?: boolean;
   replayPaused?: boolean;
   replayCursorTrack?: ReplayCursorTrack;
   onReplayCursorClick?: (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number) => void;
@@ -1456,6 +1460,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     playerSpeech = null,
     onWorldToClientChange,
     onTooltipProbeChange,
+    presentationAttempt = 0,
+    trainingActive = false,
     replayPaused,
     replayCursorTrack,
     onReplayCursorClick,
@@ -2184,8 +2190,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   const canvas2DRenderer = useMemo(() => createCanvas2DRenderer(), []);
   const defaultCamera = encounterDefaultCamera(
     encounterKind,
-    simulationState.mechanicsConfig,
-    simulationState.encounter,
+    worldState.mechanicsConfig,
+    worldState.encounter,
     visibleSceneRect,
   );
   const sceneBuilderLifecycleKey = getSceneBuilderLifecycleKey(encounterKind, sceneLoadId);
@@ -2272,6 +2278,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   const previousEncounterKindRef = useRef(encounterKind);
   const openingCameraRef = useRef(defaultCamera);
   const openingViewportRef = useRef<typeof visibleSceneRect | null>(null);
+  const previousAttemptRef = useRef(presentationAttempt);
+  const previousTrainingActiveRef = useRef(trainingActive);
   // Present only while the live engine is one adopted from a replay (Take Over), which its next
   // fresh run replaces (GridProviders).
   const restoredBoundary = simulationContext?.restoredPresentation !== undefined;
@@ -2279,22 +2287,27 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     // The run's setup is the new encounter's here: the kind, mechanics and encounter state arrive in one
     // snapshot (the state carries what the run drew, such as Olm's Random wall).
     const kindChanged = previousEncounterKindRef.current !== encounterKind;
+    const attemptChanged = previousAttemptRef.current !== presentationAttempt;
+    const trainingEntered = trainingActive && !previousTrainingActiveRef.current;
+    previousAttemptRef.current = presentationAttempt;
+    previousTrainingActiveRef.current = trainingActive;
     // The first measured scene replaces the window-size estimate. Freeze it on entry: resizing
     // the frame or opening a sidebar isn't a new camera setup, even while still on tick zero.
     if (viewportMeasured && (kindChanged || !openingViewportRef.current)) openingViewportRef.current = visibleSceneRect;
     const cam = encounterDefaultCamera(
       encounterKind,
-      simulationState.mechanicsConfig,
-      simulationState.encounter,
+      worldState.mechanicsConfig,
+      worldState.encounter,
       openingViewportRef.current ?? visibleSceneRect,
     );
     // Within one encounter the player's camera carries over restarts, unless the new run opens on a
-    // different view (a restart into or out of the Inferno's wave 1 or 69). Only an unstarted live run
-    // counts: a setting changed mid-fight applies from the next attempt, and a replay owns its view.
+    // different view (a restart into or out of the Inferno's wave 1 or 69, or a training attempt on
+    // Olm's other wall, whose seek starts past tick zero). Entering a training session also snaps to
+    // the lesson's opening view so a lesson never starts behind or above the boss. Only an unstarted
+    // live run or a training attempt boundary counts: mid-fight setting edits apply next attempt.
+    const freshOpening = simulationState.currentTick === SIMULATION_START_TICK || attemptChanged;
     const openingViewChanged =
-      !replaying &&
-      simulationState.currentTick === SIMULATION_START_TICK &&
-      !sameCameraConfig(openingCameraRef.current, cam);
+      !replaying && (trainingEntered || (freshOpening && !sameCameraConfig(openingCameraRef.current, cam)));
     if (!kindChanged && !openingViewChanged) {
       return;
     }
@@ -2314,21 +2327,23 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
       pitch: cam.pitch,
       yaw: cam.yaw,
       fovScale: cam.zoom ?? OSRS_DEFAULT_FOV_SCALE,
-      targetX: simulationState.playerPosition[0] + 0.5,
-      targetY: simulationState.playerPosition[1] + 0.5,
+      targetX: worldState.playerPosition[0] + 0.5,
+      targetY: worldState.playerPosition[1] + 0.5,
       targetZ: projection3DRef.current.getFollowHeight(),
     });
     minimapRef.current?.setCameraYaw(cam.yaw);
   }, [
     encounterKind,
+    presentationAttempt,
+    trainingActive,
     replaying,
     restoredBoundary,
     viewportMeasured,
     visibleSceneRect,
     simulationState.currentTick,
-    simulationState.encounter,
-    simulationState.mechanicsConfig,
-    simulationState.playerPosition,
+    worldState.encounter,
+    worldState.mechanicsConfig,
+    worldState.playerPosition,
   ]);
 
   useEffect(() => {

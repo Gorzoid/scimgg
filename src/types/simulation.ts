@@ -68,6 +68,13 @@ export interface MechanicsConfig {
   olmAttacks?: boolean;
   olmSpecials?: boolean;
   olmMageHandDead?: boolean;
+  /**
+   * A practice option, not game behavior, and not a Practice control: every magic attack on Great
+   * Olm's Right Claw (Mage Hand) rolls accurate, so the opening 3:0 mage hand movement lesson never
+   * splashes Hit 1 before the learner reaches the splash-recovery lesson. Unset, magic accuracy
+   * rolls normally as in the live game.
+   */
+  olmMageHandAlwaysHit?: boolean;
   olmShowFov?: boolean;
   /** General Graardor: his attacks. Off leaves him chasing without swinging. */
   bandosBossAttacks?: boolean;
@@ -134,6 +141,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'olmAttacks',
   'olmSpecials',
   'olmMageHandDead',
+  'olmMageHandAlwaysHit',
   'olmShowFov',
   'bandosBossAttacks',
   'bandosSergeants',

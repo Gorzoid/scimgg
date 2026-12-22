@@ -27,6 +27,8 @@ export type SimulationGridContextValue = Pick<
   | 'playerSpeech'
   | 'onWorldToClientChange'
   | 'onTooltipProbeChange'
+  | 'presentationAttempt'
+  | 'trainingActive'
   | 'frameSoundTracker'
   | 'inventory'
   | 'inventoryPreviewResetToken'

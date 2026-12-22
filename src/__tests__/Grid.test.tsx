@@ -436,6 +436,40 @@ describe('Grid', () => {
     expect(view()).toEqual(turned);
   });
 
+  it('re-aims the camera onto Olm’s wall when a training attempt seeks past tick 0, and keeps learner tweaks across retries', () => {
+    const olm = { ...gridProps, rendererType: 'webgl' as const, encounterKind: 'great_olm' };
+    const olmState = (currentTick: number, side: 'east' | 'west'): SimulationState => ({
+      ...mockState,
+      currentTick,
+      encounter: { kind: 'great_olm', state: { side } } as SimulationState['encounter'],
+    });
+    // Start in normal play on the West wall (yaw 90, above East Olm).
+    const { rerender } = render(<Grid {...olm} simulationState={olmState(0, 'west')} />);
+    const projection = viewportProps.current?.projection3D;
+    if (!projection) throw new Error('Expected the 3D viewport props');
+    const view = () => {
+      const { yaw, pitch, fovScale } = projection.getCameraState();
+      return { yaw, pitch, fovScale };
+    };
+    const west = encounterDefaultCamera('great_olm', {}, olmState(0, 'west').encounter);
+    const east = encounterDefaultCamera('great_olm', {}, olmState(0, 'east').encounter);
+    expect(view()).toEqual({ yaw: west.yaw, pitch: west.pitch, fovScale: west.zoom });
+
+    // Preparing an East-wall lesson seeks past tick 0 (currentTick = 4) and bumps presentationAttempt.
+    rerender(<Grid {...olm} simulationState={olmState(4, 'east')} presentationAttempt={1} trainingActive={true} />);
+    expect(view()).toEqual({ yaw: east.yaw, pitch: east.pitch, fovScale: east.zoom });
+
+    // Retrying the same East-wall lesson preserves camera tweaks the learner made.
+    projection.updateCamera({ yaw: 245, pitch: -44 });
+    const adjusted = view();
+    rerender(<Grid {...olm} simulationState={olmState(4, 'east')} presentationAttempt={2} trainingActive={true} />);
+    expect(view()).toEqual(adjusted);
+
+    // Exiting training back onto the West-wall run restores the West-wall view.
+    rerender(<Grid {...olm} simulationState={olmState(0, 'west')} presentationAttempt={3} trainingActive={false} />);
+    expect(view()).toEqual({ yaw: west.yaw, pitch: west.pitch, fovScale: west.zoom });
+  });
+
   /** App's side of the status: it holds what the viewport reports and hands it back down. */
   function StatusOwningGrid(props: Partial<ComponentProps<typeof Grid>>) {
     const [renderStatus, setRenderStatus] = useState<RenderStatus>({ kind: 'ok' });

@@ -37,24 +37,33 @@ const PLAYER = 'player';
 export const MAGE_HAND = OLM_RIGHT_CLAW_ACTOR_ID;
 export const MELEE_HAND = OLM_LEFT_CLAW_ACTOR_ID;
 
-/** East-wall solo tiles: `great_olm_standard_east` plus `[37, 40]` (Crystal Burst dodge) and `[37, 35]` (Flame Skip). */
+/**
+ * East-wall solo tiles: `great_olm_standard_east` with `mageBack` moved two tiles south onto
+ * `[37, 41]` (the same tile as `thumb`) for cleaner run-energy cadence, plus `[37, 40]` (Crystal
+ * Burst dodge) and `[37, 35]` (Flame Skip).
+ */
 export const EAST_TILES = {
   pinky: [37, 38] as Tile,
   burstDodge: [37, 40] as Tile,
   thumb: [37, 41] as Tile,
-  mageBack: [37, 43] as Tile,
+  mageBack: [37, 41] as Tile,
   mageMid: [37, 45] as Tile,
   mageFar: [37, 50] as Tile,
   flameSkip: [37, 35] as Tile,
 } as const;
 
-export const EAST_TILE_LABELS: ReadonlyMap<string, string> = new Map([
+const MAGE_TILE_LABELS: ReadonlyMap<string, string> = new Map([
   [tileKey(EAST_TILES.pinky), 'Pinky'],
-  [tileKey(EAST_TILES.burstDodge), 'Dodge'],
-  [tileKey(EAST_TILES.thumb), 'Thumb'],
   [tileKey(EAST_TILES.mageBack), 'Mage Back'],
   [tileKey(EAST_TILES.mageMid), 'Mage Mid'],
   [tileKey(EAST_TILES.mageFar), 'Mage Far'],
+]);
+
+const MELEE_TILE_LABELS: ReadonlyMap<string, string> = new Map([
+  [tileKey(EAST_TILES.pinky), 'Pinky'],
+  [tileKey(EAST_TILES.burstDodge), 'Dodge'],
+  [tileKey(EAST_TILES.thumb), 'Thumb'],
+  [tileKey(EAST_TILES.mageMid), 'Mage Mid'],
   [tileKey(EAST_TILES.flameSkip), 'Flame Skip'],
 ]);
 
@@ -62,11 +71,12 @@ function tileKey(tile: Tile): string {
   return `${tile[0]},${tile[1]}`;
 }
 
-/** Marker labels for a list of East-wall solo tiles, throwing if a tile is unknown. */
-export function eastLabels(tiles: readonly Tile[]): readonly string[] {
+/** Marker labels for a list of East-wall solo tiles (`mage` labels `[37, 41]` as Mage Back, `melee` as Thumb). */
+export function eastLabels(tiles: readonly Tile[], role: OlmGear = 'melee'): readonly string[] {
+  const table = role === 'mage' ? MAGE_TILE_LABELS : MELEE_TILE_LABELS;
   return tiles.map((tile) => {
-    const label = EAST_TILE_LABELS.get(tileKey(tile));
-    if (label === undefined) throw new Error(`[${tile[0]}, ${tile[1]}] has no East-wall solo label`);
+    const label = table.get(tileKey(tile));
+    if (label === undefined) throw new Error(`[${tile[0]}, ${tile[1]}] has no East-wall ${role} label`);
     return label;
   });
 }
@@ -300,6 +310,8 @@ export const olm = {
     readonly encounterSeed: number;
     readonly combatSeed: number;
     readonly mageHandDead?: boolean;
+    readonly specials?: boolean;
+    readonly mageHandAlwaysHit?: boolean;
     readonly element?: OlmElement;
     readonly prefix?: readonly TickInput[];
     readonly throughTick?: number;
@@ -313,7 +325,8 @@ export const olm = {
       [OLM_ELEMENT_KEY]: options.element ?? 'crystal',
       olmMageHandDead: options.mageHandDead === true,
       olmAttacks: true,
-      olmSpecials: true,
+      olmSpecials: options.specials !== false,
+      ...(options.mageHandAlwaysHit === true ? { olmMageHandAlwaysHit: true } : {}),
       infiniteHealth: true,
       infinitePrayer: true,
       infiniteStamina: true,

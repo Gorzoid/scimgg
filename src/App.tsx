@@ -3365,6 +3365,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             onWorldToClientChange: training.onWorldToClientChange,
                             onTooltipProbeChange: training.onTooltipProbeChange,
                             presentationAttempt,
+                            trainingActive: training.active,
                             targetTile,
                             tileIndicatorState: shownTileIndicatorState,
                             tileMarkerLastColor: lastColor,

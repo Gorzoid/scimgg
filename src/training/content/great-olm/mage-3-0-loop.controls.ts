@@ -26,13 +26,13 @@ export default controls(mageLoop, [
     failsOn: { sectionId: 'loop', evidence: 'Mage Mid', kind: 'outcome' },
   },
   {
-    name: 'stays on Mage Mid instead of stepping to Mage Back',
+    name: 'stays on Mage Mid instead of running to Mage Back',
     take: { loop: changed(own, 6, null) },
     failsOn: { sectionId: 'loop', evidence: 'Mage Back', kind: 'outcome' },
   },
   {
-    name: 'leaves for Pinky a tick late',
-    take: { loop: delayed(own, 10, 1) },
+    name: 'leaves for Pinky two ticks late',
+    take: { loop: delayed(own, 10, 2) },
     failsOn: { sectionId: 'loop', evidence: 'Pinky', kind: 'outcome' },
   },
   {
@@ -46,12 +46,12 @@ export default controls(mageLoop, [
     },
   },
   {
-    name: 'Guided refuses Thumb when Mage Mid is due',
+    name: 'Guided refuses Mage Back when Mage Mid is due',
     take: exampleTake(mageLoop),
     guidedAnswer: {
       sectionId: 'loop',
       offset: 2,
-      click: walkTo(EAST_TILES.thumb),
+      click: walkTo(EAST_TILES.mageBack),
       expect: { refused: /Mage Mid/ },
     },
   },
