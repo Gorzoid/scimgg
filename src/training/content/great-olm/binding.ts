@@ -39,13 +39,14 @@ export const MELEE_HAND = OLM_LEFT_CLAW_ACTOR_ID;
 
 /**
  * East-wall solo tiles: `great_olm_standard_east` with `mageBack` moved two tiles south onto
- * `[37, 41]` (the same tile as `thumb`) for cleaner run-energy cadence, plus `[37, 40]` (Crystal
- * Burst dodge) and `[37, 35]` (Flame Skip).
+ * `[37, 41]` (the same tile as `thumb`) for cleaner run-energy cadence, plus `[36, 41]` (one tile
+ * behind Thumb for 4:1 setup drag-in), `[37, 40]` (Crystal Burst dodge) and `[37, 35]` (Flame Skip).
  */
 export const EAST_TILES = {
   pinky: [37, 38] as Tile,
   burstDodge: [37, 40] as Tile,
   thumb: [37, 41] as Tile,
+  behindThumb: [36, 41] as Tile,
   mageBack: [37, 41] as Tile,
   mageMid: [37, 45] as Tile,
   mageFar: [37, 50] as Tile,

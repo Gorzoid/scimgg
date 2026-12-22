@@ -17,22 +17,27 @@ function changed(inputs: readonly OffsetInput[], offset: number, next: TakeInput
 export default controls(setupAutoSpecial, [
   { name: 'idle', take: {}, failsOn: { sectionId: 'setup', evidence: 'crystal burst', kind: 'outcome' } },
   {
-    name: 'stands on the crystal burst instead of stepping off',
+    name: 'stays on Thumb instead of running to Mage Mid off the crystal burst',
     take: { setup: changed(own, 6, null) },
     failsOn: { sectionId: 'setup', evidence: 'crystal burst', kind: 'outcome' },
   },
   {
-    name: 'Guided accepts stepping off the crystal burst',
+    name: 'skips the second 3:1 adjustment',
+    take: { setup: changed(own, 30, null) },
+    failsOn: { sectionId: 'setup', evidence: 'Auto 2 skip', kind: 'outcome' },
+  },
+  {
+    name: 'Guided accepts Mage Mid to dodge the crystal burst and start the skip',
     take: exampleTake(setupAutoSpecial),
     guidedAnswer: {
       sectionId: 'setup',
       offset: 6,
-      click: walkTo(EAST_TILES.burstDodge),
+      click: walkTo(EAST_TILES.mageMid),
       expect: 'accepted',
     },
   },
   {
-    name: 'Guided refuses clicking the crystal burst tile itself',
+    name: 'Guided refuses clicking the crystal burst tile on Thumb',
     take: exampleTake(setupAutoSpecial),
     guidedAnswer: {
       sectionId: 'setup',

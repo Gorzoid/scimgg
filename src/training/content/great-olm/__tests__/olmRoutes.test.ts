@@ -119,7 +119,7 @@ describe('Great Olm solo training routes and pinned presets', () => {
   });
 
   it.skipIf(!WITH_ITEM_STATS)(
-    'proves 4:1 Step 1 disables specials and all four individual 4:1 setup steps lock 4:1 on tick 35',
+    'proves 4:1 Step 1 disables specials and all four individual 4:1 setup steps start behind Thumb and lock 4:1',
     () => {
       expect(meleeCycle.situation.baseline.mechanics.olmSpecials).toBe(false);
       const cycleEngine = plainEngineFor(meleeCycle, itemStats);
@@ -136,11 +136,26 @@ describe('Great Olm solo training routes and pinned presets', () => {
       expect(sawSpecial).toBe(false);
       expect(cycleEngine.getState().npcs.find((n) => n.id === MELEE_HAND)?.alive).toBe(true);
 
-      for (const setupLesson of [setupAutoNull, setupAutoAuto, setupAutoSpecial, setupSpecialAuto]) {
+      const expectedLocks: readonly [typeof setupAutoNull, number][] = [
+        [setupAutoNull, 35],
+        [setupAutoAuto, 35],
+        [setupSpecialAuto, 35],
+        [setupAutoSpecial, 51],
+      ];
+      for (const [setupLesson, expectedTick] of expectedLocks) {
         const engine = plainEngineFor(setupLesson, itemStats);
-        const attempt = runAttempt(engine, setupLesson, scriptedPerformer(exampleTake(setupLesson), setupLesson));
+        let firstSamplePos: readonly number[] | null = null;
+        const attempt = runAttempt(
+          engine,
+          setupLesson,
+          scriptedPerformer(exampleTake(setupLesson), setupLesson),
+          ({ sample }) => {
+            if (firstSamplePos === null) firstSamplePos = [...sample.state.playerPosition];
+          },
+        );
+        expect(firstSamplePos, `${setupLesson.id} starts one tile behind Thumb`).toEqual(EAST_TILES.behindThumb);
         expect(attempt.verdict.passed, setupLesson.id).toBe(true);
-        expect(attempt.verdict.tick, setupLesson.id).toBe(35);
+        expect(attempt.verdict.tick, setupLesson.id).toBe(expectedTick);
       }
     },
   );

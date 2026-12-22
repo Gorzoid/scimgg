@@ -24,7 +24,7 @@ export default tech({
   purpose: 'method',
   topic: '4:1 Melee Hand',
   about: 'Step onto row 35 before Auto 1 so Flame Wall fails, then drag back in without losing a tick.',
-  buildsOn: 'olm-melee-4-1-setup-special-auto',
+  buildsOn: 'olm-melee-4-1-setup-auto-special',
   evidence: [...FLAME_SKIP_EVIDENCE],
   situation: FLAME_SKIP_SITUATION,
   places: FLAME_SKIP_PLACES,

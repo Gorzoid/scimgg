@@ -17,28 +17,28 @@ function changed(inputs: readonly OffsetInput[], offset: number, next: TakeInput
 export default controls(setupSpecialAuto, [
   { name: 'idle', take: {}, failsOn: { sectionId: 'setup', evidence: 'crystal burst', kind: 'outcome' } },
   {
-    name: 'stands on the crystal burst instead of stepping off',
-    take: { setup: changed(own, 2, null) },
-    failsOn: { sectionId: 'setup', evidence: 'crystal burst', kind: 'outcome' },
+    name: 'skips running to Mage Mid after the third hit',
+    take: { setup: changed(own, 10, null) },
+    failsOn: { sectionId: 'setup', evidence: 'Auto 2 skip', kind: 'outcome' },
   },
   {
-    name: 'Guided accepts stepping off the crystal burst',
+    name: 'Guided accepts Mage Mid after three hits on Thumb',
     take: exampleTake(setupSpecialAuto),
     guidedAnswer: {
       sectionId: 'setup',
-      offset: 2,
-      click: walkTo(EAST_TILES.burstDodge),
+      offset: 10,
+      click: walkTo(EAST_TILES.mageMid),
       expect: 'accepted',
     },
   },
   {
-    name: 'Guided refuses clicking the crystal burst tile itself',
+    name: 'Guided refuses row 43 when Mage Mid is due',
     take: exampleTake(setupSpecialAuto),
     guidedAnswer: {
       sectionId: 'setup',
-      offset: 2,
-      click: walkTo(EAST_TILES.thumb),
-      expect: { refused: /crystal burst/ },
+      offset: 10,
+      click: walkTo([37, 43]),
+      expect: { refused: /Mage Mid/ },
     },
   },
 ]);
