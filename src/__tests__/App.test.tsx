@@ -627,6 +627,22 @@ describe('App free practice ends with the scene it was started in', () => {
     expectOrdinaryScene(harness, practiceEngine);
   }, 30000);
 
+  it("ends on the menu's Return to Lobby, which only a fight offers", async () => {
+    const harness = await trainYama();
+    const practiceEngine = harness().engine;
+
+    fireEvent.click(menuButton('Return to Lobby') ?? expect.fail("Missing the menu's Return to Lobby"));
+    const fade = document.querySelector('.exit-fade-overlay') ?? expect.fail('Missing the exit fade');
+    expect(fade).toHaveClass('exit-fade-overlay--active');
+    expect(harness().sceneKind).toBe('encounter');
+    fireEvent.transitionEnd(fade);
+    await waitFor(() => expect(harness().sceneKind).toBe('lobby'));
+
+    expectOrdinaryScene(harness, practiceEngine);
+    expect(menuButton('Return to Lobby')).toBeNull();
+    expect(menuButton('Encounters')).not.toBeNull();
+  }, 30000);
+
   it("ends on the browser's Back to the lobby", async () => {
     const harness = await trainYama();
     const practiceEngine = harness().engine;

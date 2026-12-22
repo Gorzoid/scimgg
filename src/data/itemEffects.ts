@@ -1,5 +1,6 @@
 import type { CombatSkill, PlayerStats, RestorableStat, TimedEffectType } from '../types/playerState';
 import { DIVINE_POTION_DURATION_TICKS } from '../types/playerState';
+import { FOOD_ACTIONS } from './foods';
 import { HALIBUT_ITEM_ID } from './itemIds';
 import type { PrayerRestoreFormula } from './prayerRestoration';
 
@@ -46,9 +47,12 @@ export type ConsumePolicy =
 export type EffectOp =
   | { op: 'heal'; amount: number }
   | { op: 'heal_formula'; baseAmount: number; scaleStat?: keyof PlayerStats }
+  /** Heals `amount`, up to the smaller of `overhealPercent` of base Hitpoints and `maxOverheal` above maximum. */
+  | { op: 'heal_limited_overheal'; amount: number; overhealPercent: number; maxOverheal: number }
   | { op: 'overheal'; amount: number }
   | { op: 'overheal_formula'; scaleStat: keyof PlayerStats; percent: number; flat: number }
-  | { op: 'delayed_heal'; amount: number; delayTicks: number; group?: string }
+  /** `runEnergy` (hundredths of a percent) comes back with the heal. */
+  | { op: 'delayed_heal'; amount: number; delayTicks: number; group?: string; runEnergy?: number }
   | { op: 'boost_formula'; stat: keyof PlayerStats; scaleStat: keyof PlayerStats; percent: number; flat: number }
   /** Lowers a skill level from its current value, never below 1 (`drainStat`). */
   | { op: 'drain_formula'; stat: RestorableStat; percent: number; flat: number }
@@ -258,6 +262,7 @@ const OVERLOAD_EXPIRY_HEAL = 50;
 
 export const ITEM_ACTIONS: Readonly<Record<number, ItemActionDef>> = {
   ...ZUK_CONSUMABLE_ACTIONS,
+  ...FOOD_ACTIONS,
   // Anglerfish - variable healing, can overheal above max HP
   13441: {
     track: 'food',
@@ -549,5 +554,7 @@ export function getPrepotEffects(effects: readonly EffectOp[]): EffectOp[] {
 }
 
 export function isPrepottable(def: ItemActionDef): boolean {
+  // Food that boosts a stat has to be eaten for it.
+  if (def.track === 'food' || def.track === 'combo_food') return false;
   return def.effects.some((effect) => PREPOT_EFFECT_OPS.has(effect.op));
 }

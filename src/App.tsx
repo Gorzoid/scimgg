@@ -2637,6 +2637,17 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       </button>
       {isFullyLoaded && (
         <>
+          {sceneState.kind === 'encounter' && (
+            <button
+              type="button"
+              className="controls-toggle-open"
+              data-menu-item="lobby"
+              data-mobile-menu-page="browse"
+              onClick={handleReturnToLobby}
+            >
+              Return to Lobby
+            </button>
+          )}
           <button
             type="button"
             className="controls-toggle-open"

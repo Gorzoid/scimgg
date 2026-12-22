@@ -1,5 +1,6 @@
 import { getCanonicalEquipmentItemId, getEquipmentCatalog } from './equipmentCatalog';
 import { isVerifiedEquipmentPiece } from './equipmentSupport';
+import { FOOD_NAMES } from './foods';
 import { ITEM_ACTIONS } from './itemEffects';
 import {
   ARDER_MUSCA_POISON_ITEM_ID,
@@ -44,6 +45,7 @@ export interface InventoryCatalogItem {
  * always name the same item.
  */
 const CONSUMABLE_ITEM_NAMES: Readonly<Record<number, string>> = {
+  ...FOOD_NAMES,
   139: 'Prayer potion(3)',
   141: 'Prayer potion(2)',
   143: 'Prayer potion(1)',

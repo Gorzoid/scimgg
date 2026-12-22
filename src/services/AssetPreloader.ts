@@ -30,15 +30,11 @@ import { preloadItemSprites } from './ItemSpriteService';
 function collectAllItemIds(inventory: Inventory): number[] {
   const ids = new Set<number>();
 
-  for (const id of Object.keys(ITEM_ACTIONS)) {
+  // Startup waits for every icon listed here, so food is listed only when something carries it; the
+  // picker loads the rest as it draws them.
+  for (const [id, { track }] of Object.entries(ITEM_ACTIONS)) {
     const numId = Number(id);
-    if (numId > 0) ids.add(numId);
-  }
-
-  for (const action of Object.values(ITEM_ACTIONS)) {
-    if (action.consume.type === 'replace') {
-      ids.add(action.consume.withId);
-    }
+    if (numId > 0 && track !== 'food' && track !== 'combo_food') ids.add(numId);
   }
 
   for (const encounterPresets of Object.values(EQUIPMENT_PRESETS)) {
@@ -66,6 +62,13 @@ function collectAllItemIds(inventory: Inventory): number[] {
   // not necessarily any item the loadout carries.
   for (const id of Object.values(INFOBOX_ITEM_IDS)) {
     ids.add(id);
+  }
+
+  // What each item leaves in its slot. A Set also visits ids added during the loop, so this follows
+  // whole chains (cake, 2/3 cake, slice of cake).
+  for (const id of ids) {
+    const consume = ITEM_ACTIONS[id]?.consume;
+    if (consume?.type === 'replace') ids.add(consume.withId);
   }
 
   return [...ids];

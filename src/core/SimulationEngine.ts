@@ -194,7 +194,14 @@ import {
   projectPendingPrayerInput,
 } from './inputOps';
 import type { ItemActionState } from './itemActions';
-import { applyCooldown, applyEffects, canUseAction, consumeItem, isItemActionRefused } from './itemActions';
+import {
+  applyCooldown,
+  applyEffects,
+  canUseAction,
+  consumeItem,
+  isItemActionRefused,
+  restoreRunEnergy,
+} from './itemActions';
 import { type MovementResult, playerMoveAutopath, playerMoveToApproachTiles, playerMoveToNpc } from './movement';
 import { isNpcMovementSuppressed } from './npcCombatMovement';
 import {
@@ -3791,6 +3798,7 @@ export class SimulationEngine {
         itemRules?.blockHealing &&
         (effect.op === 'heal' ||
           effect.op === 'heal_formula' ||
+          effect.op === 'heal_limited_overheal' ||
           effect.op === 'overheal' ||
           effect.op === 'overheal_formula' ||
           effect.op === 'delayed_heal')
@@ -4088,6 +4096,9 @@ export class SimulationEngine {
           const cappedHeal = Math.min(player.vitals.maxHp, player.vitals.hp + effect.data.amount);
           player.vitals.hp = Math.max(player.vitals.hp, cappedHeal);
           this.syncVitalsToStats();
+          if (effect.data.runEnergy !== undefined) {
+            player.runEnergy = restoreRunEnergy(player.runEnergy, effect.data.runEnergy);
+          }
         } else if (effect.type === 'overload' && player.alive) {
           // On expiry: heals 50 HP and combat boosts wear off
           // (https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317);

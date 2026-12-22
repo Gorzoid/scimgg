@@ -457,6 +457,19 @@ describe('preloadAllAssets', () => {
       restore();
     }
   });
+
+  // Startup waits for these icons, so food nobody carries stays out of them.
+  it('warms every bite of a carried cake, but not a marlin nobody carries', async () => {
+    const requested: string[] = [];
+    const restore = stubImageLoader(requested);
+    try {
+      await preloadAllAssets([{ id: 1891 }]);
+      for (const id of [1891, 1893, 1895]) expect(requested).toContain(getItemSpriteUrl(id));
+      expect(requested).not.toContain(getItemSpriteUrl(32352));
+    } finally {
+      restore();
+    }
+  });
 });
 
 /**

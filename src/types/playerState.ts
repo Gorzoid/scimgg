@@ -140,6 +140,8 @@ export interface DelayedHealEffectTimer extends EffectTimerBase {
   data: {
     amount: number;
     group?: string;
+    /** Run energy restored with the heal, in hundredths of a percent. */
+    runEnergy?: number;
   };
 }
 

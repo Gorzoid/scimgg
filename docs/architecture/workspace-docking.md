@@ -110,7 +110,7 @@ the open workbench is the explanation.
 **The Menu launcher** is the row's first button: its label (56px at 1×), or its three-bar icon in the
 row's icon form. The menu's first row is
 Settings (32px, plain text, ruled off from the rest), which toggles the Settings drawer and closes the
-menu; then Encounters, Quick search and Lessons.
+menu; then Return to Lobby (in an encounter only), Encounters, Quick search and Lessons.
 While the drawer is open the whole row moves right past it (`leftInset`, one gap from its edge) on
 the drawer's own slide, and stays usable; a pane open from it follows, placed again. A drawer that
 covers the whole window (narrow windows) hides the row instead.

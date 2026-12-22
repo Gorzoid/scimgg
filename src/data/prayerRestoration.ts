@@ -18,6 +18,8 @@ export const PRAYER_RESTORE_FORMULAS = {
   // e521e5a965e291ccaffd8be0439ed25dea3cf0d9. The holy wrench page (?oldid=15370490) does not list it
   // among the potions it enhances, so it keeps the unenhanced amount.
   revitalisation_plus: { basePercent: 0.3, enhancedPercent: 0.3, flat: 11 },
+  // https://oldschool.runescape.wiki/w/Bluefin?oldid=15351984: 5 prayer points at any level.
+  bluefin: { basePercent: 0, enhancedPercent: 0, flat: 5 },
 } as const;
 
 export type PrayerRestoreFormula = keyof typeof PRAYER_RESTORE_FORMULAS;

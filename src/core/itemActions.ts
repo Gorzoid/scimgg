@@ -195,6 +195,7 @@ function handleDelayedHeal(
   amount: number,
   delayTicks: number,
   group?: string,
+  runEnergy?: number,
 ): ItemActionState {
   const filteredEffects = group
     ? state.activeEffects.filter((effect) => effect.type !== 'delayed_heal' || effect.data.group !== group)
@@ -209,6 +210,7 @@ function handleDelayedHeal(
     data: {
       amount,
       group,
+      ...(runEnergy === undefined ? {} : { runEnergy }),
     },
   };
 
@@ -283,14 +285,10 @@ function scaleAmount(amount: number, multiplier?: number): number {
   return multiplier === undefined ? amount : Math.floor(amount * multiplier);
 }
 
-function handleRestoreRun(state: ItemActionState, amount: number): ItemActionState {
+/** `amount` is in hundredths of a percent. */
+export function restoreRunEnergy(runEnergy: RunEnergyState, amount: number): RunEnergyState {
   const RUN_ENERGY_MAX = 10000;
-  return {
-    ...state,
-    runEnergy: {
-      energy: Math.min(RUN_ENERGY_MAX, state.runEnergy.energy + amount),
-    },
-  };
+  return { energy: Math.min(RUN_ENERGY_MAX, runEnergy.energy + amount) };
 }
 
 /** Keeps `state` itself when the poison rule left the poison state unchanged. */
@@ -346,6 +344,14 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
       );
     }
 
+    case 'heal_limited_overheal': {
+      const overheal = modifiers?.blockOverheal
+        ? 0
+        : Math.min(op.maxOverheal, Math.floor(state.maxHP * op.overhealPercent));
+      const healed = Math.min(state.maxHP + overheal, state.playerHP + scaleAmount(op.amount, modifiers?.healing));
+      return { ...state, playerHP: Math.max(state.playerHP, healed) };
+    }
+
     case 'overheal_formula': {
       const rawAmount = scaledStatAmount(state.stats[op.scaleStat].max, op.percent, op.flat);
       const amount = scaleAmount(rawAmount, modifiers?.healing);
@@ -354,7 +360,13 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
     }
 
     case 'delayed_heal':
-      return handleDelayedHeal(state, scaleAmount(op.amount, modifiers?.healing), op.delayTicks, op.group);
+      return handleDelayedHeal(
+        state,
+        scaleAmount(op.amount, modifiers?.healing),
+        op.delayTicks,
+        op.group,
+        op.runEnergy,
+      );
 
     case 'boost_formula':
       return handleBoost(state, op.stat, scaledStatAmount(state.stats[op.scaleStat].max, op.percent, op.flat));
@@ -387,7 +399,7 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
       return handleRestoreAllStats(state, op.formula);
 
     case 'restore_run':
-      return handleRestoreRun(state, op.amount);
+      return { ...state, runEnergy: restoreRunEnergy(state.runEnergy, op.amount) };
 
     case 'surge':
       return {

@@ -469,7 +469,7 @@
 }
 
 /* The desktop menu: Settings first, on a taller row of its own; a rule; then the places to go
-   (Encounters, Training). App renders the buttons once for both menus, in the Mobile menu's order,
+   (Return to Lobby in a fight, Encounters, Training). App renders the buttons once for both menus, in the Mobile menu's order,
    so the desktop order is set here. */
 .launcher-menu > [data-menu-item="settings"] {
   order: 0;
@@ -480,6 +480,7 @@
   order: 1;
 }
 
+.launcher-menu > [data-menu-item="lobby"],
 .launcher-menu > [data-tutorial="encounters-button"] {
   order: 2;
 }
